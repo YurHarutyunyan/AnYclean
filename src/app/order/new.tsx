@@ -16,6 +16,7 @@ import {
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
 import { DISTRICT_NAMES } from '@shared/districts';
+import type { PaymentMethod } from '@shared/types';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
@@ -23,6 +24,7 @@ import { PhotoStrip } from '@/components/PhotoStrip';
 import { Card, Chip, Field, IconBadge, SectionTitle } from '@/components/ui';
 import { INCLUDED_SERVICES } from '@/data/catalog';
 import { api, type PhotoFile } from '@/lib/api';
+import { payForOrder } from '@/lib/payments';
 import { isWeekend, slotsFor, slotToISO, upcomingDates } from '@/lib/dates';
 import { errorMessage } from '@/lib/errorMessage';
 import { selectionFeedback } from '@/lib/haptics';
@@ -38,6 +40,8 @@ export default function NewOrder() {
 
   const [address, setAddress] = useState('');
   const [details, setDetails] = useState('');
+  const [payment, setPayment] = useState<PaymentMethod>('cash');
+  const [cardAvailable, setCardAvailable] = useState(false);
   const [asap, setAsap] = useState(true);
   const dates = useMemo(() => upcomingDates().filter((d) => slotsFor(d).some((s) => s.available)), []);
   const [date, setDate] = useState(dates[0]);
@@ -52,6 +56,13 @@ export default function NewOrder() {
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
+
+  useEffect(() => {
+    api
+      .config()
+      .then((c) => setCardAvailable(c.cardPayments))
+      .catch(() => {});
+  }, []);
 
   // A new form starts without a pin.
   useEffect(() => () => setPlace(null), [setPlace]);
@@ -93,11 +104,14 @@ export default function NewOrder() {
         deep: addons.deep,
         windows: addons.windows,
         notes: notes.trim(),
+        paymentMethod: payment,
       });
       // Photos are a bonus: the order already exists, so a failed upload doesn't block it.
       for (const photo of photos) {
         await api.uploadPhoto(order.id, photo).catch((err) => console.warn('Photo upload failed', err));
       }
+      // Card: pay right away. If the client closes the page, the order screen offers to pay again.
+      if (payment === 'card') await payForOrder(order.id).catch((err) => console.warn('Payment not started', err));
       router.replace({ pathname: '/order/[id]', params: { id: String(order.id) } });
     } catch (err) {
       setError(errorMessage(t, err));
@@ -295,7 +309,20 @@ export default function NewOrder() {
         multiline
       />
 
-      <Text style={styles.note}>{t('order.paymentNote')}</Text>
+      <View style={styles.section}>
+        <SectionTitle>{t('payment.title')}</SectionTitle>
+        {cardAvailable ? (
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <Chip label={t('payment.cash')} selected={payment === 'cash'} onPress={() => setPayment('cash')} />
+            </View>
+            <View style={styles.flex}>
+              <Chip label={t('payment.card')} selected={payment === 'card'} onPress={() => setPayment('card')} />
+            </View>
+          </View>
+        ) : null}
+        <Text style={styles.note}>{payment === 'card' ? t('payment.cardNote') : t('order.paymentNote')}</Text>
+      </View>
     </FormScreen>
   );
 }

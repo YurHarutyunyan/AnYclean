@@ -35,6 +35,13 @@ const timeFormat = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 });
 
+const paymentLabel = (o: { paymentMethod: string; paymentStatus: string; status: OrderStatus }) => {
+  if (o.paymentMethod === 'cash') return 'Cash to the cleaner';
+  if (o.paymentStatus === 'paid')
+    return o.status === 'cancelled' ? html`<b class="busy">Paid by card: refund needed</b>` : 'Paid by card';
+  return html`<span class="busy">Card, ${o.paymentStatus === 'failed' ? 'payment failed' : 'not paid yet'}</span>`;
+};
+
 const districtName = (d: District | null) => (d ? DISTRICT_NAMES[d].en : '');
 const yandexMapsUrl = (l: Location) => `https://yandex.com/maps/?pt=${l.lng},${l.lat}&z=17&l=map`;
 
@@ -109,29 +116,42 @@ const statusPill = (s: OrderStatus) => html`<span class="pill ${s}">${STATUS_LAB
 type OrderRow = OrderSummary & { clientName: string; clientPhone: string; cleanerName: string | null };
 
 export function ordersPage(orders: OrderRow[], filter: 'open' | 'all'): Html {
-  const tab = (f: string, label: string) => html`<a class="${filter === f ? 'on' : ''}" href="/admin?show=${f}">${label}</a>`;
+  const tab = (f: string, label: string) =>
+    html`<a class="${filter === f ? 'on' : ''}" href="/admin?show=${f}">${label}</a>`;
   return layout(
     'Orders',
     html`<h1>Orders</h1>
       <div class="tabs">${tab('open', 'Open')}${tab('all', 'All')}</div>
-      ${orders.length === 0
-        ? html`<p class="muted">No orders.</p>`
-        : html`<table>
-            <tr>
-              <th>#</th><th>When</th><th>Address</th><th class="hide-sm">Client</th><th>Status</th><th class="hide-sm">Cleaner</th><th class="hide-sm">Total</th>
-            </tr>
-            ${orders.map(
-              (o) => html`<tr class="${o.status === 'searching' ? 'urgent' : ''}">
-                <td><a href="/admin/orders/${o.id}">${o.id}</a></td>
-                <td>${when(o.scheduledAt)}</td>
-                <td><a href="/admin/orders/${o.id}">${o.address}</a>${o.district ? html`<br /><span class="muted">${districtName(o.district)}</span>` : ''}</td>
-                <td class="hide-sm">${o.clientName}<br /><a href="tel:${o.clientPhone}">${o.clientPhone}</a></td>
-                <td>${statusPill(o.status)}</td>
-                <td class="hide-sm">${o.cleanerName ?? html`<span class="muted">—</span>`}</td>
-                <td class="hide-sm">${formatAMD(o.total)}</td>
-              </tr>`,
-            )}
-          </table>`}`,
+      ${
+        orders.length === 0
+          ? html`<p class="muted">No orders.</p>`
+          : html`<table>
+              <tr>
+                <th>#</th>
+                <th>When</th>
+                <th>Address</th>
+                <th class="hide-sm">Client</th>
+                <th>Status</th>
+                <th class="hide-sm">Cleaner</th>
+                <th class="hide-sm">Total</th>
+              </tr>
+              ${orders.map(
+                (o) =>
+                  html`<tr class="${o.status === 'searching' ? 'urgent' : ''}">
+                    <td><a href="/admin/orders/${o.id}">${o.id}</a></td>
+                    <td>${when(o.scheduledAt)}</td>
+                    <td>
+                      <a href="/admin/orders/${o.id}">${o.address}</a
+                      >${o.district ? html`<br /><span class="muted">${districtName(o.district)}</span>` : ''}
+                    </td>
+                    <td class="hide-sm">${o.clientName}<br /><a href="tel:${o.clientPhone}">${o.clientPhone}</a></td>
+                    <td>${statusPill(o.status)}</td>
+                    <td class="hide-sm">${o.cleanerName ?? html`<span class="muted">—</span>`}</td>
+                    <td class="hide-sm">${formatAMD(o.total)}</td>
+                  </tr>`,
+              )}
+            </table>`
+      }`,
   );
 }
 
@@ -152,67 +172,120 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
       <div class="grid">
         <div class="card">
           <dl>
-            <dt>When</dt><dd>${when(o.scheduledAt)}</dd>
-            <dt>Address</dt><dd>${o.address}${o.district ? html` <span class="muted">· ${districtName(o.district)}</span>` : ''}</dd>
-            <dt>Map</dt><dd>${o.location ? html`<a href="${yandexMapsUrl(o.location)}" target="_blank" rel="noopener">Open the pin in Yandex Maps</a>` : html`<span class="muted">no pin</span>`}</dd>
-            <dt>Home</dt><dd>${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}, ${o.hours} h${extras ? `, ${extras}` : ''}</dd>
-            <dt>Total</dt><dd>${formatAMD(o.total)}${o.weekendSurcharge ? html` <span class="muted">(incl. weekend ${formatAMD(o.weekendSurcharge)})</span>` : ''}</dd>
-            <dt>Client</dt><dd>${o.clientName} · <a href="tel:${o.clientPhone}">${o.clientPhone}</a></dd>
-            <dt>Cleaner</dt><dd>${o.cleaner ? html`${o.cleaner.name} · <a href="tel:${o.cleaner.phone}">${o.cleaner.phone}</a>` : html`<span class="muted">not assigned</span>`}</dd>
-            ${o.notes ? html`<dt>Notes</dt><dd>${o.notes}</dd>` : ''}
-            ${o.rating ? html`<dt>Rating</dt><dd>${'★'.repeat(o.rating)}${o.ratingComment ? ` — ${o.ratingComment}` : ''}</dd>` : ''}
+            <dt>When</dt>
+            <dd>${when(o.scheduledAt)}</dd>
+            <dt>Address</dt>
+            <dd>${o.address}${o.district ? html` <span class="muted">· ${districtName(o.district)}</span>` : ''}</dd>
+            <dt>Map</dt>
+            <dd>
+              ${o.location ? html`<a href="${yandexMapsUrl(o.location)}" target="_blank" rel="noopener">Open the pin in Yandex Maps</a>` : html`<span class="muted">no pin</span>`}
+            </dd>
+            <dt>Home</dt>
+            <dd>${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}, ${o.hours} h${extras ? `, ${extras}` : ''}</dd>
+            <dt>Total</dt>
+            <dd>
+              ${formatAMD(o.total)}${o.weekendSurcharge ? html` <span class="muted">(incl. weekend ${formatAMD(o.weekendSurcharge)})</span>` : ''}
+            </dd>
+            <dt>Payment</dt>
+            <dd>${paymentLabel(o)}</dd>
+            <dt>Client</dt>
+            <dd>${o.clientName} · <a href="tel:${o.clientPhone}">${o.clientPhone}</a></dd>
+            <dt>Cleaner</dt>
+            <dd>
+              ${o.cleaner ? html`${o.cleaner.name} · <a href="tel:${o.cleaner.phone}">${o.cleaner.phone}</a>` : html`<span class="muted">not assigned</span>`}
+            </dd>
+            ${
+              o.notes
+                ? html`<dt>Notes</dt>
+                    <dd>${o.notes}</dd>`
+                : ''
+            }
+            ${
+              o.rating
+                ? html`<dt>Rating</dt>
+                    <dd>${'★'.repeat(o.rating)}${o.ratingComment ? ` — ${o.ratingComment}` : ''}</dd>`
+                : ''
+            }
           </dl>
         </div>
         <div class="card">
           <h2 style="margin-top:0">History</h2>
           ${o.events.map((e) => html`<div>${STATUS_LABELS[e.status]} <span class="muted">· ${when(e.at)}</span></div>`)}
-          ${next.some((s) => s in NEXT_STEP_LABELS || s === 'cancelled')
-            ? html`<h2>Actions</h2>
-                ${next
-                  .filter((s) => s in NEXT_STEP_LABELS)
-                  .map(
-                    (s) => html`<form class="inline" method="post" action="/admin/orders/${o.id}/status">
-                      <input type="hidden" name="status" value="${s}" /><button>${NEXT_STEP_LABELS[s]}</button>
-                    </form> `,
-                  )}
-                ${next.includes('cancelled')
-                  ? html`<form class="inline" method="post" action="/admin/orders/${o.id}/status"
-                      onsubmit="return confirm('Cancel order #${o.id}?')">
-                      <input type="hidden" name="status" value="cancelled" /><button class="danger">Cancel order</button>
-                    </form>`
-                  : ''}`
-            : ''}
+          ${
+            next.some((s) => s in NEXT_STEP_LABELS || s === 'cancelled')
+              ? html`<h2>Actions</h2>
+                  ${next
+                    .filter((s) => s in NEXT_STEP_LABELS)
+                    .map(
+                      (s) =>
+                        html`<form class="inline" method="post" action="/admin/orders/${o.id}/status">
+                          <input type="hidden" name="status" value="${s}" /><button>${NEXT_STEP_LABELS[s]}</button>
+                        </form> `,
+                    )}
+                  ${
+                    next.includes('cancelled')
+                      ? html`<form
+                          class="inline"
+                          method="post"
+                          action="/admin/orders/${o.id}/status"
+                          onsubmit="return confirm('Cancel order #${o.id}?')"
+                        >
+                          <input type="hidden" name="status" value="cancelled" /><button class="danger">
+                            Cancel order
+                          </button>
+                        </form>`
+                      : ''
+                  }`
+              : ''
+          }
         </div>
       </div>
-      ${canAssign
-        ? html`<div class="card">
-            <h2 style="margin-top:0">${o.cleaner ? 'Reassign' : 'Assign a cleaner'}</h2>
-            ${options.length === 0
-              ? html`<p class="muted">No active cleaners. <a href="/admin/cleaners">Add one</a>.</p>`
-              : options.map(
-                  (c) => html`<div class="option">
-                    <div>
-                      <b>${c.name}</b> <span class="muted">★ ${c.rating} · <a href="tel:${c.phone}">${c.phone}</a></span>
-                      ${c.conflicts.length
-                        ? html`<div class="busy">Busy at this time: ${c.conflicts.map((id, i) => html`${i ? ', ' : ''}<a href="/admin/orders/${id}">#${id}</a>`)}</div>`
-                        : ''}
-                    </div>
-                    ${o.cleaner?.id === c.id
-                      ? html`<span class="muted">current</span>`
-                      : html`<form method="post" action="/admin/orders/${o.id}/assign">
-                          <input type="hidden" name="cleanerId" value="${c.id}" />
-                          <button class="${c.conflicts.length ? 'secondary' : ''}">Assign</button>
-                        </form>`}
-                  </div>`,
-                )}
-          </div>`
-        : ''}
-      ${o.photos.length
-        ? html`<div class="card">
-            <h2 style="margin-top:0">Photos</h2>
-            <div class="photos">${o.photos.map((p) => html`<a href="${p}" target="_blank"><img src="${p}" alt="" /></a>`)}</div>
-          </div>`
-        : ''}`,
+      ${
+        canAssign
+          ? html`<div class="card">
+              <h2 style="margin-top:0">${o.cleaner ? 'Reassign' : 'Assign a cleaner'}</h2>
+              ${
+                options.length === 0
+                  ? html`<p class="muted">No active cleaners. <a href="/admin/cleaners">Add one</a>.</p>`
+                  : options.map(
+                      (c) =>
+                        html`<div class="option">
+                          <div>
+                            <b>${c.name}</b>
+                            <span class="muted">★ ${c.rating} · <a href="tel:${c.phone}">${c.phone}</a></span>
+                            ${
+                              c.conflicts.length
+                                ? html`<div class="busy">
+                                    Busy at this time:
+                                    ${c.conflicts.map((id, i) => html`${i ? ', ' : ''}<a href="/admin/orders/${id}">#${id}</a>`)}
+                                  </div>`
+                                : ''
+                            }
+                          </div>
+                          ${
+                            o.cleaner?.id === c.id
+                              ? html`<span class="muted">current</span>`
+                              : html`<form method="post" action="/admin/orders/${o.id}/assign">
+                                  <input type="hidden" name="cleanerId" value="${c.id}" />
+                                  <button class="${c.conflicts.length ? 'secondary' : ''}">Assign</button>
+                                </form>`
+                          }
+                        </div>`,
+                    )
+              }
+            </div>`
+          : ''
+      }
+      ${
+        o.photos.length
+          ? html`<div class="card">
+              <h2 style="margin-top:0">Photos</h2>
+              <div class="photos">
+                ${o.photos.map((p) => html`<a href="${p}" target="_blank"><img src="${p}" alt="" /></a>`)}
+              </div>
+            </div>`
+          : ''
+      }`,
     flash,
   );
 }
@@ -228,24 +301,32 @@ export function cleanersPage(cleaners: (Cleaner & { active: boolean })[], flash?
           <button>Add cleaner</button>
         </form>
       </div>
-      ${cleaners.length === 0
-        ? html`<p class="muted">No cleaners yet.</p>`
-        : html`<table>
-            <tr><th>Name</th><th>Phone</th><th>Rating</th><th></th></tr>
-            ${cleaners.map(
-              (c) => html`<tr>
-                <td>${c.name}${c.active ? '' : html` <span class="muted">(inactive)</span>`}</td>
-                <td><a href="tel:${c.phone}">${c.phone}</a></td>
-                <td>★ ${c.rating}</td>
-                <td>
-                  <form class="inline" method="post" action="/admin/cleaners/${c.id}/active">
-                    <input type="hidden" name="active" value="${c.active ? '0' : '1'}" />
-                    <button class="secondary">${c.active ? 'Deactivate' : 'Activate'}</button>
-                  </form>
-                </td>
-              </tr>`,
-            )}
-          </table>`}`,
+      ${
+        cleaners.length === 0
+          ? html`<p class="muted">No cleaners yet.</p>`
+          : html`<table>
+              <tr>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Rating</th>
+                <th></th>
+              </tr>
+              ${cleaners.map(
+                (c) =>
+                  html`<tr>
+                    <td>${c.name}${c.active ? '' : html` <span class="muted">(inactive)</span>`}</td>
+                    <td><a href="tel:${c.phone}">${c.phone}</a></td>
+                    <td>★ ${c.rating}</td>
+                    <td>
+                      <form class="inline" method="post" action="/admin/cleaners/${c.id}/active">
+                        <input type="hidden" name="active" value="${c.active ? '0' : '1'}" />
+                        <button class="secondary">${c.active ? 'Deactivate' : 'Activate'}</button>
+                      </form>
+                    </td>
+                  </tr>`,
+              )}
+            </table>`
+      }`,
     flash,
   );
 }

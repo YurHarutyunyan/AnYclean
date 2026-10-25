@@ -8,9 +8,12 @@ import { ZodError } from 'zod';
 import { adminRoutes } from './admin/routes';
 import { type AppEnv } from './auth';
 import type { DB } from './db';
+import type { AppConfig } from '../../shared/types';
 import { HttpError } from './errors';
 import { authRoutes } from './routes/auth';
 import { orderRoutes } from './routes/orders';
+import { paymentRoutes } from './routes/payments';
+import type { PaymentProvider } from './services/payments';
 import { type CodeSender, devSender } from './services/verification';
 import { UPLOAD_DIR } from './uploads';
 
@@ -20,6 +23,7 @@ export function createApp(
     log = false,
     codeSender = devSender,
     showCodes = false,
+    payments = null,
     adminPassword,
   }: {
     log?: boolean;
@@ -27,6 +31,8 @@ export function createApp(
     codeSender?: CodeSender;
     /** Test mode: return sign-in codes in the response. Never in production. */
     showCodes?: boolean;
+    /** Card payment provider; null means cash only. */
+    payments?: PaymentProvider | null;
     adminPassword?: string;
   } = {},
 ) {
@@ -40,7 +46,9 @@ export function createApp(
 
   app.get('/health', (c) => c.json({ ok: true }));
   app.route('/auth', authRoutes(codeSender, { showCode: showCodes }));
-  app.route('/orders', orderRoutes);
+  app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
+  app.route('/orders', orderRoutes(payments));
+  if (payments) app.route('/payments', paymentRoutes(payments));
   // No password configured means no dispatcher panel.
   if (adminPassword) app.route('/admin', adminRoutes(adminPassword));
   // Photo names are random, so the URL itself is the access check for now.

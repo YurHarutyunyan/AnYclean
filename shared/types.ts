@@ -52,6 +52,7 @@ export type OrderDetail = OrderSummary & {
   windowsPrice: number;
   weekendSurcharge: number;
   paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
   cleaner: Cleaner | null;
   events: OrderEvent[];
   /** Server paths such as /uploads/abc.jpg */
@@ -60,9 +61,11 @@ export type OrderDetail = OrderSummary & {
   ratingComment: string | null;
 };
 
-/** Card payment before the cleaning comes once a payment provider is connected. */
-export const PAYMENT_METHODS = ['cash'] as const;
+/** Cash to the cleaner after the job, or card in the app before it. */
+export const PAYMENT_METHODS = ['cash', 'card'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** `not_required` for cash orders. */
+export type PaymentStatus = 'not_required' | 'pending' | 'paid' | 'failed';
 
 export type CreateOrderBody = {
   address: string;
@@ -74,6 +77,10 @@ export type CreateOrderBody = {
   deep: boolean;
   windows: boolean;
   notes: string;
+  paymentMethod: PaymentMethod;
 };
+
+/** What the app needs to know about the server's setup. */
+export type AppConfig = { cardPayments: boolean };
 
 export type ApiErrorBody = { error: string };

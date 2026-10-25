@@ -40,7 +40,8 @@
         {
           "locationWhenInUsePermission": "Havaqarar uses your location to put the map pin where the cleaner should come."
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "scheme": "havaqarar",
     "experiments": {

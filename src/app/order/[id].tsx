@@ -12,6 +12,7 @@ import { Icon } from '@/components/Icon';
 import { Card, Field, IconBadge, SectionTitle } from '@/components/ui';
 import { api, photoUrl } from '@/lib/api';
 import { errorMessage } from '@/lib/errorMessage';
+import { payForOrder } from '@/lib/payments';
 import { selectionFeedback, successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
 import { colors, continuous, font, fonts, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
@@ -171,12 +172,44 @@ export default function OrderStatus() {
           <Text style={styles.label}>{t('status.total')}</Text>
           <Text style={styles.total}>{formatAMD(order.total)}</Text>
         </View>
-        <Text style={styles.sub}>{t('order.paymentNote')}</Text>
+        <PaymentInfo order={order} onPaid={load} />
       </Card>
 
       {CANCELLABLE.includes(order.status) ? <CancelButton orderId={order.id} onCancelled={setOrder} /> : null}
       <Button label={t('status.home')} variant="secondary" icon="home" onPress={() => router.dismissTo('/')} />
     </ScrollView>
+  );
+}
+
+function PaymentInfo({ order, onPaid }: { order: OrderDetail; onPaid: () => void }) {
+  const { t } = useTranslation();
+  const [paying, setPaying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (order.paymentMethod === 'cash') return <Text style={styles.sub}>{t('order.paymentNote')}</Text>;
+  if (order.paymentStatus === 'paid')
+    return <Text style={[styles.sub, { color: colors.fresh }]}>{t('payment.paid')}</Text>;
+  if (order.status === 'cancelled') return null;
+
+  const pay = async () => {
+    setPaying(true);
+    setError(null);
+    try {
+      await payForOrder(order.id);
+      onPaid();
+    } catch (err) {
+      setError(errorMessage(t, err));
+    } finally {
+      setPaying(false);
+    }
+  };
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Text style={[styles.sub, { color: colors.amber }]}>
+        {order.paymentStatus === 'failed' ? t('payment.failed') : t('payment.pending')}
+      </Text>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Button label={t('payment.payNow', { price: formatAMD(order.total) })} onPress={pay} loading={paying} />
+    </View>
   );
 }
 

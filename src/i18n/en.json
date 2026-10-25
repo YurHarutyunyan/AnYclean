@@ -173,7 +173,10 @@
     "code_too_soon": "Wait a minute before asking for a new code.",
     "too_many_codes": "Too many codes requested. Try again in an hour.",
     "too_many_attempts": "Too many wrong attempts. Ask for a new code.",
-    "code_send_failed": "Couldn't send the code. Check that this number has Telegram."
+    "code_send_failed": "Couldn't send the code. Check that this number has Telegram.",
+    "card_unavailable": "Card payment is not available yet. Choose cash.",
+    "nothing_to_pay": "This order is already paid.",
+    "invalid_location": "The pin is outside Armenia. Move it to your address."
   },
   "a11y": {
     "increase": "Increase {{item}}",
@@ -207,5 +210,15 @@
     "street": "Street and building",
     "details": "Apartment, entrance, floor",
     "detailsPlaceholder": "Apt 12, entrance 2, floor 5"
+  },
+  "payment": {
+    "title": "Payment",
+    "cash": "Cash after",
+    "card": "Card now",
+    "cardNote": "You'll pay by card right after placing the order.",
+    "paid": "Paid by card.",
+    "pending": "Waiting for your card payment.",
+    "failed": "The payment didn't go through. Try again.",
+    "payNow": "Pay {{price}} by card"
   }
 }

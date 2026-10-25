@@ -92,6 +92,13 @@ ALTER TABLE orders ADD COLUMN latitude REAL;
 ALTER TABLE orders ADD COLUMN longitude REAL;
 ALTER TABLE orders ADD COLUMN district TEXT;
 `,
+  // Card payment before the cleaning. Cash orders have nothing to pay in the app.
+  `
+ALTER TABLE orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'not_required';
+ALTER TABLE orders ADD COLUMN payment_id TEXT;
+ALTER TABLE orders ADD COLUMN payment_return_url TEXT;
+CREATE INDEX orders_payment ON orders(payment_id);
+`,
 ];
 
 function migrate(db: Database.Database) {

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "SHOW_CODES=1 ADMIN_PASSWORD=admin tsx watch src/index.ts",
+    "dev": "SHOW_CODES=1 PAYMENTS=test ADMIN_PASSWORD=admin tsx watch src/index.ts",
     "dev:telegram": "ADMIN_PASSWORD=admin tsx watch --env-file=.env src/index.ts",
     "start": "tsx src/index.ts",
     "seed": "tsx scripts/seed.ts",

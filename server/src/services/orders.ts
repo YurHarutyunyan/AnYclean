@@ -5,6 +5,7 @@ import {
   ALLOWED_TRANSITIONS,
   CANCELLABLE,
   type PaymentMethod,
+  type PaymentStatus,
   type Cleaner,
   type CreateOrderBody,
   type OrderDetail,
@@ -36,6 +37,7 @@ type OrderRow = {
   windows_price: number;
   weekend_surcharge: number;
   payment_method: PaymentMethod;
+  payment_status: PaymentStatus;
   total: number;
   status: OrderStatus;
   cleaner_id: number | null;
@@ -87,8 +89,9 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
     const { lastInsertRowid } = db
       .prepare(
         `INSERT INTO orders (client_id, address, latitude, longitude, district, scheduled_at, apartment_size, hours,
-           deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching')`,
+           deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status,
+           payment_method, payment_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching', ?, ?)`,
       )
       .run(
         clientId,
@@ -107,6 +110,8 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
         price.windows,
         price.weekendSurcharge,
         price.total,
+        input.paymentMethod,
+        input.paymentMethod === 'card' ? 'pending' : 'not_required',
       );
     const id = Number(lastInsertRowid);
     addEvent(db, id, 'searching');
@@ -184,6 +189,7 @@ function toDetail(db: DB, r: OrderRow): OrderDetail {
     windowsPrice: r.windows_price,
     weekendSurcharge: r.weekend_surcharge,
     paymentMethod: r.payment_method,
+    paymentStatus: r.payment_status,
     cleaner,
     events,
     photos,

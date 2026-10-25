@@ -46,6 +46,7 @@ function order(clientId: number, scheduledAt: string | null = at10(3), apartment
     deep: false,
     windows: false,
     notes: '<script>alert(1)</script>',
+    paymentMethod: 'cash',
   });
 }
 

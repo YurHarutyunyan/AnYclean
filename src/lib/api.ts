@@ -1,4 +1,4 @@
-import type { AuthResponse, CreateOrderBody, OrderDetail, OrderSummary, User } from '@shared/types';
+import type { AppConfig, AuthResponse, CreateOrderBody, OrderDetail, OrderSummary, User } from '@shared/types';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -76,12 +76,16 @@ export const api = {
   logout: () => request<void>('POST', '/auth/logout'),
   me: () => request<{ user: User }>('GET', '/auth/me'),
 
+  config: () => request<AppConfig>('GET', '/config'),
+
   createOrder: (body: CreateOrderBody) => request<OrderDetail>('POST', '/orders', body),
   listOrders: () => request<OrderSummary[]>('GET', '/orders'),
   getOrder: (id: number) => request<OrderDetail>('GET', `/orders/${id}`),
   cancelOrder: (id: number) => request<OrderDetail>('POST', `/orders/${id}/cancel`),
   rateOrder: (id: number, stars: number, comment: string) =>
     request<OrderDetail>('POST', `/orders/${id}/rating`, { stars, comment }),
+  /** Starts a card payment; returns the payment page to open. */
+  pay: (id: number, returnUrl: string) => request<{ url: string }>('POST', `/orders/${id}/pay`, { returnUrl }),
   uploadPhoto,
 };
 

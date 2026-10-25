@@ -84,3 +84,11 @@ export type CreateOrderBody = {
 export type AppConfig = { cardPayments: boolean };
 
 export type ApiErrorBody = { error: string };
+
+/** GET /slots: the day's start times (Yerevan) and whether a cleaner is free for the whole job. */
+export type SlotsResponse = {
+  date: string;
+  /** Estimated length of the job the slots were checked for. */
+  hours: number;
+  slots: { time: string; available: boolean }[];
+};

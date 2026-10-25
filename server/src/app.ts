@@ -14,6 +14,7 @@ import { HttpError } from './errors';
 import { authRoutes } from './routes/auth';
 import { MAX_PHOTO_BYTES, orderRoutes } from './routes/orders';
 import { paymentRoutes } from './routes/payments';
+import { slotRoutes } from './routes/slots';
 import { smsRoutes } from './routes/sms';
 import type { PaymentProvider } from './services/payments';
 import { type CodeSender, devSender } from './services/verification';
@@ -70,6 +71,7 @@ export function createApp(
   app.route('/auth', authRoutes(codeSender, { showCode: showCodes, trustProxy }));
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));
+  app.route('/slots', slotRoutes());
   if (payments) app.route('/payments', paymentRoutes(payments));
   if (smsSecret) app.route('/sms', smsRoutes(smsSecret));
   // No password configured means no dispatcher panel.

@@ -1,4 +1,14 @@
-import type { AppConfig, AuthResponse, CreateOrderBody, OrderDetail, OrderSummary, User } from '@shared/types';
+import type { District } from '@shared/districts';
+import type { ApartmentSize } from '@shared/pricing';
+import type {
+  AppConfig,
+  AuthResponse,
+  CreateOrderBody,
+  OrderDetail,
+  OrderSummary,
+  SlotsResponse,
+  User,
+} from '@shared/types';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -78,6 +88,13 @@ export const api = {
 
   config: () => request<AppConfig>('GET', '/config'),
 
+  /** The day's start times and which ones have a free cleaner for this job. */
+  slots: (q: { date: string; size: ApartmentSize | null; deep: boolean; windows: boolean; district: District | null }) => {
+    const params = new URLSearchParams({ date: q.date, deep: q.deep ? '1' : '0', windows: q.windows ? '1' : '0' });
+    if (q.size) params.set('size', q.size);
+    if (q.district) params.set('district', q.district);
+    return request<SlotsResponse>('GET', `/slots?${params}`);
+  },
   createOrder: (body: CreateOrderBody) => request<OrderDetail>('POST', '/orders', body),
   listOrders: () => request<OrderSummary[]>('GET', '/orders'),
   getOrder: (id: number) => request<OrderDetail>('GET', `/orders/${id}`),

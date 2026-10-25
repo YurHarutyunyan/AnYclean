@@ -11,6 +11,7 @@ import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
 import { addPhoto, cancelOrder, createOrder, getClientOrder, listClientOrders, rateOrder } from '../services/orders';
+import { assertSlotAvailable } from '../services/slots';
 import { isAllowedReturnUrl, type PaymentProvider, refreshPayment, startPayment } from '../services/payments';
 import { UPLOAD_DIR } from '../uploads';
 
@@ -78,6 +79,7 @@ export const orderRoutes = (
     .post('/', async (c) => {
       const body = createSchema.parse(await c.req.json());
       if (body.paymentMethod === 'card' && !payments) throw new HttpError(400, 'card_unavailable');
+      assertSlotAvailable(c.var.db, body);
       const id = createOrder(c.var.db, c.var.user.id, body);
       return c.json(getClientOrder(c.var.db, c.var.user.id, id), 201);
     })

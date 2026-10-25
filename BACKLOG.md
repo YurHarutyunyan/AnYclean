@@ -43,8 +43,8 @@ Status: `todo` · `doing` · `done` · `blocked (owner)`
 
 | # | Item | Agent | Status |
 |---|------|-------|--------|
-| D1 | Time slots come from real cleaner availability (hours, districts, existing jobs) instead of always-open slots | developer | todo |
-| D2 | Booking dates use Yerevan time, not the phone's time zone | developer | todo |
+| D1 | Time slots come from real cleaner availability (hours, districts, existing jobs) instead of always-open slots | developer | done |
+| D2 | Booking dates use Yerevan time, not the phone's time zone | developer | done |
 | D3 | Client can reschedule or cancel with a clear cancellation rule | developer, ui-ux | todo |
 | D4 | Repeat bookings (weekly / every 2 weeks) | developer | todo |
 

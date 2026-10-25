@@ -1,42 +1,26 @@
-import { BOOKING_DAYS_AHEAD, MIN_LEAD_HOURS, TIME_SLOTS } from '@/data/catalog';
+// Booking dates in Yerevan time (see shared/booking.ts), never the phone's time zone.
+import { addDays, BOOKING_DAYS_AHEAD, dateParts, isTooSoon, TIME_SLOTS, yerevanDateKey } from '@shared/booking';
 
-/** Local-date key in YYYY-MM-DD form. */
-export function toDateKey(d: Date): string {
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${m}-${day}`;
-}
+export { slotToISO } from '@shared/booking';
 
-export function fromDateKey(key: string): Date {
-  const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, m - 1, d);
+export type Slot = { time: string; available: boolean };
+
+/** Today's date in Yerevan, YYYY-MM-DD. */
+export function todayKey(now = new Date()): string {
+  return yerevanDateKey(now);
 }
 
 export function isWeekend(key: string): boolean {
-  const day = fromDateKey(key).getDay();
-  return day === 0 || day === 6;
+  const { weekday } = dateParts(key);
+  return weekday === 0 || weekday === 6;
 }
 
 export function upcomingDates(now = new Date()): string[] {
-  return Array.from({ length: BOOKING_DAYS_AHEAD }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-    return toDateKey(d);
-  });
+  const today = todayKey(now);
+  return Array.from({ length: BOOKING_DAYS_AHEAD }, (_, i) => addDays(today, i));
 }
 
-/** Slots for a day; today's slots that are too soon are unavailable. */
-export function slotsFor(dateKey: string, now = new Date()): { time: string; available: boolean }[] {
-  const isToday = dateKey === toDateKey(now);
-  return TIME_SLOTS.map((time) => {
-    const hour = Number(time.slice(0, 2));
-    return { time, available: !(isToday && hour < now.getHours() + MIN_LEAD_HOURS) };
-  });
-}
-
-/**
- * The slot as an ISO timestamp. Slots are Yerevan times (the service only runs in Armenia),
- * so the offset is fixed rather than taken from the device.
- */
-export function slotToISO(dateKey: string, time: string): string {
-  return `${dateKey}T${time}:00+04:00`;
+/** Slots for a day; the ones that are too soon are unavailable. Free cleaners are checked by the server. */
+export function slotsFor(dateKey: string, now = new Date()): Slot[] {
+  return TIME_SLOTS.map((time) => ({ time, available: !isTooSoon(dateKey, time, now) }));
 }

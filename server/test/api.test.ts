@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, it } from 'node:test';
+
+import Database from 'better-sqlite3';
 
 import { createApp } from '../src/app';
 import { CODES_PER_IP_PER_HOUR } from '../src/routes/auth';
-import { openDb, type DB } from '../src/db';
+import { migrate, openDb, type DB } from '../src/db';
 import {
   addCleaner,
   addPhoto,
@@ -138,6 +141,36 @@ describe('auth', () => {
     const token = await register();
     db.prepare("UPDATE sessions SET created_at = '2020-01-01T00:00:00.000Z'").run();
     assert.equal((await call('GET', '/auth/me', undefined, token)).status, 401);
+  });
+
+  it('stores only a hash of the session token, and logging out ends the session', async () => {
+    const token = await register();
+    const { token_hash } = db.prepare('SELECT token_hash FROM sessions').get() as { token_hash: string };
+    assert.notEqual(token_hash, token);
+    assert.equal(token_hash, createHash('sha256').update(token).digest('hex'));
+    // The stored value itself is not a working token.
+    assert.equal((await call('GET', '/auth/me', undefined, token_hash)).status, 401);
+    assert.equal((await call('POST', '/auth/logout', undefined, token)).status, 204);
+    assert.equal((await call('GET', '/auth/me', undefined, token)).status, 401);
+  });
+
+  it('keeps everyone signed in when existing session tokens are hashed', async () => {
+    // A database as it was before the hashing migration (version 8), with a plain token.
+    const old = new Database(':memory:');
+    migrate(old, 8);
+    old.prepare("INSERT INTO users (phone, name, password_hash) VALUES ('+37491123456', 'Anna', '')").run();
+    const fresh = 'b'.repeat(64);
+    const expired = 'c'.repeat(64);
+    old.prepare('INSERT INTO sessions (token, user_id) VALUES (?, 1)').run(fresh);
+    old.prepare("INSERT INTO sessions (token, user_id, created_at) VALUES (?, 1, '2020-01-01T00:00:00.000Z')").run(expired);
+    migrate(old);
+    const stored = old.prepare('SELECT token_hash FROM sessions').all() as { token_hash: string }[];
+    assert.ok(stored.every((s) => s.token_hash !== fresh && s.token_hash !== expired));
+    app = createApp(old, { codeSender: sender });
+    const me = await call('GET', '/auth/me', undefined, fresh);
+    assert.deepEqual([me.status, me.json.user.id], [200, 1]);
+    // The sign-in date survives the migration, so the 180-day expiry still applies.
+    assert.equal((await call('GET', '/auth/me', undefined, expired)).status, 401);
   });
 
   it('refuses oversized request bodies before reading them', async () => {

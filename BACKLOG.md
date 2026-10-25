@@ -69,9 +69,9 @@ Status: `todo` · `doing` · `done` · `blocked (owner)`
 
 | # | Item | Agent | Status |
 |---|------|-------|--------|
-| G1 | Daily cap on sign-in codes per phone | security | todo |
-| G2 | Limit on open orders and photos per client | security | todo |
-| G3 | Store session tokens hashed, without signing anyone out | security | todo |
+| G1 | Daily cap on sign-in codes per phone | security | done |
+| G2 | Limit on open orders and photos per client | security | done |
+| G3 | Store session tokens hashed, without signing anyone out | security | done |
 
 ## Order of work
 

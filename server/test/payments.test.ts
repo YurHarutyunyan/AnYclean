@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import { createApp } from '../src/app';
-import { openDb, type DB } from '../src/db';
+import { hashToken, openDb, type DB } from '../src/db';
 import { setStatus } from '../src/services/orders';
 import { isAllowedReturnUrl, testProvider, type TestProvider } from '../src/services/payments';
 
@@ -39,7 +39,7 @@ beforeEach(() => {
   app = createApp(db, { payments: provider });
   db.prepare("INSERT INTO users (phone, name, password_hash) VALUES ('+37491123456', 'Anna', '')").run();
   token = 'a'.repeat(64);
-  db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, 1)').run(token);
+  db.prepare('INSERT INTO sessions (token_hash, user_id) VALUES (?, 1)').run(hashToken(token));
 });
 
 describe('card payments', () => {

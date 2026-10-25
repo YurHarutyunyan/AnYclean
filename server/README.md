@@ -16,7 +16,8 @@ Customers sign in with their phone number: the server sends a 6-digit code throu
 [Telegram Gateway API](https://core.telegram.org/gateway) and the app verifies it. A new number is also asked for a name.
 Codes last 5 minutes, can be resent after 60 s (at most 5 per hour and 10 per 24 hours) and lock after 5 wrong attempts.
 One client address can request at most 30 codes an hour (each one is a paid Telegram message).
-Sessions end 180 days after sign-in.
+Sessions end 180 days after sign-in. The database stores only a SHA-256 hash of each session token.
+A client can have at most 5 open orders (not done or cancelled) and 30 photos per order.
 
 | Variable | Meaning |
 | --- | --- |

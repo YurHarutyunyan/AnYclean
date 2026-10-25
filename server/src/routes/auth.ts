@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import type { AuthResponse, User } from '../../../shared/types';
 import { normalizePhone } from '../../../shared/validation';
-import { type AppEnv, createSession, requireUser } from '../auth';
+import { type AppEnv, createSession, endSession, requireUser } from '../auth';
 import { HttpError } from '../errors';
 import { CODE_LENGTH, checkCode, type CodeSender, consumeCode, requestCode } from '../services/verification';
 
@@ -75,7 +75,7 @@ export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = 
       return c.json(res);
     })
     .post('/logout', requireUser, (c) => {
-      c.var.db.prepare('DELETE FROM sessions WHERE token = ?').run(c.var.token);
+      endSession(c.var.db, c.var.token);
       return c.body(null, 204);
     })
     .get('/me', requireUser, (c) => c.json({ user: c.var.user }));

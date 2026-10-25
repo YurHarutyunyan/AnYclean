@@ -1,12 +1,14 @@
 import Database from 'better-sqlite3';
+import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export type DB = Database.Database;
 
 // Each entry runs once, in order; PRAGMA user_version remembers how many have run.
+// An entry is SQL, or a function for steps SQL can't do (it runs in the same transaction).
 // Never edit an entry that has shipped: add a new one.
-const MIGRATIONS = [
+const MIGRATIONS: (string | ((db: DB) => void))[] = [
   `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,
@@ -115,13 +117,27 @@ ALTER TABLE orders ADD COLUMN payment_url TEXT;
 ALTER TABLE verification_codes ADD COLUMN day_start INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE verification_codes ADD COLUMN sends_in_day INTEGER NOT NULL DEFAULT 0;
 `,
+  // Session tokens stored as SHA-256 hashes, so a leaked database can't be used to sign in.
+  // Existing tokens are hashed in place: everyone stays signed in, and created_at (the 180-day expiry) is kept.
+  (db: DB) => {
+    db.exec('ALTER TABLE sessions RENAME COLUMN token TO token_hash');
+    const rows = db.prepare('SELECT token_hash AS token FROM sessions').all() as { token: string }[];
+    const update = db.prepare('UPDATE sessions SET token_hash = ? WHERE token_hash = ?');
+    for (const { token } of rows) update.run(hashToken(token), token);
+  },
 ];
 
-function migrate(db: Database.Database) {
+/** What the sessions table stores instead of the bearer token. */
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+/** Runs the migrations not yet run, up to `target` (all by default; tests stop earlier to build old databases). */
+export function migrate(db: DB, target = MIGRATIONS.length) {
   const current = db.pragma('user_version', { simple: true }) as number;
-  for (let v = current; v < MIGRATIONS.length; v++) {
+  for (let v = current; v < target; v++) {
+    const step = MIGRATIONS[v];
     db.transaction(() => {
-      db.exec(MIGRATIONS[v]);
+      if (typeof step === 'string') db.exec(step);
+      else step(db);
       db.pragma(`user_version = ${v + 1}`);
     })();
   }

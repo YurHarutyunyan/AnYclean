@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { createMiddleware } from 'hono/factory';
 
 import type { User } from '../../shared/types';
-import type { DB } from './db';
+import { type DB, hashToken } from './db';
 import { HttpError } from './errors';
 
 export type AppEnv = { Variables: { db: DB; user: User; token: string } };
@@ -11,11 +11,18 @@ export type AppEnv = { Variables: { db: DB; user: User; token: string } };
 export const SESSION_DAYS = 180;
 const cutoff = () => new Date(Date.now() - SESSION_DAYS * 86_400_000).toISOString();
 
+// The database keeps only the SHA-256 of each token: a copy of it can't be used to sign in.
+// (The token is 32 random bytes, so a plain hash is enough; no salt or slow hash needed.)
+
 export function createSession(db: DB, userId: number): string {
   const token = randomBytes(32).toString('hex');
   db.prepare('DELETE FROM sessions WHERE created_at < ?').run(cutoff());
-  db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
+  db.prepare('INSERT INTO sessions (token_hash, user_id) VALUES (?, ?)').run(hashToken(token), userId);
   return token;
+}
+
+export function endSession(db: DB, token: string) {
+  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
 }
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
@@ -24,9 +31,9 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
     ? (c.var.db
         .prepare(
           `SELECT users.id, users.name, users.phone FROM sessions
-           JOIN users ON users.id = sessions.user_id WHERE sessions.token = ? AND sessions.created_at >= ?`,
+           JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.created_at >= ?`,
         )
-        .get(token, cutoff()) as User | undefined)
+        .get(hashToken(token), cutoff()) as User | undefined)
     : undefined;
   if (!token || !user) throw new HttpError(401, 'unauthorized');
   c.set('user', user);

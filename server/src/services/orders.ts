@@ -74,6 +74,18 @@ function addEvent(db: DB, orderId: number, status: OrderStatus) {
   db.prepare('INSERT INTO order_events (order_id, status) VALUES (?, ?)').run(orderId, status);
 }
 
+/** Cancels an order. A card payment already taken becomes `refund_due`, so the dispatcher sees it. */
+function markCancelled(db: DB, orderId: number) {
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE orders SET status = 'cancelled',
+         payment_status = CASE WHEN payment_status = 'paid' THEN 'refund_due' ELSE payment_status END
+       WHERE id = ?`,
+    ).run(orderId);
+    addEvent(db, orderId, 'cancelled');
+  })();
+}
+
 export function createOrder(db: DB, clientId: number, input: CreateOrderBody, now = new Date()): number {
   if (input.scheduledAt) {
     const at = new Date(input.scheduledAt).getTime();
@@ -235,10 +247,7 @@ export function cancelOrder(db: DB, clientId: number, id: number) {
   const r = getRow(db, id);
   if (r.client_id !== clientId) throw new HttpError(404, 'not_found');
   if (!CANCELLABLE.includes(r.status)) throw new HttpError(409, 'invalid_transition');
-  db.transaction(() => {
-    db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ?").run(id);
-    addEvent(db, id, 'cancelled');
-  })();
+  markCancelled(db, id);
 }
 
 export function rateOrder(db: DB, clientId: number, id: number, stars: number, comment: string | null) {
@@ -282,6 +291,7 @@ export function assignCleaner(db: DB, orderId: number, cleanerId: number) {
 export function setStatus(db: DB, orderId: number, to: Exclude<OrderStatus, 'assigned' | 'searching'>) {
   const r = getRow(db, orderId);
   assertTransition(r, to);
+  if (to === 'cancelled') return markCancelled(db, orderId);
   db.transaction(() => {
     db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, orderId);
     addEvent(db, orderId, to);

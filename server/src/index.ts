@@ -19,12 +19,39 @@ const payments = process.env.PAYMENTS === 'test' ? testProvider(publicUrl) : nul
 const smsSecret = process.env.SMS_WEBHOOK_SECRET || undefined;
 // Set TRUST_PROXY=1 only when a reverse proxy (nginx, Caddy, a tunnel) sets X-Forwarded-For.
 const trustProxy = process.env.TRUST_PROXY === '1';
+// The app's web addresses (comma-separated origins) whose pages may be payment return addresses.
+const webOrigins = (process.env.APP_WEB_ORIGINS ?? '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
 const db = openDb();
-const app = createApp(db, { log: true, codeSender, showCodes, payments, smsSecret, adminPassword, trustProxy });
+const app = createApp(db, {
+  log: true,
+  codeSender,
+  showCodes,
+  payments,
+  smsSecret,
+  adminPassword,
+  trustProxy,
+  publicUrl,
+  webOrigins,
+});
 
-// Evening-before reminders to cleaners. Printed in the log until an SMS provider is connected.
+// Reminders to cleaners. Printed in the log until an SMS provider is connected.
 const notifier = consoleNotifier;
-const remind = () => sendReminders(db, notifier).catch((err) => console.error('Reminders failed', err));
+// A slow run (SMS provider timing out) must not overlap the next one and text the same cleaner twice.
+let reminding = false;
+const remind = async () => {
+  if (reminding) return;
+  reminding = true;
+  try {
+    await sendReminders(db, notifier);
+  } catch (err) {
+    console.error('Reminders failed', err);
+  } finally {
+    reminding = false;
+  }
+};
 setInterval(remind, 5 * 60_000);
 remind();
 

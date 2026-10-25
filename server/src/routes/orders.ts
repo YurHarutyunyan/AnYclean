@@ -50,9 +50,30 @@ const orderId = (raw: string) => {
   return id;
 };
 
-/** `payments` is null when no card payment provider is set up; card orders are then refused. */
-export const orderRoutes = (payments: PaymentProvider | null) =>
-  new Hono<AppEnv>()
+/** An open payment is checked with the provider at most this often per order when the app polls. */
+export const PAYMENT_CHECK_INTERVAL_MS = 15_000;
+
+/**
+ * `payments` is null when no card payment provider is set up; card orders are then refused.
+ * `publicUrl` is this server's public address (for the provider's return address; default: the request's origin).
+ * `webOrigins` are the app's web addresses that may be payment return pages, besides localhost.
+ */
+export const orderRoutes = (
+  payments: PaymentProvider | null,
+  { publicUrl, webOrigins = [] }: { publicUrl?: string; webOrigins?: readonly string[] } = {},
+) => {
+  // When each order's payment was last checked on a poll (memory only: a restart just checks once more).
+  const lastCheck = new Map<number, number>();
+  const shouldCheck = (id: number) => {
+    const now = Date.now();
+    if (now - (lastCheck.get(id) ?? 0) < PAYMENT_CHECK_INTERVAL_MS) return false;
+    if (lastCheck.size > 10_000) {
+      for (const [key, at] of lastCheck) if (now - at >= PAYMENT_CHECK_INTERVAL_MS) lastCheck.delete(key);
+    }
+    lastCheck.set(id, now);
+    return true;
+  };
+  return new Hono<AppEnv>()
     .use(requireUser)
     .post('/', async (c) => {
       const body = createSchema.parse(await c.req.json());
@@ -64,8 +85,8 @@ export const orderRoutes = (payments: PaymentProvider | null) =>
     .get('/:id', async (c) => {
       const id = orderId(c.req.param('id'));
       const order = getClientOrder(c.var.db, c.var.user.id, id);
-      // While a card payment is open, check it on every look, in case the provider's notice was missed.
-      if (payments && order.paymentStatus === 'pending') {
+      // While a card payment is open, check it now and then while the app polls, in case the notice was missed.
+      if (payments && order.paymentStatus === 'pending' && shouldCheck(id)) {
         await refreshPayment(c.var.db, payments, id).catch((err) => console.error('Payment check failed', err));
         return c.json(getClientOrder(c.var.db, c.var.user.id, id));
       }
@@ -75,8 +96,9 @@ export const orderRoutes = (payments: PaymentProvider | null) =>
       const id = orderId(c.req.param('id'));
       if (!payments) throw new HttpError(400, 'card_unavailable');
       const { returnUrl } = z.object({ returnUrl: z.string().max(500) }).parse(await c.req.json());
-      if (!isAllowedReturnUrl(returnUrl)) throw new HttpError(400, 'invalid_input');
-      return c.json({ url: await startPayment(c.var.db, payments, c.var.user.id, id, returnUrl) });
+      if (!isAllowedReturnUrl(returnUrl, webOrigins)) throw new HttpError(400, 'invalid_input');
+      const returnBase = `${publicUrl ?? new URL(c.req.url).origin}/payments/return`;
+      return c.json({ url: await startPayment(c.var.db, payments, c.var.user.id, id, returnUrl, returnBase) });
     })
     .post('/:id/photos', async (c) => {
       const id = orderId(c.req.param('id'));
@@ -105,3 +127,4 @@ export const orderRoutes = (payments: PaymentProvider | null) =>
       rateOrder(c.var.db, c.var.user.id, id, body.stars, body.comment || null);
       return c.json(getClientOrder(c.var.db, c.var.user.id, id));
     });
+};

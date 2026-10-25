@@ -106,6 +106,10 @@ ALTER TABLE cleaners ADD COLUMN schedule TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE orders ADD COLUMN cleaner_confirmation TEXT;
 ALTER TABLE orders ADD COLUMN reminder_sent_at TEXT;
 `,
+  // The open payment's page, so asking to pay again reopens it instead of starting a second payment.
+  `
+ALTER TABLE orders ADD COLUMN payment_url TEXT;
+`,
 ];
 
 function migrate(db: Database.Database) {

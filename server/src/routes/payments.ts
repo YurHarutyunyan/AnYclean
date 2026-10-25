@@ -65,8 +65,11 @@ export function paymentRoutes(provider: PaymentProvider) {
     })
     .post('/test/:paymentId', async (c) => {
       const id = c.req.param('paymentId');
+      const p = test.get(id);
+      if (!p) return c.text('Unknown payment', 404);
       const { result } = await c.req.parseBody();
       test.complete(id, result === 'paid');
-      return c.redirect(`../return/${id}`, 303);
+      // Like a real provider: back to the return address this server gave when creating the payment.
+      return c.redirect(p.returnUrl, 303);
     });
 }

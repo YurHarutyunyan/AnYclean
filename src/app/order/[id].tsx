@@ -21,7 +21,10 @@ const POLL_MS = 5000;
 
 export default function OrderStatus() {
   const { t } = useTranslation();
-  const id = Number(useLocalSearchParams<{ id: string }>().id);
+  // `pay` starts the card payment right away (set by the new order form);
+  // `photos=failed` says some photos from the form didn't upload.
+  const params = useLocalSearchParams<{ id: string; pay?: string; photos?: string }>();
+  const id = Number(params.id);
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastStatus = useRef<string | null>(null);
@@ -114,7 +117,22 @@ export default function OrderStatus() {
         </Card>
       ) : null}
 
-      {paymentDue ? <PaymentCard order={order} onPaid={load} /> : null}
+      {params.photos === 'failed' ? (
+        <View style={styles.notice} accessibilityRole="alert">
+          <Icon name="info" size={18} color={colors.danger} />
+          <Text style={styles.noticeText}>{t('photos.uploadFailed')}</Text>
+        </View>
+      ) : null}
+
+      {paymentDue ? (
+        <PaymentCard
+          order={order}
+          onPaid={load}
+          autoPay={params.pay === '1'}
+          // Once only: coming back to this screen (or to this page on the web) must not start another payment.
+          onAutoPay={() => router.setParams({ pay: undefined })}
+        />
+      ) : null}
 
       {order.status === 'done' ? <RateCard order={order} onRated={setOrder} /> : null}
 
@@ -163,12 +181,23 @@ export default function OrderStatus() {
 }
 
 /** Price breakdown, total and how the order is paid; offers to pay when a card payment is still due. */
-function PaymentCard({ order, onPaid }: { order: OrderDetail; onPaid: () => void }) {
+function PaymentCard({
+  order,
+  onPaid,
+  autoPay,
+  onAutoPay,
+}: {
+  order: OrderDetail;
+  onPaid: () => void;
+  /** Opens the payment page as soon as the card appears, e.g. right after the order is placed. */
+  autoPay?: boolean;
+  onAutoPay?: () => void;
+}) {
   const { t } = useTranslation();
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const pay = async () => {
+  const pay = useCallback(async () => {
     setPaying(true);
     setError(null);
     try {
@@ -179,7 +208,15 @@ function PaymentCard({ order, onPaid }: { order: OrderDetail; onPaid: () => void
     } finally {
       setPaying(false);
     }
-  };
+  }, [order.id, onPaid, t]);
+
+  const autoPayStarted = useRef(false);
+  useEffect(() => {
+    if (!autoPay || autoPayStarted.current) return;
+    autoPayStarted.current = true;
+    onAutoPay?.();
+    pay();
+  }, [autoPay, onAutoPay, pay]);
 
   const lines = (
     [
@@ -194,6 +231,8 @@ function PaymentCard({ order, onPaid }: { order: OrderDetail; onPaid: () => void
   const paid = order.paymentStatus === 'paid';
   const due = !cash && !paid && order.status !== 'cancelled';
   const failed = order.paymentStatus === 'failed';
+  // Paid, but the order was cancelled afterwards: the money goes back.
+  const refundDue = order.paymentStatus === 'refund_due';
 
   return (
     <Card style={{ gap: spacing.md }}>
@@ -215,6 +254,8 @@ function PaymentCard({ order, onPaid }: { order: OrderDetail; onPaid: () => void
         <PaymentNote icon="cash" color={colors.textMuted} text={t('order.paymentNote')} />
       ) : paid ? (
         <PaymentNote icon="checkCircle" color={colors.fresh} text={t('payment.paid')} />
+      ) : refundDue ? (
+        <PaymentNote icon="card" color={colors.textMuted} text={t('payment.refundDue')} />
       ) : due ? (
         <View style={[styles.due, failed && styles.dueFailed]}>
           <PaymentNote
@@ -488,6 +529,16 @@ const styles = StyleSheet.create({
     ...continuous,
   },
   dueFailed: { backgroundColor: colors.dangerSoft },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerSoft,
+    ...continuous,
+  },
+  noticeText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.danger },
   errorLeft: { color: colors.danger, fontSize: font.sm },
   total: { fontSize: font.lg, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
   error: { color: colors.danger, fontSize: font.sm, textAlign: 'center' },

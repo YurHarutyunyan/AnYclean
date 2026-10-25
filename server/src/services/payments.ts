@@ -11,8 +11,11 @@ export type ProviderStatus = 'pending' | 'paid' | 'failed';
 
 export type PaymentProvider = {
   name: string;
-  /** Creates a payment and returns the page where the client pays. */
-  create: (p: { orderId: number; amount: number; description: string; returnUrl: string }) => Promise<{
+  /**
+   * Creates a payment and returns the page where the client pays. After paying, the provider sends the client
+   * to `${returnBase}/<paymentId>` on this server, which checks the status and goes back to the app.
+   */
+  create: (p: { orderId: number; amount: number; description: string; returnBase: string }) => Promise<{
     paymentId: string;
     url: string;
   }>;
@@ -24,18 +27,20 @@ export type PaymentProvider = {
  * Test provider: a page on this server with "Pay" and "Cancel" buttons. No money moves.
  * Statuses live in memory, so a server restart forgets unfinished test payments.
  */
+type TestPayment = { status: ProviderStatus; amount: number; returnUrl: string };
+
 export type TestProvider = PaymentProvider & {
-  get: (paymentId: string) => { status: ProviderStatus; amount: number } | undefined;
+  get: (paymentId: string) => TestPayment | undefined;
   complete: (paymentId: string, ok: boolean) => void;
 };
 
 export function testProvider(publicUrl: string): TestProvider {
-  const payments = new Map<string, { status: ProviderStatus; amount: number }>();
+  const payments = new Map<string, TestPayment>();
   return {
     name: 'test',
-    create: async ({ amount }) => {
+    create: async ({ amount, returnBase }) => {
       const paymentId = `test_${randomBytes(8).toString('hex')}`;
-      payments.set(paymentId, { status: 'pending', amount });
+      payments.set(paymentId, { status: 'pending', amount, returnUrl: `${returnBase}/${paymentId}` });
       return { paymentId, url: `${publicUrl}/payments/test/${paymentId}` };
     },
     status: async (paymentId) => payments.get(paymentId)?.status ?? 'failed',
@@ -54,61 +59,72 @@ type PaymentRow = {
   payment_method: string;
   payment_status: PaymentStatus;
   payment_id: string | null;
+  payment_url: string | null;
 };
 
 function row(db: DB, orderId: number, clientId?: number): PaymentRow {
   const r = db
     .prepare(
-      `SELECT id, status, total, payment_method, payment_status, payment_id FROM orders WHERE id = ?${clientId ? ' AND client_id = ?' : ''}`,
+      `SELECT id, status, total, payment_method, payment_status, payment_id, payment_url FROM orders WHERE id = ?${clientId ? ' AND client_id = ?' : ''}`,
     )
     .get(...(clientId ? [orderId, clientId] : [orderId])) as PaymentRow | undefined;
   if (!r) throw new HttpError(404, 'not_found');
   return r;
 }
 
-/** Starts (or restarts) the card payment for an order and returns the payment page URL. */
+/**
+ * Starts the card payment for an order and returns the payment page URL. While the previous payment is still
+ * open at the provider, its page is returned again: a second payment could charge the client twice.
+ * `returnUrl` is the app link the client goes back to; `returnBase` is this server's /payments/return address.
+ */
 export async function startPayment(
   db: DB,
   provider: PaymentProvider,
   clientId: number,
   orderId: number,
   returnUrl: string,
+  returnBase: string,
 ): Promise<string> {
   const r = row(db, orderId, clientId);
   // An open payment may already be paid (notice missed): check before starting a second one and charging twice.
   const paymentStatus = r.payment_status === 'pending' ? await refreshPayment(db, provider, orderId) : r.payment_status;
   // A cancelled order is never charged.
-  const payable = r.payment_method === 'card' && paymentStatus !== 'paid' && paymentStatus !== 'not_required';
+  const payable = r.payment_method === 'card' && (paymentStatus === 'pending' || paymentStatus === 'failed');
   if (!payable || r.status === 'cancelled') {
     throw new HttpError(409, 'nothing_to_pay');
+  }
+  if (paymentStatus === 'pending' && r.payment_id && r.payment_url) {
+    // Still open: reopen the same page, and return to wherever the app asked this time.
+    db.prepare('UPDATE orders SET payment_return_url = ? WHERE id = ?').run(returnUrl, orderId);
+    return r.payment_url;
   }
   const { paymentId, url } = await provider.create({
     orderId,
     amount: r.total,
     description: `Havaqarar cleaning #${orderId}`,
-    returnUrl,
+    returnBase,
   });
-  db.prepare("UPDATE orders SET payment_id = ?, payment_status = 'pending', payment_return_url = ? WHERE id = ?").run(
-    paymentId,
-    returnUrl,
-    orderId,
-  );
+  db.prepare(
+    "UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ? WHERE id = ?",
+  ).run(paymentId, url, returnUrl, orderId);
   return url;
 }
 
-/** Asks the provider about the order's payment and saves the answer. Safe to call any number of times. */
+/**
+ * Asks the provider about the order's payment and saves the answer. Safe to call any number of times.
+ * Money that arrives for a cancelled order is recorded as `refund_due`, never as a plain payment.
+ */
 export async function refreshPayment(db: DB, provider: PaymentProvider, orderId: number): Promise<PaymentStatus> {
   const r = row(db, orderId);
-  if (!r.payment_id || r.payment_status === 'paid' || r.payment_status === 'not_required') return r.payment_status;
+  if (!r.payment_id || (r.payment_status !== 'pending' && r.payment_status !== 'failed')) return r.payment_status;
   const status = await provider.status(r.payment_id);
-  if (status !== 'pending') {
-    db.prepare('UPDATE orders SET payment_status = ? WHERE id = ? AND payment_id = ?').run(
-      status,
-      orderId,
-      r.payment_id,
-    );
-  }
-  return status;
+  if (status === 'pending') return 'pending';
+  // The order's status is read in the same statement, so a cancel that lands meanwhile is not missed.
+  db.prepare(
+    `UPDATE orders SET payment_status = CASE WHEN ? = 'paid' AND status = 'cancelled' THEN 'refund_due' ELSE ? END
+     WHERE id = ? AND payment_id = ?`,
+  ).run(status, status, orderId, r.payment_id);
+  return row(db, orderId).payment_status;
 }
 
 export function findPayment(db: DB, paymentId: string): { orderId: number; returnUrl: string | null } | null {
@@ -117,7 +133,31 @@ export function findPayment(db: DB, paymentId: string): { orderId: number; retur
   return r ? { orderId: r.id, returnUrl: r.payment_return_url } : null;
 }
 
-/** Where the client goes back after paying: only app links and local web pages, never other sites. */
-export function isAllowedReturnUrl(url: string): boolean {
-  return /^(havaqarar|exps?):\/\//.test(url) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url);
+/**
+ * Where the client goes back after paying: app links, local web pages and pages of the app's own web origins
+ * (`webOrigins`, e.g. https://havaqarar.am), never other sites. Origins are compared exactly after parsing,
+ * so https://havaqarar.am@evil.com and https://havaqarar.am.evil.com don't pass.
+ */
+export function isAllowedReturnUrl(url: string, webOrigins: readonly string[] = []): boolean {
+  if (/^(havaqarar|exps?):\/\//.test(url)) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  if (parsed.username || parsed.password) return false;
+  if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') return true;
+  return webOrigins.some((o) => originOf(o) === parsed.origin);
+}
+
+/** The normalized origin of a configured web address, or null if it isn't one. */
+function originOf(address: string): string | null {
+  try {
+    const u = new URL(address);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
 }

@@ -252,8 +252,8 @@ export function CodeInput({ label, value, onChangeText, length, invalid, ref, ..
           accessibilityLabel={label}
           {...input}
           value={value}
+          // No maxLength: a pasted "123 456" or "123-456" is longer than the code; onChangeText keeps the digits.
           onChangeText={onChangeText}
-          maxLength={length}
           caretHidden
           selectionColor="transparent"
           onFocus={(e) => {

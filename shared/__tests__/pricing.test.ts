@@ -58,13 +58,14 @@ describe('formatAMD', () => {
 });
 
 describe('phone validation', () => {
-  it.each(['+374 91 123456', '091123456', '+374-77-12-34-56'])('accepts %s', (p) => {
+  it.each(['+374 91 123456', '091123456', '+374-77-12-34-56', '37491123456'])('accepts %s', (p) => {
     expect(isValidPhone(p)).toBe(true);
   });
-  it.each(['', '12345', '+37491123', '+1 555 123 4567'])('rejects %s', (p) => {
+  it.each(['', '12345', '+37491123', '+1 555 123 4567', '3749112345', '0374911234'])('rejects %s', (p) => {
     expect(isValidPhone(p)).toBe(false);
   });
   it('normalizes to +374', () => {
     expect(normalizePhone('091 12-34-56')).toBe('+37491123456');
+    expect(normalizePhone('37491123456')).toBe('+37491123456');
   });
 });

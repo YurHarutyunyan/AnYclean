@@ -22,7 +22,7 @@ const yerevan = (day: number, hour: number) =>
   new Date(`2026-11-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00:00+04:00`);
 const NOW = yerevan(1, 12); // Sunday noon, the day before
 
-function order(at: Date, district: 'kentron' | 'arabkir' | null = 'kentron') {
+function order(at: Date | null, district: 'kentron' | 'arabkir' | null = 'kentron', now = NOW) {
   return createOrder(
     db,
     1,
@@ -30,14 +30,14 @@ function order(at: Date, district: 'kentron' | 'arabkir' | null = 'kentron') {
       address: 'Abovyan 12, apt 5',
       location: { lat: 40.18, lng: 44.51 },
       district,
-      scheduledAt: at.toISOString(),
+      scheduledAt: at ? at.toISOString() : null,
       apartmentSize: '2',
       deep: true,
       windows: false,
       notes: '',
       paymentMethod: 'cash',
     },
-    NOW,
+    now,
   );
 }
 
@@ -127,6 +127,51 @@ describe('reminders and replies', () => {
     assert.equal(sent[0].phone, '+37491000002');
     assert.match(sent[0].text, /վաղը 10:00, Abovyan 12, apt 5 \(Կենտրոն\)\. 2 սենյակ, խորը մաքրում/);
     assert.match(sent[0].text, /yandex\.com\/maps\/\?pt=44\.51,40\.18/);
+  });
+
+  it('texts right away about a job later today that was never reminded', async () => {
+    const cleaner = addCleaner(db, 'Mariam', '+37491000002');
+    // Assigned in the morning for the same afternoon (or the server was down at 19:00).
+    const today = order(yerevan(2, 15), 'kentron', yerevan(2, 8));
+    const tomorrow = order(yerevan(3, 10), 'kentron', yerevan(2, 8));
+    assignCleaner(db, today, cleaner);
+    assignCleaner(db, tomorrow, cleaner);
+
+    assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 9)), [today]);
+    assert.match(sent[0].text, /Havaqarar #\d+: այսօր 15:00, Abovyan 12/);
+    assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 10)), []); // once
+    // Tomorrow's job still waits for the evening.
+    assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 19)), [tomorrow]);
+    assert.match(sent[1].text, /վաղը 10:00/);
+
+    // The reply goes to the soonest reminded job.
+    assert.equal(handleReply(db, '37491000002', '1'), today);
+    assert.equal(getDispatchOrder(db, today).confirmation, 'confirmed');
+    assert.equal(handleReply(db, '+37491000002', '2'), tomorrow);
+  });
+
+  it('texts about "as soon as possible" jobs and handles the reply', async () => {
+    const cleaner = addCleaner(db, 'Mariam', '+37491000002');
+    const asap = order(null, 'kentron', yerevan(2, 8));
+    db.prepare('UPDATE orders SET created_at = ? WHERE id = ?').run(yerevan(2, 7).toISOString(), asap);
+    assignCleaner(db, asap, cleaner);
+    // A forgotten one from last week is left alone.
+    const stale = order(null, 'kentron', yerevan(2, 8));
+    db.prepare('UPDATE orders SET created_at = ? WHERE id = ?').run('2026-10-26T03:00:00.000Z', stale);
+    assignCleaner(db, stale, cleaner);
+    assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 8)), [asap]);
+    assert.match(sent[0].text, /հնարավորինս շուտ, Abovyan 12/);
+    assert.equal(handleReply(db, '091000002', '1'), asap);
+    assert.equal(getDispatchOrder(db, asap).confirmation, 'confirmed');
+  });
+
+  it('leaves jobs more than 18 hours away until the evening before', async () => {
+    const cleaner = addCleaner(db, 'Mariam', '+37491000002');
+    // Monday 01:00: a job at 23:00 the same day is 22 hours away.
+    const late = order(yerevan(2, 23), 'kentron', yerevan(2, 0));
+    assignCleaner(db, late, cleaner);
+    assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 1)), []);
+    assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 6)), [late]);
   });
 
   it('applies a 1 or 2 reply to the reminded job, and the SMS webhook needs the secret', async () => {

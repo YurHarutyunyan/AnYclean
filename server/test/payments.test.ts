@@ -3,7 +3,8 @@ import { beforeEach, describe, it } from 'node:test';
 
 import { createApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
-import { testProvider, type TestProvider } from '../src/services/payments';
+import { setStatus } from '../src/services/orders';
+import { isAllowedReturnUrl, testProvider, type TestProvider } from '../src/services/payments';
 
 let db: DB;
 let provider: TestProvider;
@@ -57,7 +58,9 @@ describe('card payments', () => {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'result=paid',
     });
-    const back = await call('GET', `/payments/${form.headers.get('Location')!.replace('../', '')}`, undefined, false);
+    // The provider was given this server's return address, not the app link.
+    assert.equal(form.headers.get('Location'), `http://localhost/payments/return/${paymentId}`);
+    const back = await call('GET', `/payments/return/${paymentId}`, undefined, false);
     assert.equal(back.headers.get('Location'), 'havaqarar://order/1');
     assert.equal((await call('GET', `/orders/${created.json.id}`)).json.paymentStatus, 'paid');
 
@@ -100,10 +103,117 @@ describe('card payments', () => {
     assert.equal(evil.status, 400);
   });
 
+  it('reopens the open payment instead of starting a second one', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const first = await call('POST', `/orders/${json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    const second = await call('POST', `/orders/${json.id}/pay`, { returnUrl: 'havaqarar://order/2' });
+    assert.equal(second.json.url, first.json.url);
+
+    const paymentId = first.json.url.split('/').pop();
+    provider.complete(paymentId, true);
+    const back = await call('GET', `/payments/return/${paymentId}`, undefined, false);
+    assert.equal(back.headers.get('Location'), 'havaqarar://order/2'); // the latest app link
+    assert.equal((await call('GET', `/orders/${json.id}`)).json.paymentStatus, 'paid');
+  });
+
+  it('gives providers the public return address when one is set', async () => {
+    let returnBase = '';
+    app = createApp(db, {
+      payments: { ...provider, create: async (p) => ((returnBase = p.returnBase), provider.create(p)) },
+      publicUrl: 'https://api.havaqarar.am',
+    });
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    await call('POST', `/orders/${json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    assert.equal(returnBase, 'https://api.havaqarar.am/payments/return');
+  });
+
+  it('marks money for a cancelled order as refund due', async () => {
+    // Paid, then cancelled.
+    const paid = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const pay = await call('POST', `/orders/${paid.json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    provider.complete(pay.json.url.split('/').pop(), true);
+    assert.equal((await call('GET', `/orders/${paid.json.id}`)).json.paymentStatus, 'paid');
+    const cancelled = await call('POST', `/orders/${paid.json.id}/cancel`);
+    assert.deepEqual([cancelled.json.status, cancelled.json.paymentStatus], ['cancelled', 'refund_due']);
+
+    // Cancelled while the payment page was open, then paid anyway.
+    const late = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const latePay = await call('POST', `/orders/${late.json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    await call('POST', `/orders/${late.json.id}/cancel`);
+    const paymentId = latePay.json.url.split('/').pop();
+    provider.complete(paymentId, true);
+    await call('GET', `/payments/return/${paymentId}`, undefined, false);
+    assert.equal((await call('GET', `/orders/${late.json.id}`)).json.paymentStatus, 'refund_due');
+    const again = await call('POST', `/orders/${late.json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    assert.equal(again.json.error, 'nothing_to_pay');
+
+    // Cancelled by the dispatcher.
+    const byDispatcher = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const dPay = await call('POST', `/orders/${byDispatcher.json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    provider.complete(dPay.json.url.split('/').pop(), true);
+    await call('GET', `/orders/${byDispatcher.json.id}`);
+    setStatus(db, byDispatcher.json.id, 'cancelled');
+    assert.equal((await call('GET', `/orders/${byDispatcher.json.id}`)).json.paymentStatus, 'refund_due');
+  });
+
+  it('asks the provider at most once per 15 seconds while the app polls', async () => {
+    let checks = 0;
+    app = createApp(db, { payments: { ...provider, status: async (id) => (checks++, provider.status(id)) } });
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    await call('POST', `/orders/${json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    checks = 0;
+    for (let i = 0; i < 5; i++) await call('GET', `/orders/${json.id}`);
+    assert.equal(checks, 1);
+  });
+
   it('refuses card orders when no provider is set up', async () => {
     app = createApp(db);
     assert.deepEqual((await call('GET', '/config')).json, { cardPayments: false });
     const res = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
     assert.equal(res.json.error, 'card_unavailable');
+  });
+});
+
+describe('payment return addresses', () => {
+  const origins = ['https://havaqarar.am', 'http://192.168.15.81:8081/'];
+
+  it('allows app links, localhost and the configured web origins', () => {
+    for (const url of [
+      'havaqarar://order/1',
+      'exp://192.168.15.81:8081/--/order/1',
+      'http://localhost:8081/order/1',
+      'http://127.0.0.1/order/1',
+      'https://havaqarar.am/order/1',
+      'https://havaqarar.am',
+      'http://192.168.15.81:8081/order/1',
+    ]) {
+      assert.equal(isAllowedReturnUrl(url, origins), true, url);
+    }
+  });
+
+  it('refuses other sites, including look-alikes', () => {
+    for (const url of [
+      'https://evil.example/',
+      'https://havaqarar.am@evil.com/',
+      'https://havaqarar.am.evil.com/order/1',
+      'http://havaqarar.am/order/1', // wrong scheme
+      'https://havaqarar.am:444/order/1', // wrong port
+      'http://192.168.15.81:8082/order/1',
+      'https://user@havaqarar.am/order/1',
+      'javascript:alert(1)',
+      'not a url',
+    ]) {
+      assert.equal(isAllowedReturnUrl(url, origins), false, url);
+    }
+    assert.equal(isAllowedReturnUrl('https://havaqarar.am/order/1'), false); // nothing configured
+  });
+
+  it('takes the web origins from the app options', async () => {
+    app = createApp(db, { payments: provider, webOrigins: ['https://havaqarar.am'] });
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const ok = await call('POST', `/orders/${json.id}/pay`, { returnUrl: 'https://havaqarar.am/order/1' });
+    assert.equal(ok.status, 200);
+    const evil = await call('POST', `/orders/${json.id}/pay`, { returnUrl: 'https://havaqarar.am.evil.com/' });
+    assert.equal(evil.status, 400);
   });
 });

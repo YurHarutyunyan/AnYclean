@@ -41,11 +41,35 @@ fi
     npx tsx src/index.ts >"$LOGS/api.log" 2>&1
 ) &
 
+# Wait for the API itself, then for the tunnel to reach it (a new trycloudflare name takes a few seconds to resolve).
+api_up=""
+for _ in $(seq 1 30); do
+  if curl -sf "http://localhost:$PORT/health" >/dev/null; then api_up=1; break; fi
+  sleep 1
+done
+if [ -z "$api_up" ]; then
+  echo "The API didn't start on port $PORT. Last lines of $LOGS/api.log:"
+  tail -n 40 "$LOGS/api.log"
+  exit 1
+fi
+
+tunnel_up=""
+for _ in $(seq 1 20); do
+  if curl -sf --max-time 5 "$API/health" >/dev/null; then tunnel_up=1; break; fi
+  sleep 1
+done
+if [ -z "$tunnel_up" ]; then
+  echo "The API runs, but $API/health doesn't answer through the tunnel. Last lines of $LOGS/tunnel.log:"
+  tail -n 40 "$LOGS/tunnel.log"
+  exit 1
+fi
+
 echo
 echo "  API:    $API"
 echo "  Panel:  $API/admin   (user: admin, password: $ADMIN_PASSWORD)"
 echo "  Logs:   $LOGS/api.log (sign-in codes and cleaner SMS appear here)"
 echo
 
-# Values set here win over the local-network address in .env.
-EXPO_PUBLIC_API_URL="$API" npx expo start --tunnel
+# Values set here win over the local-network address in .env. --clear drops the bundler cache,
+# so the app doesn't keep the API address inlined from an earlier run.
+EXPO_PUBLIC_API_URL="$API" npx expo start --tunnel --clear

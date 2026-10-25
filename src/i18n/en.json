@@ -48,7 +48,8 @@
     "camera": "Camera",
     "permissionDenied": "Photos can't be added without permission",
     "photoN": "Photo {{n}}",
-    "removePhoto": "Remove photo {{n}}"
+    "removePhoto": "Remove photo {{n}}",
+    "uploadFailed": "Some photos didn't upload. The order is placed anyway."
   },
   "order": {
     "title": "New order",
@@ -175,7 +176,11 @@
     "code_send_failed": "Couldn't send the code. Check that this number has Telegram.",
     "card_unavailable": "Card payment is not available yet. Choose cash.",
     "nothing_to_pay": "This order is already paid.",
-    "invalid_location": "The pin is outside Armenia. Move it to your address."
+    "invalid_location": "The pin is outside Armenia. Move it to your address.",
+    "invalid_photo": "This photo format isn't supported. Choose another photo.",
+    "photo_too_large": "This photo is too large. Choose a smaller one.",
+    "too_many_photos": "Too many photos for one order.",
+    "too_large": "Too much data in one go. Try again with less."
   },
   "a11y": {
     "increase": "Increase {{item}}",
@@ -218,6 +223,7 @@
     "paid": "Paid by card.",
     "pending": "Waiting for your card payment.",
     "failed": "The payment didn't go through. Try again.",
-    "payNow": "Pay {{price}} by card"
+    "payNow": "Pay {{price}} by card",
+    "refundDue": "Paid by card. The order was cancelled, so we'll refund you."
   }
 }

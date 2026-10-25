@@ -37,8 +37,8 @@ const timeFormat = new Intl.DateTimeFormat('en-GB', {
 
 const paymentLabel = (o: { paymentMethod: string; paymentStatus: string; status: OrderStatus }) => {
   if (o.paymentMethod === 'cash') return 'Cash to the cleaner';
-  if (o.paymentStatus === 'paid')
-    return o.status === 'cancelled' ? html`<b class="busy">Paid by card: refund needed</b>` : 'Paid by card';
+  if (o.paymentStatus === 'refund_due') return html`<b class="busy">Paid by card: refund needed</b>`;
+  if (o.paymentStatus === 'paid') return 'Paid by card';
   return html`<span class="busy">Card, ${o.paymentStatus === 'failed' ? 'payment failed' : 'not paid yet'}</span>`;
 };
 
@@ -180,6 +180,7 @@ export function ordersPage(orders: OrderRow[], filter: 'open' | 'all'): Html {
                       ${o.status === 'assigned' && o.confirmation === 'declined' ? html`<div class="busy">Cleaner declined</div>` : ''}
                       ${o.status === 'assigned' && o.confirmation === 'confirmed' ? html`<div class="ok">Confirmed</div>` : ''}
                       ${o.paymentStatus === 'pending' || o.paymentStatus === 'failed' ? html`<div class="busy">Card not paid</div>` : ''}
+                      ${o.paymentStatus === 'refund_due' ? html`<div class="busy">Refund needed</div>` : ''}
                     </td>
                     <td class="hide-sm">${o.cleanerName ?? html`<span class="muted">—</span>`}</td>
                     <td class="hide-sm">${formatAMD(o.total)}</td>

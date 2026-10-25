@@ -29,6 +29,8 @@ export function createApp(
     smsSecret,
     adminPassword,
     trustProxy = false,
+    publicUrl,
+    webOrigins = [],
   }: {
     log?: boolean;
     /** How sign-in codes are delivered (Telegram in production). */
@@ -42,6 +44,10 @@ export function createApp(
     adminPassword?: string;
     /** Behind a reverse proxy: take the client address from X-Forwarded-For (for sign-in code limits). */
     trustProxy?: boolean;
+    /** This server's public address, e.g. https://api.havaqarar.am (default: the address each request came to). */
+    publicUrl?: string;
+    /** The app's web origins, e.g. https://havaqarar.am: their pages may be payment return addresses. */
+    webOrigins?: readonly string[];
   } = {},
 ) {
   const app = new Hono<AppEnv>();
@@ -63,7 +69,7 @@ export function createApp(
   app.get('/health', (c) => c.json({ ok: true }));
   app.route('/auth', authRoutes(codeSender, { showCode: showCodes, trustProxy }));
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
-  app.route('/orders', orderRoutes(payments));
+  app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));
   if (payments) app.route('/payments', paymentRoutes(payments));
   if (smsSecret) app.route('/sms', smsRoutes(smsSecret));
   // No password configured means no dispatcher panel.

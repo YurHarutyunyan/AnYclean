@@ -47,15 +47,25 @@ Each cleaner has the districts she works in and her weekly hours (cleaner page i
 free cleaners first, then those working in the order's district at that time, then by rating.
 
 From 19:00 Yerevan time the server texts each cleaner about tomorrow's assigned jobs (address, district, job,
-map link) and asks her to reply 1 (confirm) or 2 (can't come). Until an SMS provider is connected the messages are
+map link) and asks her to reply 1 (confirm) or 2 (can't come). A job today starting within 18 hours, or an
+"as soon as possible" one, that she hasn't been told about (assigned late, or the server was down at 19:00) is
+texted at the next check, every 5 minutes. Until an SMS provider is connected the messages are
 printed in the server log, and the dispatcher marks the answer in the panel. The provider's incoming-message
 webhook is `POST /sms/inbound?secret=$SMS_WEBHOOK_SECRET` with `{ from, text }`.
 
 ## Payments
 
 `PAYMENTS=test` (on in `npm run dev`) enables card payment with a test page that charges nothing. A real provider
-implements `PaymentProvider` in `src/services/payments.ts` (create a payment page, report a status) and gets
-`PUBLIC_URL/payments/return/<paymentId>` as the return address and `/payments/notify` for notices.
-`PUBLIC_URL` is this server's public address (default `http://localhost:PORT`).
+implements `PaymentProvider` in `src/services/payments.ts` (create a payment page, report a status). `create` gets
+`returnBase` (`PUBLIC_URL/payments/return`) and must send the client back to `returnBase/<paymentId>`; the server
+checks the status there and redirects to the app link the app asked for. Notices go to `/payments/notify`.
+Asking to pay again while the provider still reports the payment as pending reopens the same page.
+If a paid order is cancelled (or the money arrives after cancelling) the payment becomes `refund_due` and the
+panel shows "refund needed".
+
+| Variable | Meaning |
+| --- | --- |
+| `PUBLIC_URL` | This server's public address (default `http://localhost:PORT`). |
+| `APP_WEB_ORIGINS` | Comma-separated web addresses of the app, e.g. `https://havaqarar.am,http://192.168.15.81:8081`. Their pages may be the return page after paying, besides app links and localhost. |
 
 Data lives in `data/havaqarar.db` and photos in `uploads/` (both git-ignored).

@@ -13,6 +13,14 @@ describe('districtFromText', () => {
     expect(districtFromText('Yerevan, Nork Marash')).toBe('nork_marash');
   });
 
+  it('matches whole words only', () => {
+    expect(districtFromText('Yerevan, Avanesov street 5')).toBeNull();
+    expect(districtFromText('Ереван, улица Аванесова 5')).toBeNull();
+    expect(districtFromText('Yerevan, Avanesov street, Arabkir')).toBe('arabkir');
+    expect(districtFromText('Yerevan, Avan district')).toBe('avan');
+    expect(districtFromText('Երևան, Ավան')).toBe('avan');
+  });
+
   it('returns null when no district is named', () => {
     expect(districtFromText('Republic Square')).toBeNull();
   });

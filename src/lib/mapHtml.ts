@@ -3,6 +3,7 @@
 // which is fine for development. The page sends JSON messages:
 //   { type: 'move', lat, lng }                      when the map stops moving
 //   { type: 'address', lat, lng, address, area }    once the place under the pin is looked up
+//                                                   (address and area are empty if the lookup failed)
 // and accepts { type: 'center', lat, lng } to move the map.
 import type { Location } from '@shared/districts';
 import { colors } from '@/theme';
@@ -32,6 +33,7 @@ const settle = (lat, lng) => {
   clearTimeout(timer);
   timer = setTimeout(() => lookup(lat, lng), 500);
 };
+const lookupFailed = (lat, lng) => send({ type: 'address', lat, lng, address: '', area: '' });
 // Drops "Armenia, Yerevan, " so the address starts with the street.
 const shorten = (s) => s.replace(/^(Armenia|Армения|Հայաստան),\\s*/i, '').replace(/^(Yerevan|Ереван|Երևան),\\s*/i, '');
 window.addEventListener('message', (e) => {
@@ -56,7 +58,7 @@ const lookup = (lat, lng) => {
     const areas = [];
     districts.geoObjects.each((g) => areas.push(g.getAddressLine()));
     send({ type: 'address', lat, lng, address: first ? shorten(first.getAddressLine()) : '', area: areas.join('; ') });
-  }).catch(() => {});
+  }).catch(() => lookupFailed(lat, lng));
 };
 window.setCenter = (lat, lng) => map && map.setCenter([lat, lng], 17, { duration: 300 });
 ymaps.ready(() => {
@@ -82,7 +84,7 @@ const lookup = (lat, lng) => {
       const area = [a.city_district, a.suburb, a.quarter].filter(Boolean).join('; ');
       send({ type: 'address', lat, lng, address: street || shorten(d.display_name || ''), area });
     })
-    .catch(() => {});
+    .catch(() => lookupFailed(lat, lng));
 };
 document.addEventListener('DOMContentLoaded', () => {
   const map = L.map('map', { zoomControl: true, attributionControl: true }).setView([${center.lat}, ${center.lng}], 16);

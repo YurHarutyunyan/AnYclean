@@ -1,5 +1,6 @@
 // Terminal version of the dispatcher panel (/admin).
 // Usage: npm run dispatch -- <command> [args]
+import { normalizePhone } from '../../shared/validation';
 import { openDb } from '../src/db';
 import { HttpError } from '../src/errors';
 import { addCleaner, assignCleaner, listAllOrders, listCleaners, setStatus } from '../src/services/orders';
@@ -36,8 +37,11 @@ try {
       console.table(listCleaners(db));
       break;
     case 'add-cleaner': {
-      const [name, phone] = args;
-      if (!name || !phone) throw new Error(USAGE);
+      const [name, rawPhone] = args;
+      if (!name || !rawPhone) throw new Error(USAGE);
+      // Stored as +374XXXXXXXX, the form SMS replies are matched against.
+      const phone = normalizePhone(rawPhone);
+      if (!phone) throw new Error(`Not an Armenian mobile number: ${rawPhone}`);
       console.log(`Cleaner #${addCleaner(db, name, phone)} added`);
       break;
     }

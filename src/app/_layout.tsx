@@ -17,14 +17,19 @@ import { NotoSerif_600SemiBold, NotoSerif_700Bold } from '@expo-google-fonts/not
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { useAuth } from '@/store/authStore';
 import { colors, cyrillicFonts, fonts, MAX_CONTENT_WIDTH } from '@/theme';
+
+// On the web, if this page was opened as an in-app browser popup and has just been redirected back to the app,
+// this hands the result to the opener and closes the popup. Otherwise it does nothing.
+if (Platform.OS === 'web') WebBrowser.maybeCompleteAuthSession();
 
 export default function RootLayout() {
   const { t, i18n } = useTranslation();
@@ -99,6 +104,7 @@ export default function RootLayout() {
               <Stack.Screen name="order/new" />
               <Stack.Screen name="order/map" options={{ headerRight: () => null }} />
               <Stack.Screen name="order/[id]" />
+              <Stack.Screen name="payment-return" options={{ headerShown: false, animation: 'none' }} />
             </Stack.Protected>
           </Stack>
         </View>

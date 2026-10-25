@@ -24,7 +24,6 @@ import { PhotoStrip } from '@/components/PhotoStrip';
 import { Card, Chip, Field, IconBadge, Section } from '@/components/ui';
 import { INCLUDED_SERVICES } from '@/data/catalog';
 import { api, type PhotoFile } from '@/lib/api';
-import { payForOrder } from '@/lib/payments';
 import { isWeekend, slotsFor, slotToISO, upcomingDates } from '@/lib/dates';
 import { errorMessage } from '@/lib/errorMessage';
 import { selectionFeedback } from '@/lib/haptics';
@@ -106,13 +105,23 @@ export default function NewOrder() {
         notes: notes.trim(),
         paymentMethod: payment,
       });
-      // Photos are a bonus: the order already exists, so a failed upload doesn't block it.
+      // Photos are a bonus: the order already exists, so a failed upload doesn't block it (the order screen says so).
+      let photosFailed = false;
       for (const photo of photos) {
-        await api.uploadPhoto(order.id, photo).catch((err) => console.warn('Photo upload failed', err));
+        await api.uploadPhoto(order.id, photo).catch((err) => {
+          console.warn('Photo upload failed', err);
+          photosFailed = true;
+        });
       }
-      // Card: pay right away. If the client closes the page, the order screen offers to pay again.
-      if (payment === 'card') await payForOrder(order.id).catch((err) => console.warn('Payment not started', err));
-      router.replace({ pathname: '/order/[id]', params: { id: String(order.id) } });
+      // Card: the order screen opens the payment page right away, shows any error there and offers to pay again.
+      router.replace({
+        pathname: '/order/[id]',
+        params: {
+          id: String(order.id),
+          ...(payment === 'card' ? { pay: '1' } : {}),
+          ...(photosFailed ? { photos: 'failed' } : {}),
+        },
+      });
     } catch (err) {
       setError(errorMessage(t, err));
       setSubmitting(false);

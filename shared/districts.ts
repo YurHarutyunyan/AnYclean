@@ -33,15 +33,23 @@ export const DISTRICT_NAMES: Record<District, { en: string; hy: string; ru: stri
 
 const normalize = (s: string) => s.toLowerCase().replace(/[-‐–—]/g, ' ').replace(/\s+/g, ' ');
 
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // Longest names first, so "Nor Nork" is not mistaken for "Nork-Marash" and vice versa.
+// Whole words only ("Avan" is not "Avanesov"). JS \b only knows ASCII letters, so the word edges are
+// lookarounds on any letter or digit, which also works for Armenian and Cyrillic.
 const MATCHERS = DISTRICTS.flatMap((d) =>
-  [...Object.values(DISTRICT_NAMES[d]), d.replace('_', ' ')].map((name) => ({ district: d, name: normalize(name) })),
+  [...Object.values(DISTRICT_NAMES[d]), d.replace('_', ' ')].map((name) => ({
+    district: d,
+    name: normalize(name),
+    pattern: new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escapeRegExp(normalize(name))}(?![\\p{L}\\p{M}\\p{N}])`, 'u'),
+  })),
 ).sort((a, b) => b.name.length - a.name.length);
 
 /** Finds the district named in a geocoder's address text (any of the three languages), if any. */
 export function districtFromText(text: string): District | null {
   const haystack = normalize(text);
-  return MATCHERS.find((m) => haystack.includes(m.name))?.district ?? null;
+  return MATCHERS.find((m) => m.pattern.test(haystack))?.district ?? null;
 }
 
 export function isDistrict(value: unknown): value is District {

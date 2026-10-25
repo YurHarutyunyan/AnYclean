@@ -1,14 +1,29 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
 
 import { api } from '@/lib/api';
 
 /**
- * Opens the card payment page for an order in an in-app browser.
- * Resolves when the client comes back; the order screen then shows the result from the server.
+ * Where the payment page sends the client back. A route of its own (app/payment-return.tsx) rather than the
+ * order screen, so a deep link on Android can't open a second copy of the order screen on top of the first.
+ */
+export function paymentReturnUrl(orderId: number): string {
+  return Linking.createURL('/payment-return', { queryParams: { order: String(orderId) } });
+}
+
+/**
+ * Opens the card payment page for an order.
+ * On phones it opens in an in-app browser and resolves when the client comes back; the order screen then shows
+ * the result from the server. On the web it leaves for the payment page in the same tab (a popup opened after
+ * the request would be blocked) and the payment page brings the client back to the order.
  */
 export async function payForOrder(orderId: number): Promise<void> {
-  const returnUrl = Linking.createURL(`/order/${orderId}`);
+  const returnUrl = paymentReturnUrl(orderId);
   const { url } = await api.pay(orderId, returnUrl);
+  if (Platform.OS === 'web') {
+    window.location.assign(url);
+    return;
+  }
   await WebBrowser.openAuthSessionAsync(url, returnUrl);
 }

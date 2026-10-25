@@ -29,6 +29,8 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const codeRef = useRef<TextInput>(null);
   const nameRef = useRef<TextInput>(null);
+  // Set while a code is being checked, so a second change event (iOS autofill can send two) doesn't check it again.
+  const verifying = useRef(false);
 
   // Ticks the resend countdown.
   useEffect(() => {
@@ -64,12 +66,14 @@ export default function Login() {
 
   // On success the guarded routes swap and the home screen appears.
   const submitCode = async (value = code, withName?: string) => {
-    if (value.length !== CODE_LENGTH) return;
+    if (value.length !== CODE_LENGTH || verifying.current) return;
+    verifying.current = true;
     setError(null);
     setLoading(true);
     try {
       await verify(phone, value, withName);
     } catch (err) {
+      verifying.current = false;
       setLoading(false);
       if (err instanceof ApiError && err.code === 'name_required') {
         setStep('name');
@@ -118,6 +122,12 @@ export default function Login() {
     );
   }
 
+  // A code can expire while the name is typed, so the name step offers a new one too.
+  const resendLink =
+    resendIn > 0
+      ? { label: t('auth.resendIn', { count: resendIn }), onPress: () => {}, disabled: true }
+      : { label: t('auth.resend'), onPress: sendCode };
+
   if (step === 'name') {
     return (
       <AuthScreen
@@ -127,7 +137,7 @@ export default function Login() {
         onSubmit={submitName}
         loading={loading}
         error={error}
-        links={[{ label: t('auth.changeNumber'), onPress: changeNumber }]}
+        links={[resendLink, { label: t('auth.changeNumber'), onPress: changeNumber }]}
       >
         <Field
           ref={nameRef}
@@ -153,12 +163,7 @@ export default function Login() {
       loading={loading}
       error={error}
       notice={devCode ? t('auth.devCode', { code: devCode }) : undefined}
-      links={[
-        resendIn > 0
-          ? { label: t('auth.resendIn', { count: resendIn }), onPress: () => {}, disabled: true }
-          : { label: t('auth.resend'), onPress: sendCode },
-        { label: t('auth.changeNumber'), onPress: changeNumber },
-      ]}
+      links={[resendLink, { label: t('auth.changeNumber'), onPress: changeNumber }]}
     >
       <CodeInput
         ref={codeRef}

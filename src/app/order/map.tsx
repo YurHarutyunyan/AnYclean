@@ -1,7 +1,7 @@
 // Full-screen map: the client moves the map under the pin to the exact entrance.
 import * as ExpoLocation from 'expo-location';
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -16,12 +16,17 @@ import { YEREVAN_CENTER } from '@/lib/mapHtml';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, shadow, spacing } from '@/theme';
 
+/** How close (in degrees, about a metre) a looked-up place must be to the pin to count as the same spot. */
+const SAME_SPOT = 1e-5;
+
 export default function MapScreen() {
   const { t, i18n } = useTranslation();
   const previous = usePickedPlace((s) => s.place);
   const setPlace = usePickedPlace((s) => s.set);
   const [initial] = useState<Location>(previous?.location ?? YEREVAN_CENTER);
   const [center, setCenter] = useState<Location>(initial);
+  // The latest pin position, read when an address arrives: a slow lookup for an earlier spot must not win.
+  const centerRef = useRef<Location>(initial);
   const [address, setAddress] = useState(previous?.address ?? '');
   const [district, setDistrict] = useState<District | null>(previous?.district ?? null);
   const [resolving, setResolving] = useState(true);
@@ -64,9 +69,12 @@ export default function MapScreen() {
         lang={lang}
         onMessage={(m) => {
           if (m.type === 'move') {
-            setCenter({ lat: m.lat, lng: m.lng });
+            centerRef.current = { lat: m.lat, lng: m.lng };
+            setCenter(centerRef.current);
             setResolving(true);
           } else {
+            const latest = centerRef.current;
+            if (Math.abs(m.lat - latest.lat) > SAME_SPOT || Math.abs(m.lng - latest.lng) > SAME_SPOT) return;
             setAddress(m.address);
             setDistrict(districtFromText(m.area) ?? districtFromText(m.address));
             setResolving(false);
@@ -101,7 +109,7 @@ export default function MapScreen() {
         )}
         <View style={styles.buttons}>
           <Button label={t('map.myLocation')} icon="location" variant="secondary" onPress={findMe} loading={locating} />
-          <Button label={t('map.confirm')} onPress={confirm} disabled={!inArmenia} style={styles.flex} />
+          <Button label={t('map.confirm')} onPress={confirm} disabled={!inArmenia || resolving} style={styles.flex} />
         </View>
       </SafeAreaView>
     </View>

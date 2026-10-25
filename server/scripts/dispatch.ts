@@ -1,4 +1,4 @@
-// Interim dispatcher tool until the dispatcher panel exists (see backlog).
+// Terminal version of the dispatcher panel (/admin).
 // Usage: npm run dispatch -- <command> [args]
 import { openDb } from '../src/db';
 import { HttpError } from '../src/errors';

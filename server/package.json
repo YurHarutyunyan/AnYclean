@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "MOCK_AUTH=1 tsx watch src/index.ts",
+    "dev": "MOCK_AUTH=1 ADMIN_PASSWORD=admin tsx watch src/index.ts",
     "dev:real-auth": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "seed": "tsx scripts/seed.ts",

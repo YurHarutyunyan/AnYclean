@@ -86,6 +86,12 @@ CREATE TABLE verification_codes (
   request_id TEXT
 );
 `,
+  // Where the cleaner goes: a map pin and the district.
+  `
+ALTER TABLE orders ADD COLUMN latitude REAL;
+ALTER TABLE orders ADD COLUMN longitude REAL;
+ALTER TABLE orders ADD COLUMN district TEXT;
+`,
 ];
 
 function migrate(db: Database.Database) {

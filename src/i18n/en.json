@@ -188,5 +188,24 @@
     "mirrors": "Mirrors and shiny surfaces",
     "beds": "Making the beds",
     "trash": "Taking out the trash"
+  },
+  "map": {
+    "title": "Where should the cleaner come?",
+    "hint": "Move the map so the pin is on your building.",
+    "formHint": "The cleaner will come exactly where the pin is.",
+    "pin": "Pin your building on the map",
+    "pinHint": "Helps the cleaner find you without calling",
+    "pinned": "Location pinned",
+    "change": "Change",
+    "finding": "Finding the address…",
+    "noAddress": "No address here. Move the pin onto a building.",
+    "myLocation": "Find me",
+    "confirm": "Use this place",
+    "locationDenied": "Allow location access to find you on the map, or move the map yourself.",
+    "locationFailed": "Couldn't get your location. Move the map yourself.",
+    "outside": "We only work in Armenia. Move the pin to your address.",
+    "street": "Street and building",
+    "details": "Apartment, entrance, floor",
+    "detailsPlaceholder": "Apt 12, entrance 2, floor 5"
   }
 }

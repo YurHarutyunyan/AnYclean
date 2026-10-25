@@ -1,3 +1,4 @@
+import type { District, Location } from './districts';
 import type { ApartmentSize } from './pricing';
 
 export const ORDER_STATUSES = ['searching', 'assigned', 'on_the_way', 'in_progress', 'done', 'cancelled'] as const;
@@ -31,6 +32,7 @@ export type OrderSummary = {
   status: OrderStatus;
   address: string;
   scheduledAt: string | null;
+  district: District | null;
   /** Estimated length of the job. */
   hours: number;
   total: number;
@@ -44,6 +46,7 @@ export type OrderDetail = OrderSummary & {
   deep: boolean;
   windows: boolean;
   notes: string;
+  location: Location | null;
   basePrice: number;
   deepPrice: number;
   windowsPrice: number;
@@ -63,6 +66,9 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export type CreateOrderBody = {
   address: string;
+  /** The map pin, if the client set one. */
+  location: Location | null;
+  district: District | null;
   scheduledAt: string | null;
   apartmentSize: ApartmentSize;
   deep: boolean;

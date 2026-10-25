@@ -39,6 +39,8 @@ const at10 = (daysAhead: number) => {
 function order(clientId: number, scheduledAt: string | null = at10(3), apartmentSize: ApartmentSize = '2') {
   return createOrder(db, clientId, {
     address: 'Abovyan 1, apt 5',
+    location: { lat: 40.1811, lng: 44.5136 },
+    district: 'kentron',
     scheduledAt,
     apartmentSize,
     deep: false,

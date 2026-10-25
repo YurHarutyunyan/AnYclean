@@ -2,6 +2,7 @@
 import { html, raw } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
 
+import { DISTRICT_NAMES, type District, type Location } from '../../../shared/districts';
 import { formatAMD } from '../../../shared/pricing';
 import { ALLOWED_TRANSITIONS, type Cleaner, type OrderStatus, type OrderSummary } from '../../../shared/types';
 import type { CleanerOption, DispatchOrder } from '../services/orders';
@@ -33,6 +34,9 @@ const timeFormat = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
   minute: '2-digit',
 });
+
+const districtName = (d: District | null) => (d ? DISTRICT_NAMES[d].en : '');
+const yandexMapsUrl = (l: Location) => `https://yandex.com/maps/?pt=${l.lng},${l.lat}&z=17&l=map`;
 
 const when = (iso: string | null) => (iso ? timeFormat.format(new Date(iso)) : 'As soon as possible');
 
@@ -120,7 +124,7 @@ export function ordersPage(orders: OrderRow[], filter: 'open' | 'all'): Html {
               (o) => html`<tr class="${o.status === 'searching' ? 'urgent' : ''}">
                 <td><a href="/admin/orders/${o.id}">${o.id}</a></td>
                 <td>${when(o.scheduledAt)}</td>
-                <td><a href="/admin/orders/${o.id}">${o.address}</a></td>
+                <td><a href="/admin/orders/${o.id}">${o.address}</a>${o.district ? html`<br /><span class="muted">${districtName(o.district)}</span>` : ''}</td>
                 <td class="hide-sm">${o.clientName}<br /><a href="tel:${o.clientPhone}">${o.clientPhone}</a></td>
                 <td>${statusPill(o.status)}</td>
                 <td class="hide-sm">${o.cleanerName ?? html`<span class="muted">—</span>`}</td>
@@ -149,7 +153,8 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
         <div class="card">
           <dl>
             <dt>When</dt><dd>${when(o.scheduledAt)}</dd>
-            <dt>Address</dt><dd>${o.address}</dd>
+            <dt>Address</dt><dd>${o.address}${o.district ? html` <span class="muted">· ${districtName(o.district)}</span>` : ''}</dd>
+            <dt>Map</dt><dd>${o.location ? html`<a href="${yandexMapsUrl(o.location)}" target="_blank" rel="noopener">Open the pin in Yandex Maps</a>` : html`<span class="muted">no pin</span>`}</dd>
             <dt>Home</dt><dd>${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}, ${o.hours} h${extras ? `, ${extras}` : ''}</dd>
             <dt>Total</dt><dd>${formatAMD(o.total)}${o.weekendSurcharge ? html` <span class="muted">(incl. weekend ${formatAMD(o.weekendSurcharge)})</span>` : ''}</dd>
             <dt>Client</dt><dd>${o.clientName} · <a href="tel:${o.clientPhone}">${o.clientPhone}</a></dd>

@@ -136,6 +136,17 @@ describe('orders', () => {
     assert.equal(list.json.length, 1);
   });
 
+  it('stores the map pin and district, and rejects a pin outside Armenia', async () => {
+    const token = await register();
+    const pinned = { ...order, location: { lat: 40.1811, lng: 44.5136 }, district: 'kentron' };
+    const res = await call('POST', '/orders', pinned, token);
+    assert.deepEqual([res.json.location, res.json.district], [pinned.location, 'kentron']);
+    const plain = await call('POST', '/orders', order, token);
+    assert.deepEqual([plain.json.location, plain.json.district], [null, null]);
+    const far = await call('POST', '/orders', { ...order, location: { lat: 48.85, lng: 2.35 } }, token);
+    assert.deepEqual([far.status, far.json.error], [400, 'invalid_location']);
+  });
+
   it('rejects an unknown apartment size and past times', async () => {
     const token = await register();
     assert.equal((await call('POST', '/orders', { ...order, apartmentSize: '9' }, token)).status, 400);

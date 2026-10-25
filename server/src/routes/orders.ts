@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { DISTRICTS, isInArmenia } from '../../../shared/districts';
 import { APARTMENT_SIZES } from '../../../shared/pricing';
 import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
 import { type AppEnv, requireUser } from '../auth';
@@ -22,6 +23,12 @@ const PHOTO_TYPES: Record<string, string> = {
 
 const createSchema = z.object({
   address: z.string().trim().min(MIN_ADDRESS_LENGTH).max(300),
+  location: z
+    .object({ lat: z.number(), lng: z.number() })
+    .refine((l) => isInArmenia(l.lat, l.lng), { message: 'invalid_location' })
+    .nullable()
+    .default(null),
+  district: z.enum(DISTRICTS).nullable().default(null),
   scheduledAt: z.iso.datetime({ offset: true }).nullable(),
   apartmentSize: z.enum(APARTMENT_SIZES),
   deep: z.boolean(),

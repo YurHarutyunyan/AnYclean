@@ -71,6 +71,7 @@ export default function RootLayout() {
             <Stack.Protected guard={!!user}>
               <Stack.Screen name="index" options={{ headerShown: false }} />
               <Stack.Screen name="order/new" />
+              <Stack.Screen name="order/map" />
               <Stack.Screen name="order/[id]" />
             </Stack.Protected>
           </Stack>

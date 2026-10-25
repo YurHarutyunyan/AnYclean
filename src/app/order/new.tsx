@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -15,6 +15,7 @@ import {
   formatAMD,
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
+import { DISTRICT_NAMES } from '@shared/districts';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
@@ -26,13 +27,17 @@ import { isWeekend, slotsFor, slotToISO, upcomingDates } from '@/lib/dates';
 import { errorMessage } from '@/lib/errorMessage';
 import { selectionFeedback } from '@/lib/haptics';
 import { useDayLabel } from '@/lib/useDayLabel';
+import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, font, spacing } from '@/theme';
 
 export default function NewOrder() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dayLabel = useDayLabel();
+  const place = usePickedPlace((s) => s.place);
+  const setPlace = usePickedPlace((s) => s.set);
 
   const [address, setAddress] = useState('');
+  const [details, setDetails] = useState('');
   const [asap, setAsap] = useState(true);
   const dates = useMemo(() => upcomingDates().filter((d) => slotsFor(d).some((s) => s.available)), []);
   const [date, setDate] = useState(dates[0]);
@@ -47,6 +52,15 @@ export default function NewOrder() {
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
+
+  // A new form starts without a pin.
+  useEffect(() => () => setPlace(null), [setPlace]);
+  // A pin chosen on the map fills in the street (adjusting state during render, as React recommends).
+  const [syncedPlace, setSyncedPlace] = useState(place);
+  if (place !== syncedPlace) {
+    setSyncedPlace(place);
+    if (place?.address) setAddress(place.address);
+  }
 
   const toggleAddon = (id: keyof Addons, on: boolean) => {
     selectionFeedback();
@@ -71,7 +85,9 @@ export default function NewOrder() {
     setError(null);
     try {
       const order = await api.createOrder({
-        address: address.trim(),
+        address: [address.trim(), details.trim()].filter(Boolean).join(', '),
+        location: place?.location ?? null,
+        district: place?.district ?? null,
         scheduledAt,
         apartmentSize: size,
         deep: addons.deep,
@@ -109,14 +125,42 @@ export default function NewOrder() {
         ) : undefined
       }
     >
-      <Field
-        label={t('order.address')}
-        placeholder={t('order.addressPlaceholder')}
-        value={address}
-        onChangeText={setAddress}
-        autoComplete="street-address"
-        textContentType="fullStreetAddress"
-      />
+      <View style={styles.section}>
+        <SectionTitle hint={t('map.formHint')}>{t('order.address')}</SectionTitle>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/order/map')}
+          style={({ pressed }) => [styles.pinRow, place && styles.pinRowSet, pressed && { opacity: 0.8 }]}
+        >
+          <IconBadge name="location" tone={place ? 'solid' : 'soft'} />
+          <View style={styles.flex}>
+            <Text style={styles.label}>{place ? t('map.pinned') : t('map.pin')}</Text>
+            <Text style={styles.sub} numberOfLines={1}>
+              {place
+                ? place.district
+                  ? DISTRICT_NAMES[place.district][i18n.language as 'en' | 'hy' | 'ru']
+                  : place.address
+                : t('map.pinHint')}
+            </Text>
+          </View>
+          <Text style={styles.pinAction}>{place ? t('map.change') : ''}</Text>
+          <Icon name="chevronRight" color={colors.textMuted} />
+        </Pressable>
+        <Field
+          label={t('map.street')}
+          placeholder={t('order.addressPlaceholder')}
+          value={address}
+          onChangeText={setAddress}
+          autoComplete="street-address"
+          textContentType="fullStreetAddress"
+        />
+        <Field
+          label={t('map.details')}
+          placeholder={t('map.detailsPlaceholder')}
+          value={details}
+          onChangeText={setDetails}
+        />
+      </View>
 
       <View style={styles.section}>
         <SectionTitle>{t('order.when')}</SectionTitle>
@@ -269,6 +313,19 @@ const styles = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   includedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.xs },
   includedText: { flex: 1, fontSize: font.md, color: colors.text },
+  pinRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  pinRowSet: { borderStyle: 'solid', borderColor: colors.border },
+  pinAction: { fontSize: font.sm, fontWeight: '600', color: colors.primary },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   priceCalc: { fontSize: font.sm, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   priceTotal: { fontSize: font.xl, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },

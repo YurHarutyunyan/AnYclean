@@ -34,7 +34,13 @@
       ],
       "expo-image",
       "expo-secure-store",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Havaqarar uses your location to put the map pin where the cleaner should come."
+        }
+      ]
     ],
     "scheme": "havaqarar",
     "experiments": {

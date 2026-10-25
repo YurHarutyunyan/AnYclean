@@ -1,4 +1,5 @@
 // Order logic shared by the client API and the dispatcher CLI (and later the dispatcher panel).
+import type { District } from '../../../shared/districts';
 import { calculatePrice, type ApartmentSize } from '../../../shared/pricing';
 import {
   ALLOWED_TRANSITIONS,
@@ -27,6 +28,9 @@ type OrderRow = {
   deep: number;
   windows: number;
   notes: string;
+  latitude: number | null;
+  longitude: number | null;
+  district: District | null;
   base_price: number;
   deep_price: number;
   windows_price: number;
@@ -46,6 +50,7 @@ function toSummary(r: OrderRow): OrderSummary {
     status: r.status,
     address: r.address,
     scheduledAt: r.scheduled_at,
+    district: r.district,
     hours: r.hours,
     total: r.total,
     createdAt: r.created_at,
@@ -81,13 +86,16 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
   return db.transaction(() => {
     const { lastInsertRowid } = db
       .prepare(
-        `INSERT INTO orders (client_id, address, scheduled_at, apartment_size, hours, deep, windows, notes,
-           base_price, deep_price, windows_price, weekend_surcharge, total, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching')`,
+        `INSERT INTO orders (client_id, address, latitude, longitude, district, scheduled_at, apartment_size, hours,
+           deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching')`,
       )
       .run(
         clientId,
         input.address,
+        input.location?.lat ?? null,
+        input.location?.lng ?? null,
+        input.district,
         scheduledAt,
         input.apartmentSize,
         price.hours,
@@ -170,6 +178,7 @@ function toDetail(db: DB, r: OrderRow): OrderDetail {
     deep: r.deep === 1,
     windows: r.windows === 1,
     notes: r.notes,
+    location: r.latitude !== null && r.longitude !== null ? { lat: r.latitude, lng: r.longitude } : null,
     basePrice: r.base_price,
     deepPrice: r.deep_price,
     windowsPrice: r.windows_price,

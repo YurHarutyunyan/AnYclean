@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
+import type { ApartmentSize } from '../../shared/pricing';
 import { createApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
 import { addCleaner, assignCleaner, cleanerOptions, createOrder, getDispatchOrder } from '../src/services/orders';
@@ -35,12 +36,11 @@ const at10 = (daysAhead: number) => {
   return `${d.toISOString().slice(0, 10)}T10:00:00+04:00`;
 };
 
-function order(clientId: number, scheduledAt: string | null = at10(3), hours = 3) {
+function order(clientId: number, scheduledAt: string | null = at10(3), apartmentSize: ApartmentSize = '2') {
   return createOrder(db, clientId, {
     address: 'Abovyan 1, apt 5',
     scheduledAt,
-    apartmentSize: '2',
-    hours,
+    apartmentSize,
     deep: false,
     windows: false,
     notes: '<script>alert(1)</script>',
@@ -118,10 +118,10 @@ describe('cleaner suggestions', () => {
     const freeId = addCleaner(db, 'Free', '+37491000002');
     db.prepare('UPDATE cleaners SET rating = 4 WHERE id = ?').run(freeId);
 
-    const first = order(clientId, at10(3), 3); // 10:00–13:00
+    const first = order(clientId, at10(3), '3'); // 4 h: 10:00–14:00
     assignCleaner(db, first, busyId);
-    const overlapping = order(clientId, at10(3), 2); // 10:00–12:00
-    const otherDay = order(clientId, at10(4), 2);
+    const overlapping = order(clientId, at10(3), 'studio'); // 2 h: 10:00–12:00
+    const otherDay = order(clientId, at10(4), 'studio');
 
     const forOverlap = cleanerOptions(db, overlapping);
     assert.deepEqual(forOverlap.map((c) => [c.name, c.conflicts]), [['Free', []], ['Busy', [first]]]);

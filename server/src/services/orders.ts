@@ -1,8 +1,9 @@
 // Order logic shared by the client API and the dispatcher CLI (and later the dispatcher panel).
-import { calculatePrice, MAX_HOURS, MIN_HOURS, type ApartmentSize } from '../../../shared/pricing';
+import { calculatePrice, type ApartmentSize } from '../../../shared/pricing';
 import {
   ALLOWED_TRANSITIONS,
   CANCELLABLE,
+  type PaymentMethod,
   type Cleaner,
   type CreateOrderBody,
   type OrderDetail,
@@ -26,8 +27,11 @@ type OrderRow = {
   deep: number;
   windows: number;
   notes: string;
-  rate: number;
+  base_price: number;
+  deep_price: number;
+  windows_price: number;
   weekend_surcharge: number;
+  payment_method: PaymentMethod;
   total: number;
   status: OrderStatus;
   cleaner_id: number | null;
@@ -59,9 +63,6 @@ function addEvent(db: DB, orderId: number, status: OrderStatus) {
 }
 
 export function createOrder(db: DB, clientId: number, input: CreateOrderBody, now = new Date()): number {
-  if (input.hours < MIN_HOURS || input.hours > MAX_HOURS || !Number.isInteger(input.hours)) {
-    throw new HttpError(400, 'invalid_hours');
-  }
   if (input.scheduledAt) {
     const at = new Date(input.scheduledAt).getTime();
     if (Number.isNaN(at) || at < now.getTime() || at > now.getTime() + MAX_DAYS_AHEAD * 86_400_000) {
@@ -69,15 +70,20 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
     }
   }
   // The price is always computed here; the app's number is only an estimate.
-  const price = calculatePrice({ hours: input.hours, scheduledAt: input.scheduledAt, now });
+  const price = calculatePrice({
+    size: input.apartmentSize,
+    addons: { deep: input.deep, windows: input.windows },
+    scheduledAt: input.scheduledAt,
+    now,
+  });
   const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null;
 
   return db.transaction(() => {
     const { lastInsertRowid } = db
       .prepare(
         `INSERT INTO orders (client_id, address, scheduled_at, apartment_size, hours, deep, windows, notes,
-           rate, weekend_surcharge, total, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching')`,
+           base_price, deep_price, windows_price, weekend_surcharge, total, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching')`,
       )
       .run(
         clientId,
@@ -88,7 +94,9 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
         input.deep ? 1 : 0,
         input.windows ? 1 : 0,
         input.notes,
-        price.rate,
+        price.base,
+        price.deep,
+        price.windows,
         price.weekendSurcharge,
         price.total,
       );
@@ -162,8 +170,11 @@ function toDetail(db: DB, r: OrderRow): OrderDetail {
     deep: r.deep === 1,
     windows: r.windows === 1,
     notes: r.notes,
-    rate: r.rate,
+    basePrice: r.base_price,
+    deepPrice: r.deep_price,
+    windowsPrice: r.windows_price,
     weekendSurcharge: r.weekend_surcharge,
+    paymentMethod: r.payment_method,
     cleaner,
     events,
     photos,

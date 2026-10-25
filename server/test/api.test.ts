@@ -31,7 +31,6 @@ const order = {
   address: 'Yerevan, Abovyan 1, apt 5',
   scheduledAt: null,
   apartmentSize: '2',
-  hours: 3,
   deep: false,
   windows: false,
   notes: '',
@@ -100,11 +99,19 @@ describe('orders', () => {
 
   it('computes the price on the server and lists the order', async () => {
     const token = await register();
-    // A client-sent total is ignored: 3 h × 5000 on a weekday.
-    const res = await call('POST', '/orders', { ...order, scheduledAt: nextWednesdayAt10(), total: 1 }, token);
+    // A client-sent total is ignored: 2 rooms with windows on a weekday.
+    const res = await call(
+      'POST',
+      '/orders',
+      { ...order, windows: true, scheduledAt: nextWednesdayAt10(), total: 1 },
+      token,
+    );
     assert.equal(res.status, 201);
     assert.equal(res.json.status, 'searching');
-    assert.equal(res.json.total, 15000);
+    assert.deepEqual(
+      [res.json.basePrice, res.json.windowsPrice, res.json.total, res.json.hours, res.json.paymentMethod],
+      [20000, 5000, 25000, 4, 'cash'],
+    );
     assert.deepEqual(
       res.json.events.map((e: { status: string }) => e.status),
       ['searching'],
@@ -113,9 +120,9 @@ describe('orders', () => {
     assert.equal(list.json.length, 1);
   });
 
-  it('rejects hours out of range and past times', async () => {
+  it('rejects an unknown apartment size and past times', async () => {
     const token = await register();
-    assert.equal((await call('POST', '/orders', { ...order, hours: 1 }, token)).status, 400);
+    assert.equal((await call('POST', '/orders', { ...order, apartmentSize: '9' }, token)).status, 400);
     assert.equal((await call('POST', '/orders', { ...order, scheduledAt: '2020-01-01T10:00:00Z' }, token)).status, 400);
   });
 

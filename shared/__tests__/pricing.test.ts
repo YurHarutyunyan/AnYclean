@@ -1,45 +1,44 @@
-import { calculatePrice, formatAMD, isWeekendInYerevan, suggestedHours } from '../pricing';
+import { calculatePrice, estimatedHours, formatAMD, isWeekendInYerevan } from '../pricing';
 import { isValidPhone, normalizePhone } from '../validation';
 
 // 2026-10-21 is a Wednesday, 2026-10-24 a Saturday.
 const WEDNESDAY_10AM = '2026-10-21T10:00:00+04:00';
 const SATURDAY_10AM = '2026-10-24T10:00:00+04:00';
 
-describe('suggestedHours', () => {
-  it('starts from the apartment size and adds add-on hours', () => {
-    expect(suggestedHours('2', { deep: false, windows: false })).toBe(3);
-    expect(suggestedHours('2', { deep: true, windows: true })).toBe(6);
-  });
+const NONE = { deep: false, windows: false };
 
-  it('never goes above the maximum', () => {
-    expect(suggestedHours('4plus', { deep: true, windows: true })).toBe(8);
+describe('estimatedHours', () => {
+  it('starts from the apartment size and adds add-on hours', () => {
+    expect(estimatedHours('2', NONE)).toBe(3);
+    expect(estimatedHours('2', { deep: true, windows: true })).toBe(6);
   });
 });
 
 describe('calculatePrice', () => {
-  it('multiplies hours by the hourly rate on weekdays', () => {
-    expect(calculatePrice({ hours: 3, scheduledAt: WEDNESDAY_10AM })).toEqual({
-      hours: 3,
-      rate: 5000,
-      base: 15000,
+  it('uses the fixed price for the apartment size on weekdays', () => {
+    expect(calculatePrice({ size: '2', addons: NONE, scheduledAt: WEDNESDAY_10AM })).toEqual({
+      base: 20000,
+      deep: 0,
+      windows: 0,
       weekendSurcharge: 0,
-      total: 15000,
+      total: 20000,
+      hours: 3,
     });
   });
 
-  it('adds a 10% weekend surcharge rounded to 100 AMD', () => {
-    const price = calculatePrice({ hours: 3, scheduledAt: SATURDAY_10AM });
-    expect(price.weekendSurcharge).toBe(1500);
-    expect(price.total).toBe(16500);
+  it('adds deep cleaning as 60% of the base and windows as a flat price', () => {
+    const price = calculatePrice({ size: '1', addons: { deep: true, windows: true }, scheduledAt: WEDNESDAY_10AM });
+    expect([price.deep, price.windows, price.total]).toEqual([9000, 5000, 29000]);
+  });
+
+  it('adds a 10% weekend surcharge on everything, rounded to 100 AMD', () => {
+    const price = calculatePrice({ size: 'studio', addons: { deep: true, windows: false }, scheduledAt: SATURDAY_10AM });
+    // 12 000 + 7 200 = 19 200 → +1 920 → 1 900
+    expect([price.weekendSurcharge, price.total]).toEqual([1900, 21100]);
   });
 
   it('prices "as soon as possible" by the current time', () => {
-    expect(calculatePrice({ hours: 2, scheduledAt: null, now: new Date(SATURDAY_10AM) }).total).toBe(11000);
-  });
-
-  it('clamps hours to the allowed range', () => {
-    expect(calculatePrice({ hours: 1, scheduledAt: WEDNESDAY_10AM }).hours).toBe(2);
-    expect(calculatePrice({ hours: 50, scheduledAt: WEDNESDAY_10AM }).hours).toBe(10);
+    expect(calculatePrice({ size: '2', addons: NONE, scheduledAt: null, now: new Date(SATURDAY_10AM) }).total).toBe(22000);
   });
 });
 

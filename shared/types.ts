@@ -31,6 +31,7 @@ export type OrderSummary = {
   status: OrderStatus;
   address: string;
   scheduledAt: string | null;
+  /** Estimated length of the job. */
   hours: number;
   total: number;
   createdAt: string;
@@ -43,8 +44,11 @@ export type OrderDetail = OrderSummary & {
   deep: boolean;
   windows: boolean;
   notes: string;
-  rate: number;
+  basePrice: number;
+  deepPrice: number;
+  windowsPrice: number;
   weekendSurcharge: number;
+  paymentMethod: PaymentMethod;
   cleaner: Cleaner | null;
   events: OrderEvent[];
   /** Server paths such as /uploads/abc.jpg */
@@ -53,11 +57,14 @@ export type OrderDetail = OrderSummary & {
   ratingComment: string | null;
 };
 
+/** Card payment before the cleaning comes once a payment provider is connected. */
+export const PAYMENT_METHODS = ['cash'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
 export type CreateOrderBody = {
   address: string;
   scheduledAt: string | null;
   apartmentSize: ApartmentSize;
-  hours: number;
   deep: boolean;
   windows: boolean;
   notes: string;

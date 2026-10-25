@@ -146,10 +146,20 @@ export default function OrderStatus() {
           </ScrollView>
         ) : null}
         <View style={styles.divider} />
-        <View style={styles.priceLine}>
-          <Text style={styles.sub}>{t('order.priceCalc', { hours: order.hours, rate: formatAMD(order.rate) })}</Text>
-          <Text style={styles.sub}>{formatAMD(order.hours * order.rate)}</Text>
-        </View>
+        {(
+          [
+            [t(`order.sizesLong.${order.apartmentSize}`), order.basePrice],
+            [t('order.addons.deep'), order.deepPrice],
+            [t('order.addons.windows'), order.windowsPrice],
+          ] as const
+        )
+          .filter(([, amount]) => amount > 0)
+          .map(([label, amount]) => (
+            <View key={label} style={styles.priceLine}>
+              <Text style={styles.sub}>{label}</Text>
+              <Text style={styles.sub}>{formatAMD(amount)}</Text>
+            </View>
+          ))}
         {order.weekendSurcharge > 0 ? (
           <View style={styles.priceLine}>
             <Text style={styles.sub}>{t('status.weekend')}</Text>

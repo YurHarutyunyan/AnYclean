@@ -4,7 +4,10 @@ import { dirname } from 'node:path';
 
 export type DB = Database.Database;
 
-const SCHEMA = `
+// Each entry runs once, in order; PRAGMA user_version remembers how many have run.
+// Never edit an entry that has shipped: add a new one.
+const MIGRATIONS = [
+  `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,
   phone TEXT NOT NULL UNIQUE,
@@ -60,7 +63,27 @@ CREATE TABLE IF NOT EXISTS order_photos (
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   path TEXT NOT NULL
 );
-`;
+`,
+  // Fixed prices per apartment size instead of an hourly rate.
+  `
+ALTER TABLE orders ADD COLUMN base_price INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN deep_price INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN windows_price INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cash';
+UPDATE orders SET base_price = rate * hours;
+ALTER TABLE orders DROP COLUMN rate;
+`,
+];
+
+function migrate(db: Database.Database) {
+  const current = db.pragma('user_version', { simple: true }) as number;
+  for (let v = current; v < MIGRATIONS.length; v++) {
+    db.transaction(() => {
+      db.exec(MIGRATIONS[v]);
+      db.pragma(`user_version = ${v + 1}`);
+    })();
+  }
+}
 
 /** Opens (and creates if needed) the database. Pass ':memory:' in tests. */
 export function openDb(file = process.env.DB_FILE ?? 'data/havaqarar.db'): DB {
@@ -68,6 +91,6 @@ export function openDb(file = process.env.DB_FILE ?? 'data/havaqarar.db'): DB {
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
-  db.exec(SCHEMA);
+  migrate(db);
   return db;
 }

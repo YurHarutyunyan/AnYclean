@@ -4,22 +4,20 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-nat
 import { useTranslation } from 'react-i18next';
 
 import {
-  ADDON_HOURS,
   ADDON_IDS,
+  addonPrice,
   type Addons,
   APARTMENT_SIZES,
   type ApartmentSize,
   calculatePrice,
+  DEEP_EXTRA,
   formatAMD,
-  MAX_HOURS,
-  MIN_HOURS,
-  suggestedHours,
 } from '@shared/pricing';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
 import { PhotoStrip } from '@/components/PhotoStrip';
-import { Card, Chip, Field, IconBadge, SectionTitle, Stepper } from '@/components/ui';
+import { Card, Chip, Field, IconBadge, SectionTitle } from '@/components/ui';
 import { INCLUDED_SERVICES } from '@/data/catalog';
 import { api, type PhotoFile } from '@/lib/api';
 import { isWeekend, slotsFor, slotToISO, upcomingDates } from '@/lib/dates';
@@ -39,7 +37,6 @@ export default function NewOrder() {
   const [time, setTime] = useState<string | null>(null);
   const [size, setSize] = useState<ApartmentSize | null>(null);
   const [addons, setAddons] = useState<Addons>({ deep: false, windows: false });
-  const [hours, setHours] = useState(MIN_HOURS);
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState<PhotoFile[]>([]);
   const [showIncluded, setShowIncluded] = useState(false);
@@ -47,18 +44,11 @@ export default function NewOrder() {
   const [error, setError] = useState<string | null>(null);
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
-  const price = calculatePrice({ hours, scheduledAt });
+  const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
 
-  // Picking the size or an add-on resets the hours to our suggestion; the client can still adjust it.
-  const chooseSize = (s: ApartmentSize) => {
-    setSize(s);
-    setHours(suggestedHours(s, addons));
-  };
   const toggleAddon = (id: keyof Addons, on: boolean) => {
     selectionFeedback();
-    const next = { ...addons, [id]: on };
-    setAddons(next);
-    if (size) setHours(suggestedHours(size, next));
+    setAddons({ ...addons, [id]: on });
   };
   const chooseDate = (d: string) => {
     setDate(d);
@@ -82,7 +72,6 @@ export default function NewOrder() {
         address: address.trim(),
         scheduledAt,
         apartmentSize: size,
-        hours,
         deep: addons.deep,
         windows: addons.windows,
         notes: notes.trim(),
@@ -101,19 +90,21 @@ export default function NewOrder() {
   return (
     <FormScreen
       title={t('order.title')}
-      submitLabel={t('order.submit', { price: formatAMD(price.total) })}
+      submitLabel={price ? t('order.submit', { price: formatAMD(price.total) }) : t('order.submitNoPrice')}
       onSubmit={submit}
       submitDisabled={!!missing}
       submitLoading={submitting}
       hint={error ?? missing ?? undefined}
       footerExtra={
-        <View style={styles.priceRow}>
-          <Text style={styles.priceCalc}>
-            {t('order.priceCalc', { hours, rate: formatAMD(price.rate) })}
-            {price.weekendSurcharge > 0 ? ` + ${formatAMD(price.weekendSurcharge)}` : ''}
-          </Text>
-          <Text style={styles.priceTotal}>{formatAMD(price.total)}</Text>
-        </View>
+        price ? (
+          <View style={styles.priceRow}>
+            <Text style={styles.priceCalc}>
+              {t('order.durationValue', { count: price.hours })}
+              {price.weekendSurcharge > 0 ? ` · ${t('order.weekendShort')}` : ''}
+            </Text>
+            <Text style={styles.priceTotal}>{formatAMD(price.total)}</Text>
+          </View>
+        ) : undefined
       }
     >
       <Field
@@ -164,7 +155,7 @@ export default function NewOrder() {
             </View>
           </>
         )}
-        {(!asap && isWeekend(date)) || price.weekendSurcharge > 0 ? (
+        {(!asap && isWeekend(date)) || (price?.weekendSurcharge ?? 0) > 0 ? (
           <Text style={styles.note}>{t('order.weekendNote')}</Text>
         ) : null}
       </View>
@@ -174,7 +165,7 @@ export default function NewOrder() {
         <View style={styles.row}>
           {APARTMENT_SIZES.map((s) => (
             <View key={s} style={styles.flex}>
-              <Chip label={t(`order.sizes.${s}`)} selected={s === size} onPress={() => chooseSize(s)} />
+              <Chip label={t(`order.sizes.${s}`)} selected={s === size} onPress={() => setSize(s)} />
             </View>
           ))}
         </View>
@@ -186,7 +177,13 @@ export default function NewOrder() {
             <IconBadge name={id} tone={addons[id] ? 'solid' : 'soft'} />
             <View style={styles.flex}>
               <Text style={styles.label}>{t(`order.addons.${id}`)}</Text>
-              <Text style={styles.sub}>{t('order.addonHours', { count: ADDON_HOURS[id] })}</Text>
+              <Text style={styles.sub}>
+                {size
+                  ? `+${formatAMD(addonPrice(id, size))}`
+                  : id === 'deep'
+                    ? t('order.deepExtra', { percent: DEEP_EXTRA * 100 })
+                    : `+${formatAMD(addonPrice(id, 'studio'))}`}
+              </Text>
             </View>
             <Switch
               value={addons[id]}
@@ -200,19 +197,10 @@ export default function NewOrder() {
         <View style={styles.row}>
           <IconBadge name="clock" tone="solid" />
           <View style={styles.flex}>
-            <Text style={styles.label}>{t('order.hours')}</Text>
-            <Text style={styles.sub}>
-              {size ? t('order.suggested', { count: suggestedHours(size, addons) }) : t('order.hoursHint')}
-            </Text>
+            <Text style={styles.label}>{t('order.duration')}</Text>
+            <Text style={styles.sub}>{price ? t('order.durationHint') : t('order.hoursHint')}</Text>
           </View>
-          <Stepper
-            value={hours}
-            min={MIN_HOURS}
-            max={MAX_HOURS}
-            onChange={setHours}
-            label={t('order.hours')}
-            format={(h) => t('order.hoursShort', { count: h })}
-          />
+          {price ? <Text style={styles.label}>{t('order.durationValue', { count: price.hours })}</Text> : null}
         </View>
       </Card>
 

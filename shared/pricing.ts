@@ -1,38 +1,47 @@
 // Pricing shared by the app (live estimate) and the server (the price the order is saved with).
-// Values are placeholders until real rates are decided.
-
-export const HOURLY_RATE = 5000;
-export const MIN_HOURS = 2;
-export const MAX_HOURS = 10;
-export const WEEKEND_SURCHARGE = 0.1;
+// A fixed price per apartment size, like other cleaning services in Yerevan. Amounts are in AMD.
 
 export const APARTMENT_SIZES = ['studio', '1', '2', '3', '4plus'] as const;
 export type ApartmentSize = (typeof APARTMENT_SIZES)[number];
 
-export const SUGGESTED_HOURS: Record<ApartmentSize, number> = {
+export const BASE_PRICES: Record<ApartmentSize, number> = {
+  studio: 12_000,
+  '1': 15_000,
+  '2': 20_000,
+  '3': 25_000,
+  '4plus': 30_000,
+};
+
+/** Deep cleaning costs this share of the base price on top of it (0.6 → ×1.6 in total). */
+export const DEEP_EXTRA = 0.6;
+export const WINDOWS_PRICE = 5_000;
+export const WEEKEND_SURCHARGE = 0.1;
+
+export const ADDON_IDS = ['deep', 'windows'] as const;
+export type AddonId = (typeof ADDON_IDS)[number];
+export type Addons = Record<AddonId, boolean>;
+
+/** How long a job takes, for the cleaner's schedule. Not part of the price. */
+export const ESTIMATED_HOURS: Record<ApartmentSize, number> = {
   studio: 2,
   '1': 2,
   '2': 3,
   '3': 4,
   '4plus': 5,
 };
-
-export const ADDON_IDS = ['deep', 'windows'] as const;
-export type AddonId = (typeof ADDON_IDS)[number];
-export type Addons = Record<AddonId, boolean>;
-
 export const ADDON_HOURS: Record<AddonId, number> = { deep: 2, windows: 1 };
 
 // Armenia has no daylight saving time, so Yerevan is always UTC+4.
 const YEREVAN_OFFSET_MS = 4 * 60 * 60 * 1000;
 
-export function clampHours(hours: number): number {
-  return Math.min(MAX_HOURS, Math.max(MIN_HOURS, Math.round(hours)));
+const round100 = (n: number) => Math.round(n / 100) * 100;
+
+export function estimatedHours(size: ApartmentSize, addons: Addons): number {
+  return ESTIMATED_HOURS[size] + ADDON_IDS.reduce((sum, id) => sum + (addons[id] ? ADDON_HOURS[id] : 0), 0);
 }
 
-export function suggestedHours(size: ApartmentSize, addons: Addons): number {
-  const extra = ADDON_IDS.reduce((sum, id) => sum + (addons[id] ? ADDON_HOURS[id] : 0), 0);
-  return clampHours(SUGGESTED_HOURS[size] + extra);
+export function addonPrice(id: AddonId, size: ApartmentSize): number {
+  return id === 'deep' ? round100(BASE_PRICES[size] * DEEP_EXTRA) : WINDOWS_PRICE;
 }
 
 /** Weekend in Yerevan, regardless of the device or server time zone. */
@@ -42,20 +51,36 @@ export function isWeekendInYerevan(at: Date): boolean {
 }
 
 export type PriceInput = {
-  hours: number;
+  size: ApartmentSize;
+  addons: Addons;
   /** ISO timestamp, or null for "as soon as possible" (priced by the current time). */
   scheduledAt: string | null;
   now?: Date;
 };
 
-export type Price = { hours: number; rate: number; base: number; weekendSurcharge: number; total: number };
+export type Price = {
+  base: number;
+  deep: number;
+  windows: number;
+  weekendSurcharge: number;
+  total: number;
+  hours: number;
+};
 
-export function calculatePrice({ hours, scheduledAt, now = new Date() }: PriceInput): Price {
-  const h = clampHours(hours);
-  const base = h * HOURLY_RATE;
+export function calculatePrice({ size, addons, scheduledAt, now = new Date() }: PriceInput): Price {
+  const base = BASE_PRICES[size];
+  const deep = addons.deep ? addonPrice('deep', size) : 0;
+  const windows = addons.windows ? addonPrice('windows', size) : 0;
   const when = scheduledAt ? new Date(scheduledAt) : now;
-  const weekendSurcharge = isWeekendInYerevan(when) ? Math.round((base * WEEKEND_SURCHARGE) / 100) * 100 : 0;
-  return { hours: h, rate: HOURLY_RATE, base, weekendSurcharge, total: base + weekendSurcharge };
+  const weekendSurcharge = isWeekendInYerevan(when) ? round100((base + deep + windows) * WEEKEND_SURCHARGE) : 0;
+  return {
+    base,
+    deep,
+    windows,
+    weekendSurcharge,
+    total: base + deep + windows + weekendSurcharge,
+    hours: estimatedHours(size, addons),
+  };
 }
 
 export function formatAMD(n: number): string {

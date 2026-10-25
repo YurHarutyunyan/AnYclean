@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { APARTMENT_SIZES, MAX_HOURS, MIN_HOURS } from '../../../shared/pricing';
+import { APARTMENT_SIZES } from '../../../shared/pricing';
 import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
@@ -24,7 +24,6 @@ const createSchema = z.object({
   address: z.string().trim().min(MIN_ADDRESS_LENGTH).max(300),
   scheduledAt: z.iso.datetime({ offset: true }).nullable(),
   apartmentSize: z.enum(APARTMENT_SIZES),
-  hours: z.number().int().min(MIN_HOURS).max(MAX_HOURS),
   deep: z.boolean(),
   windows: z.boolean(),
   notes: z.string().trim().max(1000).default(''),

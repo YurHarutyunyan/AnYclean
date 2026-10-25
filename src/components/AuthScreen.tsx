@@ -1,6 +1,5 @@
-import { Href, Link } from 'expo-router';
 import { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -22,9 +21,8 @@ type Props = {
   error?: string | null;
   /** Small banner under the header, e.g. that test mode is on. */
   notice?: string;
-  switchText: string;
-  switchLink: string;
-  switchHref: Href;
+  /** Text buttons under the main button, e.g. "Send again" and "Change number". */
+  links?: { label: string; onPress: () => void; disabled?: boolean }[];
 };
 
 /** Shared layout for the login and register screens. */
@@ -37,9 +35,7 @@ export function AuthScreen({
   loading,
   error,
   notice,
-  switchText,
-  switchLink,
-  switchHref,
+  links = [],
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -81,11 +77,19 @@ export function AuthScreen({
           ) : null}
           <Button label={submitLabel} onPress={onSubmit} loading={loading} />
 
-          <View style={styles.switchRow}>
-            <Text style={styles.switchText}>{switchText}</Text>
-            <Link href={switchHref} replace style={styles.switchLink} accessibilityRole="link">
-              {switchLink}
-            </Link>
+          <View style={styles.links}>
+            {links.map((link) => (
+              <Pressable
+                key={link.label}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: link.disabled }}
+                onPress={link.onPress}
+                disabled={link.disabled}
+                style={styles.link}
+              >
+                <Text style={[styles.linkText, link.disabled && { color: colors.textMuted }]}>{link.label}</Text>
+              </Pressable>
+            ))}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -105,13 +109,8 @@ const styles = StyleSheet.create({
   title: { fontSize: font.xl, fontWeight: '600', color: colors.text },
   subtitle: { fontSize: font.md, color: colors.textMuted },
   form: { gap: spacing.md, marginTop: spacing.sm },
-  switchRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-  },
+  links: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  link: { minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: spacing.md },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -123,11 +122,5 @@ const styles = StyleSheet.create({
   },
   noticeText: { flex: 1, fontSize: font.sm, color: colors.primaryDark, lineHeight: 18 },
   error: { color: colors.danger, fontSize: font.md, textAlign: 'center' },
-  switchText: { fontSize: font.md, color: colors.textMuted },
-  switchLink: {
-    fontSize: font.md,
-    color: colors.primary,
-    fontFamily: fonts.bold,
-    paddingVertical: (TOUCH_TARGET - font.md * 1.3) / 2,
-  },
+  linkText: { fontSize: font.md, color: colors.primary, fontWeight: '600' },
 });

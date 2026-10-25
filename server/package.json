@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "MOCK_AUTH=1 ADMIN_PASSWORD=admin tsx watch src/index.ts",
-    "dev:real-auth": "tsx watch src/index.ts",
+    "dev": "SHOW_CODES=1 ADMIN_PASSWORD=admin tsx watch src/index.ts",
+    "dev:telegram": "ADMIN_PASSWORD=admin tsx watch --env-file=.env src/index.ts",
     "start": "tsx src/index.ts",
     "seed": "tsx scripts/seed.ts",
     "dispatch": "tsx scripts/dispatch.ts",

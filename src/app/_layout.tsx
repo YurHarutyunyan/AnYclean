@@ -64,10 +64,9 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: colors.bg },
             }}
           >
-            {/* Signed out: only login/register are reachable; the first one is where the app starts. */}
+            {/* Signed out: only the sign-in screen is reachable. */}
             <Stack.Protected guard={!user}>
               <Stack.Screen name="login" options={{ headerShown: false }} />
-              <Stack.Screen name="register" options={{ headerShown: false }} />
             </Stack.Protected>
             <Stack.Protected guard={!!user}>
               <Stack.Screen name="index" options={{ headerShown: false }} />

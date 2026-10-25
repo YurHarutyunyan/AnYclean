@@ -1,5 +1,5 @@
 // Small presentational building blocks shared by the screens.
-import { ReactNode, Ref, useState } from 'react';
+import { ReactNode, Ref } from 'react';
 import {
   Pressable,
   StyleProp,
@@ -153,9 +153,15 @@ function StepperButton({
   );
 }
 
-type FieldProps = TextInputProps & { label: string; error?: string; hint?: string; ref?: Ref<RNTextInput> };
+type FieldProps = TextInputProps & {
+  label: string;
+  error?: string;
+  hint?: string;
+  ref?: Ref<RNTextInput>;
+  inputStyle?: TextInputProps['style'];
+};
 
-export function Field({ label, error, hint, ref, ...input }: FieldProps) {
+export function Field({ label, error, hint, ref, inputStyle, ...input }: FieldProps) {
   return (
     <View style={{ gap: spacing.xs }}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -164,7 +170,7 @@ export function Field({ label, error, hint, ref, ...input }: FieldProps) {
         placeholderTextColor={colors.disabled}
         accessibilityLabel={label}
         {...input}
-        style={[styles.input, input.multiline && styles.inputMultiline, error ? styles.inputError : null]}
+        style={[styles.input, input.multiline && styles.inputMultiline, error ? styles.inputError : null, inputStyle]}
       />
       {error ? (
         <Text style={styles.error} selectable>
@@ -172,42 +178,6 @@ export function Field({ label, error, hint, ref, ...input }: FieldProps) {
         </Text>
       ) : hint ? (
         <Text style={styles.sectionHint}>{hint}</Text>
-      ) : null}
-    </View>
-  );
-}
-
-/** Password input with a show/hide toggle. */
-export function PasswordField({ label, error, ref, ...input }: Omit<FieldProps, 'secureTextEntry'>) {
-  const { t } = useTranslation();
-  const [visible, setVisible] = useState(false);
-  return (
-    <View style={{ gap: spacing.xs }}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <View>
-        <TextInput
-          ref={ref}
-          placeholderTextColor={colors.disabled}
-          accessibilityLabel={label}
-          autoCapitalize="none"
-          autoCorrect={false}
-          {...input}
-          secureTextEntry={!visible}
-          style={[styles.input, { paddingRight: TOUCH_TARGET + spacing.sm }, error ? styles.inputError : null]}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={visible ? t('a11y.hidePassword') : t('a11y.showPassword')}
-          onPress={() => setVisible((v) => !v)}
-          style={styles.eye}
-        >
-          <Icon name={visible ? 'eyeOff' : 'eye'} size={20} color={colors.textMuted} />
-        </Pressable>
-      </View>
-      {error ? (
-        <Text style={styles.error} selectable>
-          {error}
-        </Text>
       ) : null}
     </View>
   );
@@ -284,13 +254,4 @@ const styles = StyleSheet.create({
   inputMultiline: { minHeight: 88, paddingTop: spacing.md, textAlignVertical: 'top' },
   inputError: { borderColor: colors.danger },
   error: { color: colors.danger, fontSize: font.sm },
-  eye: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    bottom: 0,
-    width: TOUCH_TARGET + spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

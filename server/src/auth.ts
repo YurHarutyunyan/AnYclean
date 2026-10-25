@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { createMiddleware } from 'hono/factory';
 
 import type { User } from '../../shared/types';
@@ -6,21 +6,6 @@ import type { DB } from './db';
 import { HttpError } from './errors';
 
 export type AppEnv = { Variables: { db: DB; user: User; token: string } };
-
-const KEY_LENGTH = 64;
-
-export function hashPassword(password: string): string {
-  const salt = randomBytes(16);
-  const hash = scryptSync(password, salt, KEY_LENGTH);
-  return `${salt.toString('hex')}:${hash.toString('hex')}`;
-}
-
-export function verifyPassword(password: string, stored: string): boolean {
-  const [saltHex, hashHex] = stored.split(':');
-  const expected = Buffer.from(hashHex, 'hex');
-  const actual = scryptSync(password, Buffer.from(saltHex, 'hex'), KEY_LENGTH);
-  return timingSafeEqual(expected, actual);
-}
 
 export function createSession(db: DB, userId: number): string {
   const token = randomBytes(32).toString('hex');

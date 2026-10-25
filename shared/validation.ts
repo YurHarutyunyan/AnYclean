@@ -9,5 +9,4 @@ export function isValidPhone(phone: string): boolean {
   return normalizePhone(phone) !== null;
 }
 
-export const MIN_PASSWORD_LENGTH = 6;
 export const MIN_ADDRESS_LENGTH = 5;

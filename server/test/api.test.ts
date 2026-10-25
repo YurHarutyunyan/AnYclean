@@ -4,9 +4,20 @@ import { beforeEach, describe, it } from 'node:test';
 import { createApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
 import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
+import type { CodeSender } from '../src/services/verification';
 
 let db: DB;
 let app: ReturnType<typeof createApp>;
+
+/** Codes "delivered" by the fake Telegram, by phone. */
+const sent = new Map<string, string>();
+const sender: CodeSender = {
+  channel: 'telegram',
+  send: async (phone, code) => {
+    sent.set(phone, code);
+    return {};
+  },
+};
 
 async function call(method: string, path: string, body?: unknown, token?: string) {
   const res = await app.request(path, {
@@ -21,9 +32,12 @@ async function call(method: string, path: string, body?: unknown, token?: string
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
+/** Signs in through the code flow (creating the account if needed) and returns the token. */
 async function register(phone = '091123456', name = 'Anna') {
-  const res = await call('POST', '/auth/register', { name, phone, password: 'secret1' });
-  assert.equal(res.status, 201);
+  assert.equal((await call('POST', '/auth/code', { phone })).status, 200);
+  const normalized = `+374${phone.replace(/\D/g, '').slice(-8)}`;
+  const res = await call('POST', '/auth/verify', { phone, code: sent.get(normalized), name });
+  assert.equal(res.status, 200);
   return res.json.token as string;
 }
 
@@ -45,50 +59,52 @@ function nextWednesdayAt10() {
 
 beforeEach(() => {
   db = openDb(':memory:');
-  app = createApp(db);
+  app = createApp(db, { codeSender: sender });
+  sent.clear();
 });
 
 describe('auth', () => {
-  it('registers, normalizes the phone and logs in', async () => {
+  it('signs up with a code, then signs in again without a name', async () => {
     const token = await register('+374 91 12-34-56');
     const me = await call('GET', '/auth/me', undefined, token);
     assert.deepEqual(me.json.user, { id: 1, name: 'Anna', phone: '+37491123456' });
 
-    const login = await call('POST', '/auth/login', { phone: '091123456', password: 'secret1' });
-    assert.equal(login.status, 200);
-    assert.ok(login.json.token);
+    // The code is used up after signing in.
+    const reused = await call('POST', '/auth/verify', { phone: '091123456', code: sent.get('+37491123456') });
+    assert.equal(reused.json.error, 'code_expired');
   });
 
-  it('rejects a wrong password, a taken phone and a bad phone', async () => {
-    await register();
-    assert.equal((await call('POST', '/auth/login', { phone: '091123456', password: 'nope' })).status, 401);
-    const dup = await call('POST', '/auth/register', { name: 'B', phone: '+37491123456', password: 'secret1' });
-    assert.deepEqual([dup.status, dup.json.error], [409, 'phone_taken']);
-    const bad = await call('POST', '/auth/register', { name: 'B', phone: '12345', password: 'secret1' });
+  it('asks a new phone for a name without using up the code', async () => {
+    await call('POST', '/auth/code', { phone: '091123456' });
+    const code = sent.get('+37491123456');
+    const noName = await call('POST', '/auth/verify', { phone: '091123456', code });
+    assert.deepEqual([noName.status, noName.json.error], [409, 'name_required']);
+    const withName = await call('POST', '/auth/verify', { phone: '091123456', code, name: 'Anna' });
+    assert.equal(withName.status, 200);
+  });
+
+  it('rejects a bad phone, a wrong code and a too-early resend', async () => {
+    const bad = await call('POST', '/auth/code', { phone: '12345' });
     assert.deepEqual([bad.status, bad.json.error], [400, 'invalid_phone']);
+    await call('POST', '/auth/code', { phone: '091123456' });
+    const again = await call('POST', '/auth/code', { phone: '091123456' });
+    assert.deepEqual([again.status, again.json.error], [429, 'code_too_soon']);
+    const wrongCode = sent.get('+37491123456') === '000000' ? '111111' : '000000';
+    const wrong = await call('POST', '/auth/verify', { phone: '091123456', code: wrongCode, name: 'A' });
+    assert.equal(wrong.json.error, 'invalid_code');
+  });
+
+  it('shows the code in the response only in test mode', async () => {
+    assert.equal((await call('POST', '/auth/code', { phone: '091123456' })).json.devCode, undefined);
+    app = createApp(db, { codeSender: sender, showCodes: true });
+    const res = await call('POST', '/auth/code', { phone: '093000000' });
+    assert.equal(res.json.devCode, sent.get('+37493000000'));
   });
 
   it('logout invalidates the token', async () => {
     const token = await register();
     assert.equal((await call('POST', '/auth/logout', undefined, token)).status, 204);
     assert.equal((await call('GET', '/auth/me', undefined, token)).status, 401);
-  });
-});
-
-describe('mock auth', () => {
-  it('is off unless enabled', async () => {
-    assert.equal((await call('POST', '/auth/mock', {})).status, 404);
-  });
-
-  it('signs in with anything and reuses the account for the same phone', async () => {
-    app = createApp(db, { mockAuth: true });
-    const empty = await call('POST', '/auth/mock', { name: '', phone: '' });
-    assert.equal(empty.status, 200);
-    assert.equal(empty.json.user.name, 'Demo');
-    const first = await call('POST', '/auth/mock', { name: 'Anna', phone: '091 12 34 56' });
-    const again = await call('POST', '/auth/mock', { phone: '+37491123456' });
-    assert.equal(again.json.user.id, first.json.user.id);
-    assert.equal((await call('GET', '/orders', undefined, again.json.token)).status, 200);
   });
 });
 

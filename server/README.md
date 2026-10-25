@@ -1,14 +1,25 @@
-# Havaqarar API (phase 1)
+# Havaqarar API
 
 Node + Hono + SQLite. The app talks to it via `EXPO_PUBLIC_API_URL` (see the root `.env`).
 
 ```bash
 npm install
 npm run seed       # adds 3 sample cleaners
-npm run dev        # http://0.0.0.0:3000, restarts on change, TEST MODE: anyone can sign in, panel password: admin
-npm run dev:real-auth   # same, with real phone + password checks
+npm run dev        # http://0.0.0.0:3000, restarts on change, TEST MODE: sign-in codes shown in the app, panel password: admin
+npm run dev:telegram    # same, but reads server/.env and sends real codes through Telegram
 npm test
 ```
+
+## Sign-in
+
+Customers sign in with their phone number: the server sends a 6-digit code through the
+[Telegram Gateway API](https://core.telegram.org/gateway) and the app verifies it. A new number is also asked for a name.
+Codes last 5 minutes, can be resent after 60 s (at most 5 per hour) and lock after 5 wrong attempts.
+
+| Variable | Meaning |
+| --- | --- |
+| `TELEGRAM_GATEWAY_TOKEN` | Token from gateway.telegram.org. Without it codes are only printed in the server log. |
+| `SHOW_CODES=1` | Test mode: also return the code to the app (ignored when a Telegram token is set). |
 
 ## Dispatching
 

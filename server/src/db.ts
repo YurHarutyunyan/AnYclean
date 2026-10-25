@@ -73,6 +73,19 @@ ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cash';
 UPDATE orders SET base_price = rate * hours;
 ALTER TABLE orders DROP COLUMN rate;
 `,
+  // Sign-in with a code sent through Telegram instead of a password.
+  `
+CREATE TABLE verification_codes (
+  phone TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  sent_at INTEGER NOT NULL,
+  hour_start INTEGER NOT NULL,
+  sends_in_hour INTEGER NOT NULL,
+  request_id TEXT
+);
+`,
 ];
 
 function migrate(db: Database.Database) {

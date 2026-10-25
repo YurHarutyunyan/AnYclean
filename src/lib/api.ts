@@ -2,9 +2,6 @@ import type { AuthResponse, CreateOrderBody, OrderDetail, OrderSummary, User } f
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
-/** Test mode: any input signs in (needs the server started with MOCK_AUTH=1). */
-export const MOCK_AUTH = process.env.EXPO_PUBLIC_MOCK_AUTH === '1';
-
 /** `code` is the server's error code (see server/src), or `network` when the server can't be reached. */
 export class ApiError extends Error {
   constructor(
@@ -70,10 +67,12 @@ async function uploadPhoto(orderId: number, photo: PhotoFile) {
 }
 
 export const api = {
-  register: (body: { name: string; phone: string; password: string }) =>
-    request<AuthResponse>('POST', '/auth/register', body),
-  login: (body: { phone: string; password: string }) => request<AuthResponse>('POST', '/auth/login', body),
-  mockLogin: (body: { name?: string; phone?: string }) => request<AuthResponse>('POST', '/auth/mock', body),
+  /** Sends a sign-in code to the phone through Telegram. `devCode` comes back only in test mode. */
+  requestCode: (phone: string) =>
+    request<{ channel: 'telegram' | 'dev'; resendAfter: number; devCode?: string }>('POST', '/auth/code', { phone }),
+  /** Signs in (or up, with a name) with the code. A new phone without a name fails with `name_required`. */
+  verifyCode: (body: { phone: string; code: string; name?: string }) =>
+    request<AuthResponse>('POST', '/auth/verify', body),
   logout: () => request<void>('POST', '/auth/logout'),
   me: () => request<{ user: User }>('GET', '/auth/me'),
 

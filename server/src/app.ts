@@ -10,13 +10,25 @@ import { type AppEnv } from './auth';
 import type { DB } from './db';
 import { HttpError } from './errors';
 import { authRoutes } from './routes/auth';
-import { mockAuthRoutes } from './routes/mockAuth';
 import { orderRoutes } from './routes/orders';
+import { type CodeSender, devSender } from './services/verification';
 import { UPLOAD_DIR } from './uploads';
 
 export function createApp(
   db: DB,
-  { log = false, mockAuth = false, adminPassword }: { log?: boolean; mockAuth?: boolean; adminPassword?: string } = {},
+  {
+    log = false,
+    codeSender = devSender,
+    showCodes = false,
+    adminPassword,
+  }: {
+    log?: boolean;
+    /** How sign-in codes are delivered (Telegram in production). */
+    codeSender?: CodeSender;
+    /** Test mode: return sign-in codes in the response. Never in production. */
+    showCodes?: boolean;
+    adminPassword?: string;
+  } = {},
 ) {
   const app = new Hono<AppEnv>();
   if (log) app.use(logger());
@@ -27,8 +39,7 @@ export function createApp(
   });
 
   app.get('/health', (c) => c.json({ ok: true }));
-  app.route('/auth', authRoutes);
-  if (mockAuth) app.route('/auth', mockAuthRoutes);
+  app.route('/auth', authRoutes(codeSender, { showCode: showCodes }));
   app.route('/orders', orderRoutes);
   // No password configured means no dispatcher panel.
   if (adminPassword) app.route('/admin', adminRoutes(adminPassword));

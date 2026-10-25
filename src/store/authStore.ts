@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import type { AuthResponse, User } from '@shared/types';
-import { ApiError, api, MOCK_AUTH, setApiToken, setUnauthorizedHandler } from '@/lib/api';
+import { ApiError, api, setApiToken, setUnauthorizedHandler } from '@/lib/api';
 import { loadToken, saveToken } from '@/lib/tokenStorage';
 
 type AuthState = {
@@ -9,8 +9,8 @@ type AuthState = {
   /** `loading` until the saved session has been checked on launch. */
   status: 'loading' | 'ready';
   bootstrap: () => Promise<void>;
-  login: (phone: string, password: string) => Promise<void>;
-  register: (name: string, phone: string, password: string) => Promise<void>;
+  /** Signs in with the code sent to the phone; `name` is needed only for a new account. */
+  verify: (phone: string, code: string, name?: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -51,10 +51,7 @@ export const useAuth = create<AuthState>()((set, get) => {
       }
     },
 
-    login: async (phone, password) =>
-      start(await (MOCK_AUTH ? api.mockLogin({ phone }) : api.login({ phone, password }))),
-    register: async (name, phone, password) =>
-      start(await (MOCK_AUTH ? api.mockLogin({ name, phone }) : api.register({ name, phone, password }))),
+    verify: async (phone, code, name) => start(await api.verifyCode({ phone, code, name: name || undefined })),
 
     signOut: async () => {
       if (!get().user) return;

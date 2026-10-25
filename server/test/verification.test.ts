@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { beforeEach, describe, it } from 'node:test';
+
+import { openDb, type DB } from '../src/db';
+import { checkCode, type CodeSender, consumeCode, requestCode } from '../src/services/verification';
+
+let db: DB;
+const sender: CodeSender = { channel: 'dev', send: async () => ({}) };
+const PHONE = '+37491123456';
+const at = (s: number) => new Date(Date.UTC(2026, 9, 26, 10) + s * 1000);
+
+beforeEach(() => {
+  db = openDb(':memory:');
+});
+
+describe('verification codes', () => {
+  it('expires after 5 minutes', async () => {
+    const { code } = await requestCode(db, sender, PHONE, at(0));
+    assert.doesNotThrow(() => checkCode(db, sender, PHONE, code, at(299)));
+    assert.throws(() => checkCode(db, sender, PHONE, code, at(301)), { code: 'code_expired' });
+  });
+
+  it('allows a resend after a minute, at most 5 per hour', async () => {
+    await requestCode(db, sender, PHONE, at(0));
+    await assert.rejects(requestCode(db, sender, PHONE, at(30)), { code: 'code_too_soon' });
+    for (let i = 1; i <= 4; i++) await requestCode(db, sender, PHONE, at(i * 60));
+    await assert.rejects(requestCode(db, sender, PHONE, at(5 * 60)), { code: 'too_many_codes' });
+    await requestCode(db, sender, PHONE, at(3600));
+  });
+
+  it('locks the code after 5 wrong attempts', async () => {
+    const { code } = await requestCode(db, sender, PHONE, at(0));
+    const wrong = code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) assert.throws(() => checkCode(db, sender, PHONE, wrong, at(1)), { code: 'invalid_code' });
+    assert.throws(() => checkCode(db, sender, PHONE, code, at(1)), { code: 'too_many_attempts' });
+  });
+
+  it('keeps the old code when sending fails', async () => {
+    const { code } = await requestCode(db, sender, PHONE, at(0));
+    const failing: CodeSender = { channel: 'telegram', send: async () => Promise.reject(new Error('down')) };
+    await assert.rejects(requestCode(db, failing, PHONE, at(90)));
+    assert.doesNotThrow(() => checkCode(db, sender, PHONE, code, at(91)));
+    consumeCode(db, PHONE);
+    assert.throws(() => checkCode(db, sender, PHONE, code, at(92)), { code: 'code_expired' });
+  });
+});

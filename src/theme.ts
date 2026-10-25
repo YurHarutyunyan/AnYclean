@@ -58,6 +58,19 @@ export const fonts = {
   displayBold: 'NotoSerifArmenian_700Bold',
 };
 
+/**
+ * The Armenian fonts have no Cyrillic, so Russian uses the same Noto design in its Latin/Cyrillic cut.
+ * Keyed by the Armenian family it replaces.
+ */
+export const cyrillicFonts: Record<string, string> = {
+  [fonts.regular]: 'NotoSans_400Regular',
+  [fonts.medium]: 'NotoSans_500Medium',
+  [fonts.semibold]: 'NotoSans_600SemiBold',
+  [fonts.bold]: 'NotoSans_700Bold',
+  [fonts.display]: 'NotoSerif_600SemiBold',
+  [fonts.displayBold]: 'NotoSerif_700Bold',
+};
+
 export const shadow = {
   raised: '0 -1px 0 rgba(26, 28, 54, 0.06), 0 -8px 24px rgba(26, 28, 54, 0.05)',
 };

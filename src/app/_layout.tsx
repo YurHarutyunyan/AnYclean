@@ -7,6 +7,13 @@ import {
   NotoSansArmenian_700Bold,
 } from '@expo-google-fonts/noto-sans-armenian';
 import { NotoSerifArmenian_600SemiBold, NotoSerifArmenian_700Bold } from '@expo-google-fonts/noto-serif-armenian';
+import {
+  NotoSans_400Regular,
+  NotoSans_500Medium,
+  NotoSans_600SemiBold,
+  NotoSans_700Bold,
+} from '@expo-google-fonts/noto-sans';
+import { NotoSerif_600SemiBold, NotoSerif_700Bold } from '@expo-google-fonts/noto-serif';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -17,10 +24,10 @@ import { useTranslation } from 'react-i18next';
 
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { useAuth } from '@/store/authStore';
-import { colors, fonts, MAX_CONTENT_WIDTH } from '@/theme';
+import { colors, cyrillicFonts, fonts, MAX_CONTENT_WIDTH } from '@/theme';
 
 export default function RootLayout() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuth((s) => s.user);
   const status = useAuth((s) => s.status);
   const bootstrap = useAuth((s) => s.bootstrap);
@@ -31,6 +38,13 @@ export default function RootLayout() {
     NotoSansArmenian_700Bold,
     NotoSerifArmenian_600SemiBold,
     NotoSerifArmenian_700Bold,
+    // Cyrillic cut for Russian.
+    NotoSans_400Regular,
+    NotoSans_500Medium,
+    NotoSans_600SemiBold,
+    NotoSans_700Bold,
+    NotoSerif_600SemiBold,
+    NotoSerif_700Bold,
   });
 
   const [languageReady, setLanguageReady] = useState(false);
@@ -67,7 +81,10 @@ export default function RootLayout() {
               headerStyle: { backgroundColor: colors.bg },
               headerShadowVisible: false,
               headerTintColor: colors.text,
-              headerTitleStyle: { fontFamily: fonts.semibold, fontSize: 17 },
+              headerTitleStyle: {
+                fontFamily: i18n.language === 'ru' ? cyrillicFonts[fonts.semibold] : fonts.semibold,
+                fontSize: 17,
+              },
               headerBackButtonDisplayMode: 'minimal',
               headerRight: () => <LanguageToggle />,
               contentStyle: { backgroundColor: colors.bg },

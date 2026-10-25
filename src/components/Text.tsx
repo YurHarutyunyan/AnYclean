@@ -3,7 +3,9 @@
 // because Android can't synthesize weights for custom fonts.
 import { Text as RNText, TextInput as RNTextInput, StyleSheet, type TextProps, type TextInputProps } from 'react-native';
 
-import { fonts } from '@/theme';
+import { useTranslation } from 'react-i18next';
+
+import { cyrillicFonts, fonts } from '@/theme';
 
 const DISPLAY = new Set<string>([fonts.display, fonts.displayBold]);
 
@@ -23,18 +25,24 @@ function family(weight: unknown): string {
   }
 }
 
-/** Replaces fontWeight with a font family, unless the style already picks a display face. */
-export function withFont(style: TextProps['style']) {
+/**
+ * Replaces fontWeight with a font family, unless the style already picks a display face.
+ * Russian switches to the Cyrillic cut of the same fonts.
+ */
+export function withFont(style: TextProps['style'], language?: string) {
   const flat = StyleSheet.flatten(style) ?? {};
-  if (flat.fontFamily && DISPLAY.has(flat.fontFamily)) return flat;
   const { fontWeight, ...rest } = flat;
-  return { ...rest, fontFamily: family(fontWeight) };
+  const base = flat.fontFamily && DISPLAY.has(flat.fontFamily) ? flat.fontFamily : family(fontWeight);
+  return { ...rest, fontFamily: language === 'ru' ? (cyrillicFonts[base] ?? base) : base };
 }
 
 export function Text({ style, ...props }: TextProps) {
-  return <RNText {...props} style={withFont(style)} />;
+  // Subscribes to language changes so the font follows the language.
+  const { i18n } = useTranslation();
+  return <RNText {...props} style={withFont(style, i18n.language)} />;
 }
 
 export function TextInput({ style, ref, ...props }: TextInputProps & { ref?: React.Ref<RNTextInput> }) {
-  return <RNTextInput ref={ref} {...props} style={withFont(style)} />;
+  const { i18n } = useTranslation();
+  return <RNTextInput ref={ref} {...props} style={withFont(style, i18n.language)} />;
 }

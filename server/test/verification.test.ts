@@ -28,6 +28,23 @@ describe('verification codes', () => {
     await requestCode(db, sender, PHONE, at(3600));
   });
 
+  it('allows at most 10 codes a day', async () => {
+    // 5 in the first hour, 5 in the second; then the day is used up although a new hour has started.
+    for (let i = 0; i < 5; i++) await requestCode(db, sender, PHONE, at(i * 60));
+    for (let i = 0; i < 5; i++) await requestCode(db, sender, PHONE, at(3600 + i * 60));
+    await assert.rejects(requestCode(db, sender, PHONE, at(7200)), { code: 'too_many_codes_today' });
+    await assert.rejects(requestCode(db, sender, PHONE, at(86_399)), { code: 'too_many_codes_today' });
+    await requestCode(db, sender, PHONE, at(86_400));
+  });
+
+  it('starts counting the day for phones that asked for codes before the daily cap existed', async () => {
+    await requestCode(db, sender, PHONE, at(0));
+    db.prepare('UPDATE verification_codes SET day_start = 0, sends_in_day = 0').run();
+    for (let i = 1; i <= 4; i++) await requestCode(db, sender, PHONE, at(i * 60));
+    const row = db.prepare('SELECT day_start, sends_in_day FROM verification_codes').get();
+    assert.deepEqual({ ...(row as object) }, { day_start: Math.floor(at(60).getTime() / 1000), sends_in_day: 4 });
+  });
+
   it('locks the code after 5 wrong attempts', async () => {
     const { code } = await requestCode(db, sender, PHONE, at(0));
     const wrong = code === '000000' ? '111111' : '000000';

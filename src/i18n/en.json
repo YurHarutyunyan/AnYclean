@@ -172,6 +172,7 @@
     "code_expired": "The code has expired. Ask for a new one.",
     "code_too_soon": "Wait a minute before asking for a new code.",
     "too_many_codes": "Too many codes requested. Try again in an hour.",
+    "too_many_codes_today": "Too many codes requested today. Try again tomorrow.",
     "too_many_attempts": "Too many wrong attempts. Ask for a new code.",
     "code_send_failed": "Couldn't send the code. Check that this number has Telegram.",
     "card_unavailable": "Card payment is not available yet. Choose cash.",

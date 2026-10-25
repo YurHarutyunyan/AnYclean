@@ -8,6 +8,8 @@ export const CODE_LENGTH = 6;
 const CODE_TTL_S = 5 * 60;
 export const RESEND_AFTER_S = 60;
 const MAX_SENDS_PER_HOUR = 5;
+/** Five an hour alone would still allow 120 paid messages a day to one phone. */
+export const MAX_SENDS_PER_DAY = 10;
 const MAX_ATTEMPTS = 5;
 
 export type Channel = 'telegram' | 'dev';
@@ -68,6 +70,8 @@ type CodeRow = {
   sent_at: number;
   hour_start: number;
   sends_in_hour: number;
+  day_start: number;
+  sends_in_day: number;
   request_id: string | null;
 };
 
@@ -88,6 +92,8 @@ export async function requestCode(
   const row = db.prepare('SELECT * FROM verification_codes WHERE phone = ?').get(phone) as CodeRow | undefined;
   if (row && t - row.sent_at < RESEND_AFTER_S) throw new HttpError(429, 'code_too_soon');
   const newHour = !row || t - row.hour_start >= 3600;
+  const newDay = !row || t - row.day_start >= 86_400;
+  if (!newDay && row.sends_in_day >= MAX_SENDS_PER_DAY) throw new HttpError(429, 'too_many_codes_today');
   if (!newHour && row.sends_in_hour >= MAX_SENDS_PER_HOUR) throw new HttpError(429, 'too_many_codes');
 
   const code = String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
@@ -95,10 +101,12 @@ export async function requestCode(
   sending.add(phone);
   const { requestId } = await sender.send(phone, code).finally(() => sending.delete(phone));
   db.prepare(
-    `INSERT INTO verification_codes (phone, code_hash, expires_at, attempts, sent_at, hour_start, sends_in_hour, request_id)
-     VALUES (@phone, @hash, @expires, 0, @t, @hourStart, @sends, @requestId)
+    `INSERT INTO verification_codes (phone, code_hash, expires_at, attempts, sent_at, hour_start, sends_in_hour,
+       day_start, sends_in_day, request_id)
+     VALUES (@phone, @hash, @expires, 0, @t, @hourStart, @sends, @dayStart, @dailySends, @requestId)
      ON CONFLICT(phone) DO UPDATE SET code_hash = @hash, expires_at = @expires, attempts = 0, sent_at = @t,
-       hour_start = @hourStart, sends_in_hour = @sends, request_id = @requestId`,
+       hour_start = @hourStart, sends_in_hour = @sends, day_start = @dayStart, sends_in_day = @dailySends,
+       request_id = @requestId`,
   ).run({
     phone,
     hash: hash(phone, code),
@@ -106,6 +114,8 @@ export async function requestCode(
     t,
     hourStart: newHour ? t : row.hour_start,
     sends: newHour ? 1 : row.sends_in_hour + 1,
+    dayStart: newDay ? t : row.day_start,
+    dailySends: newDay ? 1 : row.sends_in_day + 1,
     requestId: requestId ?? null,
   });
   return { code, resendAfter: RESEND_AFTER_S };

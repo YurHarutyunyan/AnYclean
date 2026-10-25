@@ -110,6 +110,11 @@ ALTER TABLE orders ADD COLUMN reminder_sent_at TEXT;
   `
 ALTER TABLE orders ADD COLUMN payment_url TEXT;
 `,
+  // A daily cap on sign-in codes per phone, besides the hourly one. day_start = 0 starts a fresh day.
+  `
+ALTER TABLE verification_codes ADD COLUMN day_start INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE verification_codes ADD COLUMN sends_in_day INTEGER NOT NULL DEFAULT 0;
+`,
 ];
 
 function migrate(db: Database.Database) {

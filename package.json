@@ -59,7 +59,8 @@
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/server/"
+      "/server/",
+      "/.claude/worktrees/"
     ]
   }
 }

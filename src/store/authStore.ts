@@ -12,6 +12,8 @@ type AuthState = {
   /** Signs in with the code sent to the phone; `name` is needed only for a new account. */
   verify: (phone: string, code: string, name?: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Deletes the account on the server, then signs out here. Throws if the server refuses. */
+  deleteAccount: () => Promise<void>;
 };
 
 export const useAuth = create<AuthState>()((set, get) => {
@@ -57,6 +59,11 @@ export const useAuth = create<AuthState>()((set, get) => {
       if (!get().user) return;
       // Sign out locally even if the server can't be reached.
       await api.logout().catch(() => {});
+      await clear();
+    },
+
+    deleteAccount: async () => {
+      await api.deleteAccount();
       await clear();
     },
   };

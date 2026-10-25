@@ -11,6 +11,7 @@ import { type AppEnv } from './auth';
 import type { DB } from './db';
 import type { AppConfig } from '../../shared/types';
 import { HttpError } from './errors';
+import { legalRoutes } from './legal/render';
 import { authRoutes } from './routes/auth';
 import { MAX_PHOTO_BYTES, orderRoutes } from './routes/orders';
 import { paymentRoutes } from './routes/payments';
@@ -69,6 +70,7 @@ export function createApp(
 
   app.get('/health', (c) => c.json({ ok: true }));
   app.route('/auth', authRoutes(codeSender, { showCode: showCodes, trustProxy }));
+  app.route('/legal', legalRoutes());
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));
   app.route('/slots', slotRoutes());

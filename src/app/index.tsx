@@ -24,7 +24,6 @@ const FROM_PRICE = Math.min(...Object.values(BASE_PRICES));
 export default function Home() {
   const { t } = useTranslation();
   const user = useAuth((s) => s.user);
-  const signOut = useAuth((s) => s.signOut);
   const [orders, setOrders] = useState<OrderSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -69,11 +68,11 @@ export default function Home() {
           <LanguageToggle />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('auth.logout')}
-            onPress={signOut}
-            style={styles.iconButton}
+            accessibilityLabel={t('account.open')}
+            onPress={() => router.push('/account')}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           >
-            <Icon name="logout" size={20} color={colors.textMuted} />
+            <Icon name="person" size={22} color={colors.textMuted} />
           </Pressable>
         </View>
 

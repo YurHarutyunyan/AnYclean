@@ -1,0 +1,78 @@
+// Deleting a client's account (Apple and Google require it in the app).
+import { unlink } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+
+import type { DB } from '../db';
+import { HttpError } from '../errors';
+import { UPLOAD_DIR } from '../uploads';
+import { markCancelled } from './orders';
+
+/**
+ * Orders of deleted accounts move to this one placeholder user, so totals stay in the books without anyone's
+ * name or number. Its phone can never be signed in to: real phones are always stored as +374XXXXXXXX.
+ */
+export const DELETED_USER_PHONE = 'deleted';
+const DELETED_USER_NAME = 'Deleted account';
+
+/** A cleaner is on the job (or about to be): the order has to finish before the account can go. */
+const ACTIVE_STATUSES = ['assigned', 'on_the_way', 'in_progress'];
+
+function deletedUserId(db: DB): number {
+  db.prepare("INSERT OR IGNORE INTO users (phone, name, password_hash) VALUES (?, ?, '')").run(
+    DELETED_USER_PHONE,
+    DELETED_USER_NAME,
+  );
+  return (db.prepare('SELECT id FROM users WHERE phone = ?').get(DELETED_USER_PHONE) as { id: number }).id;
+}
+
+/**
+ * Deletes the account: sessions, sign-in codes, photos and the user row. Orders are kept for accounting but
+ * stripped of the address, map pin, notes, rating comment and payment return addresses, and moved to the
+ * placeholder user. Orders still waiting for a cleaner are cancelled first (a card payment already taken becomes
+ * `refund_due`; the provider refunds it to the card by its payment id).
+ * Refuses with `active_order` while a cleaner is assigned or working.
+ */
+export async function deleteAccount(db: DB, userId: number) {
+  const photos = db.transaction(() => {
+    const { n } = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM orders WHERE client_id = ? AND status IN (${ACTIVE_STATUSES.map(() => '?').join(', ')})`,
+      )
+      .get(userId, ...ACTIVE_STATUSES) as { n: number };
+    if (n > 0) throw new HttpError(409, 'active_order');
+
+    const user = db.prepare('SELECT phone FROM users WHERE id = ?').get(userId) as { phone: string } | undefined;
+    if (!user) throw new HttpError(404, 'not_found');
+
+    const searching = db.prepare("SELECT id FROM orders WHERE client_id = ? AND status = 'searching'").all(userId) as {
+      id: number;
+    }[];
+    for (const { id } of searching) markCancelled(db, id);
+
+    const paths = db
+      .prepare(
+        'SELECT order_photos.path FROM order_photos JOIN orders ON orders.id = order_photos.order_id WHERE orders.client_id = ?',
+      )
+      .all(userId) as { path: string }[];
+    db.prepare('DELETE FROM order_photos WHERE order_id IN (SELECT id FROM orders WHERE client_id = ?)').run(userId);
+
+    db.prepare(
+      `UPDATE orders SET client_id = ?, address = '', notes = '', latitude = NULL, longitude = NULL,
+         rating_comment = NULL, payment_return_url = NULL, payment_url = NULL
+       WHERE client_id = ?`,
+    ).run(deletedUserId(db), userId);
+    db.prepare('DELETE FROM verification_codes WHERE phone = ?').run(user.phone);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    return paths.map((p) => p.path);
+  })();
+
+  // Files go after the rows, so a failed delete never leaves rows pointing at missing files.
+  await Promise.all(
+    photos.map((path) =>
+      unlink(join(UPLOAD_DIR, basename(path))).catch((err: NodeJS.ErrnoException) => {
+        if (err.code !== 'ENOENT') console.error('Could not delete photo', path, err);
+      }),
+    ),
+  );
+}

@@ -78,7 +78,7 @@ function addEvent(db: DB, orderId: number, status: OrderStatus) {
 }
 
 /** Cancels an order. A card payment already taken becomes `refund_due`, so the dispatcher sees it. */
-function markCancelled(db: DB, orderId: number) {
+export function markCancelled(db: DB, orderId: number) {
   db.transaction(() => {
     db.prepare(
       `UPDATE orders SET status = 'cancelled',

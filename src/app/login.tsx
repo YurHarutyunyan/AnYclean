@@ -1,14 +1,17 @@
 // Sign-in and sign-up in one flow: phone number → code from Telegram → (name, for a new account).
 import { useEffect, useRef, useState } from 'react';
-import type { TextInputInstance } from 'react-native';
-import { useTranslation } from 'react-i18next';
+import { StyleSheet, type TextInputInstance } from 'react-native';
+import { Trans, useTranslation } from 'react-i18next';
 
 import { isValidPhone } from '@shared/validation';
 import { AuthScreen } from '@/components/AuthScreen';
+import { Text } from '@/components/Text';
 import { CodeInput, Field } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { errorMessage } from '@/lib/errorMessage';
+import { type LegalDoc, openLegal } from '@/lib/legal';
 import { useAuth } from '@/store/authStore';
+import { colors, font } from '@/theme';
 
 const CODE_LENGTH = 6;
 
@@ -105,6 +108,7 @@ export default function Login() {
         onSubmit={sendCode}
         loading={loading}
         error={error}
+        footnote={<Consent />}
       >
         <Field
           label={t('auth.phone')}
@@ -184,3 +188,20 @@ export default function Login() {
     </AuthScreen>
   );
 }
+
+/** "By continuing you agree to the Terms and Privacy policy", with both names opening the page. */
+function Consent() {
+  const link = (doc: LegalDoc) => (
+    <Text accessibilityRole="link" onPress={() => openLegal(doc)} style={styles.consentLink} />
+  );
+  return (
+    <Text style={styles.consent}>
+      <Trans i18nKey="auth.consent" components={{ terms: link('terms'), privacy: link('privacy') }} />
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  consent: { fontSize: font.sm, lineHeight: 20, color: colors.textMuted, textAlign: 'center' },
+  consentLink: { color: colors.primary, fontWeight: '600', textDecorationLine: 'underline' },
+});

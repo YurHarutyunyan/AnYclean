@@ -85,6 +85,8 @@ export const api = {
     request<AuthResponse>('POST', '/auth/verify', body),
   logout: () => request<void>('POST', '/auth/logout'),
   me: () => request<{ user: User }>('GET', '/auth/me'),
+  /** Deletes the account and its personal data. Fails with `active_order` while a cleaner is on an order. */
+  deleteAccount: () => request<void>('DELETE', '/auth/account'),
 
   config: () => request<AppConfig>('GET', '/config'),
 

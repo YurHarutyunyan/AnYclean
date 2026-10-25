@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { checkStartup, MIN_ADMIN_PASSWORD } from '../src/startup';
+
+const base = { production: false, showCodes: false, publicUrl: 'http://localhost:3000' };
+const long = 'x'.repeat(MIN_ADMIN_PASSWORD);
+
+describe('startup checks', () => {
+  it('stops production without a long panel password', () => {
+    assert.equal(checkStartup({ ...base, production: true }).errors.length, 1);
+    assert.equal(checkStartup({ ...base, production: true, adminPassword: 'admin' }).errors.length, 1);
+    assert.deepEqual(checkStartup({ ...base, production: true, adminPassword: long }).errors, []);
+  });
+
+  it('allows a short password or none outside production', () => {
+    assert.deepEqual(checkStartup({ ...base, adminPassword: 'admin' }), { errors: [], warnings: [] });
+    assert.deepEqual(checkStartup(base), { errors: [], warnings: [] });
+  });
+
+  it('warns when codes are shown on a public address', () => {
+    const remote = checkStartup({ ...base, showCodes: true, publicUrl: 'https://abc.trycloudflare.com' });
+    assert.equal(remote.warnings.length, 1);
+    assert.deepEqual(checkStartup({ ...base, showCodes: true }).warnings, []);
+    assert.deepEqual(checkStartup({ ...base, showCodes: true, publicUrl: 'http://127.0.0.1:3100' }).warnings, []);
+    assert.deepEqual(checkStartup({ ...base, publicUrl: 'https://api.havaqarar.am' }).warnings, []);
+  });
+});

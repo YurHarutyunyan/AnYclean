@@ -23,6 +23,8 @@ type Props = {
   notice?: string;
   /** Text buttons under the main button, e.g. "Send again" and "Change number". */
   links?: { label: string; onPress: () => void; disabled?: boolean }[];
+  /** Small print right under the main button, e.g. the consent to the terms. */
+  footnote?: ReactNode;
 };
 
 /** Shared layout for the login and register screens. */
@@ -36,6 +38,7 @@ export function AuthScreen({
   error,
   notice,
   links = [],
+  footnote,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -76,6 +79,7 @@ export function AuthScreen({
             </Text>
           ) : null}
           <Button label={submitLabel} onPress={onSubmit} loading={loading} />
+          {footnote}
 
           <View style={styles.links}>
             {links.map((link) => (

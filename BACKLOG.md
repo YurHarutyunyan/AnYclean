@@ -35,9 +35,9 @@ Status: `todo` · `doing` · `done` · `blocked (owner)`
 
 | # | Item | Agent | Status |
 |---|------|-------|--------|
-| C1 | Delete account in the app (Apple and Google require it): removes personal data, keeps anonymised order totals | developer, security | todo |
-| C2 | Privacy policy and terms pages (hy/ru/en), served by the server and linked from the app; drafts for a lawyer to check | ui-ux | todo |
-| C3 | Consent text at sign-up linking to the terms and privacy policy | ui-ux | todo |
+| C1 | Delete account in the app (Apple and Google require it): removes personal data, keeps anonymised order totals | developer, security | done |
+| C2 | Privacy policy and terms pages (hy/ru/en), served by the server and linked from the app; drafts for a lawyer to check | ui-ux | done |
+| C3 | Consent text at sign-up linking to the terms and privacy policy | ui-ux | done |
 
 ## D. Booking that matches real capacity
 

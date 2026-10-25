@@ -5,6 +5,7 @@ import type { AuthResponse, User } from '../../../shared/types';
 import { normalizePhone } from '../../../shared/validation';
 import { type AppEnv, createSession, requireUser } from '../auth';
 import { HttpError } from '../errors';
+import { deleteAccount } from '../services/account';
 import { CODE_LENGTH, checkCode, type CodeSender, consumeCode, requestCode } from '../services/verification';
 
 const phone = z.string().transform((value, ctx) => {
@@ -78,5 +79,10 @@ export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = 
       c.var.db.prepare('DELETE FROM sessions WHERE token = ?').run(c.var.token);
       return c.body(null, 204);
     })
-    .get('/me', requireUser, (c) => c.json({ user: c.var.user }));
+    .get('/me', requireUser, (c) => c.json({ user: c.var.user }))
+    // Deletes the account and its personal data; orders stay, anonymised. `active_order` while a cleaner is on it.
+    .delete('/account', requireUser, async (c) => {
+      await deleteAccount(c.var.db, c.var.user.id);
+      return c.body(null, 204);
+    });
 }

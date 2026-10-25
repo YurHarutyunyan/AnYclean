@@ -24,6 +24,17 @@ Sessions end 180 days after sign-in.
 | `SHOW_CODES=1` | Test mode: also return the code to the app (ignored when a Telegram token is set). |
 | `TRUST_PROXY=1` | Behind a reverse proxy or tunnel: take the client address from `X-Forwarded-For` (for the per-address limit). |
 
+## Deleting an account and the legal pages
+
+`DELETE /auth/account` (signed in) deletes the client's sessions, sign-in codes, photos (rows and files) and the
+user row. Orders stay for accounting, moved to one placeholder user (phone `deleted`, name "Deleted account", never
+able to sign in) with the address, map pin, notes, rating comment and payment return addresses removed. Orders still
+waiting for a cleaner are cancelled first (a card payment already taken becomes `refund_due`). While a cleaner is
+assigned, on the way or cleaning, the answer is `409 active_order`.
+
+The privacy policy and terms are at `/legal/privacy` and `/legal/terms` (`?lang=hy|ru|en`, Armenian by default),
+written in `src/legal/`. They are drafts for a lawyer to review; `[placeholders]` are highlighted on the page.
+
 ## Dispatching
 
 The dispatcher panel is at http://localhost:3000/admin (user `admin`). It lists open orders soonest first,

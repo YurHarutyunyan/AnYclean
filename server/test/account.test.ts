@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { beforeEach, describe, it } from 'node:test';
+
+import type { CodeSender } from '../src/services/verification';
+
+// Photos land in a temporary folder; set before the app (and its upload folder) is loaded.
+process.env.UPLOAD_DIR = mkdtempSync(join(tmpdir(), 'havaqarar-uploads-'));
+const { createApp } = await import('../src/app');
+const { openDb } = await import('../src/db');
+const { addCleaner, assignCleaner, setStatus } = await import('../src/services/orders');
+const { DELETED_USER_PHONE } = await import('../src/services/account');
+const { UPLOAD_DIR } = await import('../src/uploads');
+
+let db: ReturnType<typeof openDb>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- test rows are read loosely
+type Row = Record<string, any>;
+const one = (sql: string, ...params: unknown[]) => db.prepare(sql).get(...params) as Row;
+const all = (sql: string, ...params: unknown[]) => db.prepare(sql).all(...params) as Row[];
+let app: ReturnType<typeof createApp>;
+
+const sent = new Map<string, string>();
+const sender: CodeSender = {
+  channel: 'telegram',
+  send: async (phone, code) => {
+    sent.set(phone, code);
+    return {};
+  },
+};
+
+async function call(method: string, path: string, body?: unknown, token?: string) {
+  const res = await app.request(path, {
+    method,
+    headers: {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  return { status: res.status, text, json: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : null };
+}
+
+async function register(phone = '091123456', name = 'Anna') {
+  await call('POST', '/auth/code', { phone });
+  const res = await call('POST', '/auth/verify', { phone, code: sent.get(`+374${phone.slice(-8)}`), name });
+  assert.equal(res.status, 200);
+  return res.json.token as string;
+}
+
+const order = {
+  address: 'Yerevan, Abovyan 1, apt 5',
+  location: { lat: 40.18, lng: 44.51 },
+  scheduledAt: null,
+  apartmentSize: '2',
+  deep: false,
+  windows: false,
+  notes: 'Door code 1234',
+};
+
+async function placeOrder(token: string) {
+  const res = await call('POST', '/orders', order, token);
+  assert.equal(res.status, 201);
+  return res.json.id as number;
+}
+
+async function uploadPhoto(token: string, orderId: number) {
+  const form = new FormData();
+  form.append('photo', new File([new Uint8Array([1, 2, 3])], 'a.jpg', { type: 'image/jpeg' }));
+  const res = await app.request(`/orders/${orderId}/photos`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  assert.equal(res.status, 201);
+  return join(UPLOAD_DIR, basename(((await res.json()) as { path: string }).path));
+}
+
+beforeEach(() => {
+  db = openDb(':memory:');
+  app = createApp(db, { codeSender: sender });
+  sent.clear();
+});
+
+describe('account deletion', () => {
+  it('removes personal data, photos and sessions, and keeps anonymised orders', async () => {
+    const token = await register();
+    const other = await register('093000000', 'Bob');
+    const done = await placeOrder(token);
+    const photo = await uploadPhoto(token, done);
+    const cleaner = addCleaner(db, 'Mariam', '+37477000000');
+    assignCleaner(db, done, cleaner);
+    setStatus(db, done, 'on_the_way');
+    setStatus(db, done, 'in_progress');
+    setStatus(db, done, 'done');
+    await call('POST', `/orders/${done}/rating`, { stars: 5, comment: 'Thanks Anna here' }, token);
+    const waiting = await placeOrder(token);
+    const othersOrder = await placeOrder(other);
+    await call('POST', '/auth/code', { phone: '091123456' }); // a pending sign-in code
+    assert.ok(existsSync(photo));
+
+    const res = await call('DELETE', '/auth/account', undefined, token);
+    assert.equal(res.status, 204);
+
+    assert.equal((await call('GET', '/auth/me', undefined, token)).status, 401);
+    assert.equal(one("SELECT COUNT(*) AS n FROM users WHERE phone = '+37491123456'").n, 0);
+    assert.equal(one("SELECT COUNT(*) AS n FROM verification_codes WHERE phone = '+37491123456'").n, 0);
+    assert.equal(one('SELECT COUNT(*) AS n FROM order_photos').n, 0);
+    assert.equal(existsSync(photo), false);
+
+    const placeholder = one('SELECT id, name FROM users WHERE phone = ?', DELETED_USER_PHONE);
+    const kept = all('SELECT * FROM orders WHERE id IN (?, ?) ORDER BY id', done, waiting);
+    assert.equal(kept.length, 2);
+    for (const o of kept) {
+      assert.equal(o.client_id, placeholder.id);
+      assert.deepEqual([o.address, o.notes, o.latitude, o.longitude, o.rating_comment], ['', '', null, null, null]);
+      assert.ok(o.total > 0);
+    }
+    assert.equal(kept[0].rating, 5);
+    // Still waiting for a cleaner: cancelled, since nobody is left to clean for.
+    assert.equal(kept[1].status, 'cancelled');
+
+    // Someone else's data is untouched, and the same number can sign up again as a new account.
+    const theirs = await call('GET', `/orders/${othersOrder}`, undefined, other);
+    assert.equal(theirs.json.address, order.address);
+    const again = await register('091123456', 'Anna');
+    assert.deepEqual((await call('GET', '/orders', undefined, again)).json, []);
+  });
+
+  it('refuses while a cleaner is assigned or working', async () => {
+    const token = await register();
+    const id = await placeOrder(token);
+    assignCleaner(db, id, addCleaner(db, 'Mariam', '+37477000000'));
+    const refused = await call('DELETE', '/auth/account', undefined, token);
+    assert.deepEqual([refused.status, refused.json.error], [409, 'active_order']);
+    assert.equal((await call('GET', '/auth/me', undefined, token)).status, 200);
+
+    setStatus(db, id, 'on_the_way');
+    assert.equal((await call('DELETE', '/auth/account', undefined, token)).json.error, 'active_order');
+    setStatus(db, id, 'in_progress');
+    setStatus(db, id, 'done');
+    assert.equal((await call('DELETE', '/auth/account', undefined, token)).status, 204);
+  });
+
+  it('marks a card payment for refund when deleting cancels a paid order', async () => {
+    const token = await register();
+    const id = await placeOrder(token);
+    db.prepare("UPDATE orders SET payment_method = 'card', payment_status = 'paid' WHERE id = ?").run(id);
+    assert.equal((await call('DELETE', '/auth/account', undefined, token)).status, 204);
+    const row = one('SELECT status, payment_status FROM orders WHERE id = ?', id);
+    assert.deepEqual([row.status, row.payment_status], ['cancelled', 'refund_due']);
+  });
+
+  it('two deleted accounts share one placeholder, which can never sign in', async () => {
+    const a = await register();
+    const b = await register('093000000', 'Bob');
+    await placeOrder(a);
+    await placeOrder(b);
+    await call('DELETE', '/auth/account', undefined, a);
+    await call('DELETE', '/auth/account', undefined, b);
+    assert.equal(one('SELECT COUNT(*) AS n FROM users').n, 1);
+    assert.equal(one('SELECT COUNT(DISTINCT client_id) AS n FROM orders').n, 1);
+    const res = await call('POST', '/auth/code', { phone: DELETED_USER_PHONE });
+    assert.equal(res.json.error, 'invalid_phone');
+  });
+
+  it('needs a signed-in user', async () => {
+    assert.equal((await call('DELETE', '/auth/account')).status, 401);
+  });
+});
+
+describe('legal pages', () => {
+  it('serves the privacy policy and terms in each language, Armenian by default', async () => {
+    const hy = await call('GET', '/legal/privacy');
+    assert.equal(hy.status, 200);
+    assert.match(hy.text, /<html lang="hy">/);
+    assert.match(hy.text, /Գաղտնիության քաղաքականություն/);
+    assert.match((await call('GET', '/legal/terms?lang=ru')).text, /Условия использования/);
+    const en = await call('GET', '/legal/terms?lang=en');
+    assert.match(en.text, /Terms of service/);
+    assert.match(en.text, /Draft/);
+    // Placeholders still to be filled in stand out.
+    assert.match(en.text, /<mark>\[legal name, tax ID, address\]<\/mark>/);
+    assert.match((await call('GET', '/legal/privacy?lang=xx')).text, /<html lang="hy">/);
+    assert.equal((await call('GET', '/legal/cookies')).status, 404);
+  });
+
+  it('escapes the query in links', async () => {
+    const res = await call('GET', '/legal/privacy?lang=%22%3E%3Cscript%3E');
+    assert.doesNotMatch(res.text, /<script>/);
+  });
+});

@@ -23,8 +23,9 @@ import { Icon } from '@/components/Icon';
 import { PhotoStrip } from '@/components/PhotoStrip';
 import { Card, Chip, Field, IconBadge, Section } from '@/components/ui';
 import { INCLUDED_SERVICES } from '@/data/catalog';
-import { api, type PhotoFile } from '@/lib/api';
+import { api, ApiError, type PhotoFile } from '@/lib/api';
 import { isWeekend, slotsFor, slotToISO, upcomingDates } from '@/lib/dates';
+import { useSlots } from '@/lib/useSlots';
 import { errorMessage } from '@/lib/errorMessage';
 import { selectionFeedback } from '@/lib/haptics';
 import { useDayLabel } from '@/lib/useDayLabel';
@@ -56,6 +57,21 @@ export default function NewOrder() {
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
 
+  // Free cleaners for this day and job come from the server; too-soon slots are closed here as well.
+  // If the server can't be asked, every not-too-soon slot stays open: the server still checks on submit.
+  const district = place?.district ?? null;
+  const freeSlots = useSlots(
+    asap ? null : { date, size, deep: addons.deep, windows: addons.windows, district },
+  );
+  const slots = slotsFor(date).map((s) => {
+    if (freeSlots.failed) return s;
+    const free = freeSlots.slots?.find((f) => f.time === s.time)?.available ?? false;
+    return { ...s, available: s.available && free };
+  });
+  const noSlots = !asap && !freeSlots.loading && !slots.some((s) => s.available);
+  // A picked time that is no longer free (another day, a longer job, another district) is dropped.
+  if (time && !asap && !freeSlots.loading && !slots.find((s) => s.time === time)?.available) setTime(null);
+
   useEffect(() => {
     api
       .config()
@@ -79,6 +95,10 @@ export default function NewOrder() {
   const chooseDate = (d: string) => {
     setDate(d);
     if (time && !slotsFor(d).find((s) => s.time === time)?.available) setTime(null);
+  };
+  const retrySlots = () => {
+    selectionFeedback();
+    freeSlots.retry();
   };
 
   const missing = !size
@@ -123,6 +143,11 @@ export default function NewOrder() {
         },
       });
     } catch (err) {
+      // Someone took the time meanwhile: show what is free now.
+      if (err instanceof ApiError && err.code === 'slot_unavailable') {
+        setTime(null);
+        freeSlots.retry();
+      }
       setError(errorMessage(t, err));
       setSubmitting(false);
     }
@@ -210,7 +235,7 @@ export default function NewOrder() {
               ))}
             </ScrollView>
             <View style={styles.slots}>
-              {slotsFor(date).map((s) => (
+              {slots.map((s) => (
                 <View key={s.time} style={styles.slot}>
                   <Chip
                     label={s.time}
@@ -221,6 +246,29 @@ export default function NewOrder() {
                 </View>
               ))}
             </View>
+            {freeSlots.loading ? (
+              <Text style={styles.note} accessibilityLiveRegion="polite">
+                {t('order.slotsLoading')}
+              </Text>
+            ) : freeSlots.failed ? (
+              <View style={styles.row}>
+                <Text style={[styles.note, styles.flex]} accessibilityLiveRegion="polite">
+                  {t('order.slotsError')}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={retrySlots}
+                  hitSlop={spacing.sm}
+                  style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
+                >
+                  <Text style={styles.pinAction}>{t('order.slotsRetry')}</Text>
+                </Pressable>
+              </View>
+            ) : noSlots ? (
+              <Text style={styles.note} accessibilityLiveRegion="polite">
+                {t('order.noSlots')}
+              </Text>
+            ) : null}
           </>
         )}
         {(!asap && isWeekend(date)) || (price?.weekendSurcharge ?? 0) > 0 ? (
@@ -367,6 +415,7 @@ const styles = StyleSheet.create({
   },
   pinRowSet: { borderStyle: 'solid', borderWidth: 1, borderColor: colors.border },
   pinAction: { fontSize: font.sm, fontWeight: '600', color: colors.primary },
+  retry: { minHeight: TOUCH_TARGET, justifyContent: 'center' },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   priceCalc: { fontSize: font.sm, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   priceTotal: { fontSize: font.xl, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },

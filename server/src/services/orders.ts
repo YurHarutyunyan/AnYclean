@@ -354,7 +354,7 @@ export function setCleanerActive(db: DB, id: number, active: boolean) {
 }
 
 /** When the job starts and ends. "As soon as possible" orders start when they were created. */
-function jobWindow(r: Pick<OrderRow, 'scheduled_at' | 'created_at' | 'hours'>): [number, number] {
+export function jobWindow(r: Pick<OrderRow, 'scheduled_at' | 'created_at' | 'hours'>): [number, number] {
   const start = new Date(r.scheduled_at ?? r.created_at).getTime();
   return [start, start + r.hours * 3_600_000];
 }

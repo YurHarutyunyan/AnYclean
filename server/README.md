@@ -53,6 +53,20 @@ texted at the next check, every 5 minutes. Until an SMS provider is connected th
 printed in the server log, and the dispatcher marks the answer in the panel. The provider's incoming-message
 webhook is `POST /sms/inbound?secret=$SMS_WEBHOOK_SECRET` with `{ from, text }`.
 
+## Free time slots
+
+The order form asks `GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron` (signed in; `size`
+defaults to the shortest job, no `district` means any cleaner) and gets `{ date, hours, slots: [{ time, available }] }`.
+All times are Yerevan time (UTC+4, no daylight saving), whatever the phone's or the server's time zone.
+A start time is free when it is at least 2 hours after the current hour and an active cleaner can do the whole
+job: she works in that district (no districts set = everywhere), works those hours that weekday (no hours set =
+always) and has no overlapping assigned job. An order still waiting for a cleaner holds one such cleaner.
+Creating a scheduled order for a time without a free cleaner fails with `409 slot_unavailable`;
+"as soon as possible" is always accepted.
+
+**While there are no cleaners in the database at all, every slot is open** and nothing is refused, so the app
+works before the owner adds cleaners. Once any cleaner exists (even an inactive one), the rules above apply.
+
 ## Payments
 
 `PAYMENTS=test` (on in `npm run dev`) enables card payment with a test page that charges nothing. A real provider

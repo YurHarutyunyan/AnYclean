@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 
+import { YEREVAN_OFFSET_MS } from '@shared/booking';
 import type { OrderStatus } from '@shared/types';
 import type { IconName } from '@/components/Icon';
 
@@ -13,12 +14,13 @@ export const STATUS_ICONS: Record<OrderStatus, IconName> = {
 };
 
 // Formatted by hand (like useDayLabel) because Armenian Intl data isn't reliable on Android.
+// Shown in Yerevan time, the time the order was booked in, whatever the phone's time zone.
 export function formatDateTime(t: TFunction, iso: string): string {
-  const d = new Date(iso);
+  const d = new Date(new Date(iso).getTime() + YEREVAN_OFFSET_MS);
   const months = t('time.months', { returnObjects: true }) as string[];
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${d.getDate()} ${months[d.getMonth()]}, ${hh}:${mm}`;
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${d.getUTCDate()} ${months[d.getUTCMonth()]}, ${hh}:${mm}`;
 }
 
 export function formatWhen(t: TFunction, scheduledAt: string | null): string {

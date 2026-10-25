@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
 
-import { fromDateKey, toDateKey } from '@/lib/dates';
+import { addDays, dateParts } from '@shared/booking';
+import { todayKey } from '@/lib/dates';
 
 // Formatted by hand instead of Intl: Armenian locale data isn't reliably bundled on Android.
+// Keys are Yerevan dates, so "today" is Yerevan's today too.
 export function useDayLabel() {
   const { t } = useTranslation();
   const weekdays = t('time.weekdays', { returnObjects: true }) as string[];
@@ -10,20 +12,18 @@ export function useDayLabel() {
 
   return {
     weekday: (key: string) => {
-      const now = new Date();
-      if (key === toDateKey(now)) return t('time.today');
-      if (key === toDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))) {
-        return t('time.tomorrow');
-      }
-      return weekdays[fromDateKey(key).getDay()];
+      const today = todayKey();
+      if (key === today) return t('time.today');
+      if (key === addDays(today, 1)) return t('time.tomorrow');
+      return weekdays[dateParts(key).weekday];
     },
     short: (key: string) => {
-      const d = fromDateKey(key);
-      return `${d.getDate()} ${months[d.getMonth()]}`;
+      const d = dateParts(key);
+      return `${d.day} ${months[d.month]}`;
     },
     full: (key: string) => {
-      const d = fromDateKey(key);
-      return `${weekdays[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`;
+      const d = dateParts(key);
+      return `${weekdays[d.weekday]}, ${d.day} ${months[d.month]}`;
     },
   };
 }

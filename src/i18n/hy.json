@@ -52,7 +52,6 @@
   },
   "order": {
     "title": "Նոր պատվեր",
-    "submit": "Պատվիրել · {{price}}",
     "address": "Հասցե",
     "addressPlaceholder": "Քաղաք, փողոց, շենք, բնակարան",
     "when": "Երբ",

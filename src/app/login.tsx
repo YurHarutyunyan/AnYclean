@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { isValidPhone } from '@shared/validation';
 import { AuthScreen } from '@/components/AuthScreen';
-import { Field } from '@/components/ui';
+import { CodeInput, Field } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { errorMessage } from '@/lib/errorMessage';
 import { useAuth } from '@/store/authStore';
@@ -160,10 +160,12 @@ export default function Login() {
         { label: t('auth.changeNumber'), onPress: changeNumber },
       ]}
     >
-      <Field
+      <CodeInput
         ref={codeRef}
         label={t('auth.code')}
         value={code}
+        length={CODE_LENGTH}
+        invalid={!!error}
         onChangeText={(v) => {
           const digits = v.replace(/\D/g, '').slice(0, CODE_LENGTH);
           setCode(digits);
@@ -173,8 +175,6 @@ export default function Login() {
         keyboardType="number-pad"
         autoComplete="one-time-code"
         textContentType="oneTimeCode"
-        maxLength={CODE_LENGTH}
-        inputStyle={{ letterSpacing: 8, fontSize: 22, textAlign: 'center' }}
       />
     </AuthScreen>
   );

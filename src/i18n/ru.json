@@ -54,7 +54,6 @@
   },
   "order": {
     "title": "Новый заказ",
-    "submit": "Заказать · {{price}}",
     "address": "Адрес",
     "addressPlaceholder": "Город, улица, дом, квартира",
     "when": "Когда",

@@ -1,5 +1,5 @@
 // Small presentational building blocks shared by the screens.
-import { ReactNode, Ref } from 'react';
+import { ReactNode, Ref, useState } from 'react';
 import {
   Pressable,
   StyleProp,
@@ -31,6 +31,26 @@ export function SectionTitle({ children, hint }: { children: ReactNode; hint?: s
   );
 }
 
+/** A titled group of form controls. Sections are spaced apart by the screen; controls inside sit closer. */
+export function Section({
+  title,
+  hint,
+  children,
+  style,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.section, style]}>
+      <SectionTitle hint={hint}>{title}</SectionTitle>
+      {children}
+    </View>
+  );
+}
+
 /** Rounded square holding an icon, used at the start of list rows. */
 export function IconBadge({ name, tone = 'soft' }: { name: IconName; tone?: 'soft' | 'solid' }) {
   const solid = tone === 'solid';
@@ -49,6 +69,7 @@ export function Chip({
   disabled,
   onPress,
   accessibilityLabel,
+  style,
 }: {
   label: string;
   /** Small text above the label, e.g. the weekday above a date. */
@@ -59,6 +80,7 @@ export function Chip({
   disabled?: boolean;
   onPress: () => void;
   accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
     <Pressable
@@ -75,10 +97,14 @@ export function Chip({
         selected && styles.chipSelected,
         disabled && styles.chipDisabled,
         pressed && !selected && styles.chipPressed,
+        style,
       ]}
     >
       {sublabel ? <Text style={[styles.chipSub, selected && styles.chipTextSelected]}>{sublabel}</Text> : null}
-      <Text style={[styles.chipLabel, selected && styles.chipTextSelected, disabled && styles.chipTextDisabled]}>
+      <Text
+        style={[styles.chipLabel, selected && styles.chipTextSelected, disabled && styles.chipTextDisabled]}
+        numberOfLines={1}
+      >
         {label}
       </Text>
       {caption ? <Text style={[styles.chipSub, selected && styles.chipTextSelected]}>{caption}</Text> : null}
@@ -183,7 +209,70 @@ export function Field({ label, error, hint, ref, inputStyle, ...input }: FieldPr
   );
 }
 
+type CodeInputProps = Omit<TextInputProps, 'value' | 'onChangeText'> & {
+  label: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  length: number;
+  /** Outlines the boxes in red, e.g. after a wrong code. */
+  invalid?: boolean;
+  ref?: Ref<RNTextInput>;
+};
+
+/**
+ * One box per digit, so the code reads like the one in the message.
+ * A single real input lies over the boxes, which keeps paste, SMS autofill and the keyboard working as usual.
+ */
+export function CodeInput({ label, value, onChangeText, length, invalid, ref, ...input }: CodeInputProps) {
+  const [focused, setFocused] = useState(false);
+  const half = Math.ceil(length / 2);
+  return (
+    <View style={{ gap: spacing.xs }}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <View style={styles.codeRow}>
+        {Array.from({ length }, (_, i) => {
+          const current = focused && (i === value.length || (i === length - 1 && value.length === length));
+          return (
+            <View
+              key={i}
+              style={[
+                styles.codeBox,
+                i === half && styles.codeBoxGap,
+                !!value[i] && styles.codeBoxFilled,
+                current && styles.codeBoxCurrent,
+                invalid && styles.inputError,
+              ]}
+            >
+              <Text style={styles.codeDigit}>{value[i] ?? ''}</Text>
+            </View>
+          );
+        })}
+        <TextInput
+          ref={ref}
+          accessibilityLabel={label}
+          {...input}
+          value={value}
+          onChangeText={onChangeText}
+          maxLength={length}
+          caretHidden
+          selectionColor="transparent"
+          onFocus={(e) => {
+            setFocused(true);
+            input.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            input.onBlur?.(e);
+          }}
+          style={styles.codeInput}
+        />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  section: { gap: spacing.md },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -219,7 +308,7 @@ const styles = StyleSheet.create({
   chipDisabled: { opacity: 0.4 },
   chipPressed: { backgroundColor: colors.primarySoft },
   chipLabel: { fontSize: font.md, color: colors.text, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  chipSub: { fontSize: 11, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  chipSub: { fontSize: font.xs, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   chipTextSelected: { color: colors.onPrimary },
   chipTextDisabled: { textDecorationLine: 'line-through' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
@@ -253,5 +342,33 @@ const styles = StyleSheet.create({
   },
   inputMultiline: { minHeight: 88, paddingTop: spacing.md, textAlignVertical: 'top' },
   inputError: { borderColor: colors.danger },
+  codeRow: { flexDirection: 'row', gap: spacing.sm },
+  codeBox: {
+    flex: 1,
+    height: 60,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...continuous,
+  },
+  // The code is split in two halves (482 913), like most people read it.
+  codeBoxGap: { marginLeft: spacing.md },
+  codeBoxFilled: { borderColor: colors.primarySoft, backgroundColor: colors.primarySoft },
+  codeBoxCurrent: { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.surface },
+  codeDigit: { fontSize: font.xl + 4, fontWeight: '600', color: colors.text, fontVariant: ['tabular-nums'] },
+  // Nearly invisible rather than hidden, so the input still takes taps, focus and autofill.
+  codeInput: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    opacity: 0.02,
+    fontSize: 1,
+    color: 'transparent',
+  },
   error: { color: colors.danger, fontSize: font.sm },
 });

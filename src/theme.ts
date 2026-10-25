@@ -16,6 +16,7 @@ export const colors = {
   textMuted: '#5E6179',
   border: '#E0E2EB',
   danger: '#B93A2B',
+  dangerSoft: '#F7E3E0',
   disabled: '#BABDCC',
   onPrimary: '#FFFFFF',
   /** Clean, done, confirmed. */
@@ -25,6 +26,8 @@ export const colors = {
   amber: '#9A5B05',
   amberSoft: '#F8EAD2',
   star: '#E2A23B',
+  /** Dark veil behind small controls laid over photos. */
+  scrim: 'rgba(26, 28, 54, 0.62)',
 };
 
 /** Text and tint color for each order status. */
@@ -39,11 +42,15 @@ export const statusColors: Record<OrderStatus, { fg: string; bg: string }> = {
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
-/** Controls are tighter than the surfaces that hold them, so nesting reads clearly. */
-export const radius = { sm: 8, md: 12, lg: 20, pill: 999 };
+/**
+ * Controls are tighter than the surfaces that hold them, so nesting reads clearly:
+ * md for controls, lg for cards and sheets, xl for the one tuff hero per screen.
+ */
+export const radius = { sm: 8, md: 12, lg: 20, xl: 28, pill: 999 };
 
 // Type scale (a modest 1.2 ratio from 15).
-export const font = { sm: 13, md: 15, lg: 18, xl: 22, xxl: 30, display: 36 };
+// xs is for captions inside controls (prices under a size, labels under an icon).
+export const font = { xs: 11, sm: 13, md: 15, lg: 18, xl: 22, xxl: 30, display: 36 };
 
 /**
  * Font files per weight. Custom fonts can't be bolded with fontWeight on Android,

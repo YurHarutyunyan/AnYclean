@@ -68,6 +68,9 @@ export default function OrderStatus() {
     );
   }
 
+  // A card payment still to make is the one thing the client has to do, so it moves up under the cleaner.
+  const paymentDue = order.paymentMethod === 'card' && order.paymentStatus !== 'paid' && order.status !== 'cancelled';
+
   return (
     <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       <Stack.Screen options={{ title: t('status.title', { id }) }} />
@@ -111,6 +114,8 @@ export default function OrderStatus() {
         </Card>
       ) : null}
 
+      {paymentDue ? <PaymentCard order={order} onPaid={load} /> : null}
+
       {order.status === 'done' ? <RateCard order={order} onRated={setOrder} /> : null}
 
       <Card style={{ gap: spacing.md }}>
@@ -135,7 +140,7 @@ export default function OrderStatus() {
         />
         {order.notes ? <DetailRow icon="info" label={t('status.notes')} value={order.notes} /> : null}
         {order.photos.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photos}>
             {order.photos.map((p, i) => (
               <Image
                 key={p}
@@ -147,33 +152,9 @@ export default function OrderStatus() {
             ))}
           </ScrollView>
         ) : null}
-        <View style={styles.divider} />
-        {(
-          [
-            [t(`order.sizesLong.${order.apartmentSize}`), order.basePrice],
-            [t('order.addons.deep'), order.deepPrice],
-            [t('order.addons.windows'), order.windowsPrice],
-          ] as const
-        )
-          .filter(([, amount]) => amount > 0)
-          .map(([label, amount]) => (
-            <View key={label} style={styles.priceLine}>
-              <Text style={styles.sub}>{label}</Text>
-              <Text style={styles.sub}>{formatAMD(amount)}</Text>
-            </View>
-          ))}
-        {order.weekendSurcharge > 0 ? (
-          <View style={styles.priceLine}>
-            <Text style={styles.sub}>{t('status.weekend')}</Text>
-            <Text style={styles.sub}>{formatAMD(order.weekendSurcharge)}</Text>
-          </View>
-        ) : null}
-        <View style={styles.priceLine}>
-          <Text style={styles.label}>{t('status.total')}</Text>
-          <Text style={styles.total}>{formatAMD(order.total)}</Text>
-        </View>
-        <PaymentInfo order={order} onPaid={load} />
       </Card>
+
+      {!paymentDue ? <PaymentCard order={order} onPaid={load} /> : null}
 
       {CANCELLABLE.includes(order.status) ? <CancelButton orderId={order.id} onCancelled={setOrder} /> : null}
       <Button label={t('status.home')} variant="secondary" icon="home" onPress={() => router.dismissTo('/')} />
@@ -181,14 +162,11 @@ export default function OrderStatus() {
   );
 }
 
-function PaymentInfo({ order, onPaid }: { order: OrderDetail; onPaid: () => void }) {
+/** Price breakdown, total and how the order is paid; offers to pay when a card payment is still due. */
+function PaymentCard({ order, onPaid }: { order: OrderDetail; onPaid: () => void }) {
   const { t } = useTranslation();
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (order.paymentMethod === 'cash') return <Text style={styles.sub}>{t('order.paymentNote')}</Text>;
-  if (order.paymentStatus === 'paid')
-    return <Text style={[styles.sub, { color: colors.fresh }]}>{t('payment.paid')}</Text>;
-  if (order.status === 'cancelled') return null;
 
   const pay = async () => {
     setPaying(true);
@@ -202,13 +180,70 @@ function PaymentInfo({ order, onPaid }: { order: OrderDetail; onPaid: () => void
       setPaying(false);
     }
   };
+
+  const lines = (
+    [
+      [t(`order.sizesLong.${order.apartmentSize}`), order.basePrice],
+      [t('order.addons.deep'), order.deepPrice],
+      [t('order.addons.windows'), order.windowsPrice],
+      [t('status.weekend'), order.weekendSurcharge],
+    ] as const
+  ).filter(([, amount]) => amount > 0);
+
+  const cash = order.paymentMethod === 'cash';
+  const paid = order.paymentStatus === 'paid';
+  const due = !cash && !paid && order.status !== 'cancelled';
+  const failed = order.paymentStatus === 'failed';
+
   return (
-    <View style={{ gap: spacing.sm }}>
-      <Text style={[styles.sub, { color: colors.amber }]}>
-        {order.paymentStatus === 'failed' ? t('payment.failed') : t('payment.pending')}
-      </Text>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Button label={t('payment.payNow', { price: formatAMD(order.total) })} onPress={pay} loading={paying} />
+    <Card style={{ gap: spacing.md }}>
+      <SectionTitle>{t('payment.title')}</SectionTitle>
+      <View style={{ gap: spacing.sm }}>
+        {lines.map(([label, amount]) => (
+          <View key={label} style={styles.priceLine}>
+            <Text style={[styles.sub, styles.flex]}>{label}</Text>
+            <Text style={styles.sub}>{formatAMD(amount)}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={styles.divider} />
+      <View style={styles.priceLine}>
+        <Text style={styles.label}>{t('status.total')}</Text>
+        <Text style={styles.total}>{formatAMD(order.total)}</Text>
+      </View>
+      {cash ? (
+        <PaymentNote icon="cash" color={colors.textMuted} text={t('order.paymentNote')} />
+      ) : paid ? (
+        <PaymentNote icon="checkCircle" color={colors.fresh} text={t('payment.paid')} />
+      ) : due ? (
+        <View style={[styles.due, failed && styles.dueFailed]}>
+          <PaymentNote
+            icon="card"
+            color={failed ? colors.danger : colors.amber}
+            text={failed ? t('payment.failed') : t('payment.pending')}
+          />
+          {error ? (
+            <Text style={styles.errorLeft} selectable accessibilityRole="alert">
+              {error}
+            </Text>
+          ) : null}
+          <Button
+            label={t('payment.payNow', { price: formatAMD(order.total) })}
+            icon="card"
+            onPress={pay}
+            loading={paying}
+          />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+function PaymentNote({ icon, color, text }: { icon: 'cash' | 'card' | 'checkCircle'; color: string; text: string }) {
+  return (
+    <View style={styles.paymentNote}>
+      <Icon name={icon} size={18} color={color} />
+      <Text style={[styles.paymentNoteText, { color }]}>{text}</Text>
     </View>
   );
 }
@@ -251,7 +286,7 @@ function Timeline({ order }: { order: OrderDetail }) {
               <View style={[styles.dot, reached && styles.dotReached, i === currentIndex && styles.dotCurrent]} />
               {!last ? <View style={[styles.line, i < currentIndex && styles.lineReached]} /> : null}
             </View>
-            <View style={[styles.flex, styles.timelineText]}>
+            <View style={[styles.flex, styles.timelineText, last && styles.timelineTextLast]}>
               <Text style={[styles.label, !reached && { color: colors.textMuted, fontWeight: '400' }]}>
                 {t(`status.${status}.short`)}
               </Text>
@@ -395,7 +430,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   hero: {
     backgroundColor: colors.tuff,
-    borderRadius: 28,
+    borderRadius: radius.xl,
     padding: spacing.xl,
     gap: spacing.sm,
     alignItems: 'center',
@@ -433,11 +468,27 @@ const styles = StyleSheet.create({
   dotCurrent: { width: 16, height: 16, borderRadius: 8, marginTop: 2, boxShadow: `0 0 0 4px ${colors.primarySoft}` },
   line: { flex: 1, width: 2, backgroundColor: colors.border, marginVertical: 2 },
   lineReached: { backgroundColor: colors.primary },
-  timelineText: { paddingBottom: spacing.lg },
+  // Steps without a time yet still get a full touch-height row, so the rail doesn't bunch up.
+  timelineText: { minHeight: 44, paddingBottom: spacing.md },
+  timelineTextLast: { minHeight: 0, paddingBottom: 0 },
   detailRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
+  // Lines the photos up with the text of the rows above (icon 18 + gap).
+  photos: { gap: spacing.sm, paddingLeft: 18 + spacing.md },
   thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.border },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  priceLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  priceLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing.md },
+  paymentNote: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  paymentNoteText: { flex: 1, fontSize: font.sm, lineHeight: 18 },
+  due: {
+    gap: spacing.md,
+    padding: spacing.md,
+    marginHorizontal: -spacing.xs,
+    borderRadius: radius.md,
+    backgroundColor: colors.amberSoft,
+    ...continuous,
+  },
+  dueFailed: { backgroundColor: colors.dangerSoft },
+  errorLeft: { color: colors.danger, fontSize: font.sm },
   total: { fontSize: font.lg, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
   error: { color: colors.danger, fontSize: font.sm, textAlign: 'center' },
   cancelLink: { minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },

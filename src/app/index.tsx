@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   iconButton: { width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
 
-  hero: { backgroundColor: colors.tuff, borderRadius: 28, overflow: 'hidden', ...continuous },
+  hero: { backgroundColor: colors.tuff, borderRadius: radius.xl, overflow: 'hidden', ...continuous },
   heroText: { padding: spacing.xl, paddingBottom: spacing.sm, gap: spacing.md },
   title: {
     fontFamily: fonts.display,

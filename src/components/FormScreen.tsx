@@ -53,7 +53,7 @@ export function FormScreen({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
+  content: { padding: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl + spacing.lg, gap: spacing.xxl },
   footer: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

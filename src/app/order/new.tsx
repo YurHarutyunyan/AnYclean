@@ -21,7 +21,7 @@ import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
 import { PhotoStrip } from '@/components/PhotoStrip';
-import { Card, Chip, Field, IconBadge, SectionTitle } from '@/components/ui';
+import { Card, Chip, Field, IconBadge, Section } from '@/components/ui';
 import { INCLUDED_SERVICES } from '@/data/catalog';
 import { api, type PhotoFile } from '@/lib/api';
 import { payForOrder } from '@/lib/payments';
@@ -30,7 +30,7 @@ import { errorMessage } from '@/lib/errorMessage';
 import { selectionFeedback } from '@/lib/haptics';
 import { useDayLabel } from '@/lib/useDayLabel';
 import { usePickedPlace } from '@/store/pickedPlace';
-import { colors, font, spacing } from '@/theme';
+import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
 export default function NewOrder() {
   const { t, i18n } = useTranslation();
@@ -122,7 +122,7 @@ export default function NewOrder() {
   return (
     <FormScreen
       title={t('order.title')}
-      submitLabel={price ? t('order.submit', { price: formatAMD(price.total) }) : t('order.submitNoPrice')}
+      submitLabel={t('order.submitNoPrice')}
       onSubmit={submit}
       submitDisabled={!!missing}
       submitLoading={submitting}
@@ -139,17 +139,17 @@ export default function NewOrder() {
         ) : undefined
       }
     >
-      <View style={styles.section}>
-        <SectionTitle hint={t('map.formHint')}>{t('order.address')}</SectionTitle>
+      <Section title={t('order.address')} hint={t('map.formHint')}>
         <Pressable
           accessibilityRole="button"
+          accessibilityHint={place ? t('map.change') : undefined}
           onPress={() => router.push('/order/map')}
-          style={({ pressed }) => [styles.pinRow, place && styles.pinRowSet, pressed && { opacity: 0.8 }]}
+          style={({ pressed }) => [styles.pinRow, place && styles.pinRowSet, pressed && styles.pressed]}
         >
           <IconBadge name="location" tone={place ? 'solid' : 'soft'} />
           <View style={styles.flex}>
             <Text style={styles.label}>{place ? t('map.pinned') : t('map.pin')}</Text>
-            <Text style={styles.sub} numberOfLines={1}>
+            <Text style={styles.sub} numberOfLines={2}>
               {place
                 ? place.district
                   ? DISTRICT_NAMES[place.district][i18n.language as 'en' | 'hy' | 'ru']
@@ -157,8 +157,8 @@ export default function NewOrder() {
                 : t('map.pinHint')}
             </Text>
           </View>
-          <Text style={styles.pinAction}>{place ? t('map.change') : ''}</Text>
-          <Icon name="chevronRight" color={colors.textMuted} />
+          {place ? <Text style={styles.pinAction}>{t('map.change')}</Text> : null}
+          <Icon name="chevronRight" color={place ? colors.textMuted : colors.primary} />
         </Pressable>
         <Field
           label={t('map.street')}
@@ -174,10 +174,9 @@ export default function NewOrder() {
           value={details}
           onChangeText={setDetails}
         />
-      </View>
+      </Section>
 
-      <View style={styles.section}>
-        <SectionTitle>{t('order.when')}</SectionTitle>
+      <Section title={t('order.when')}>
         <View style={styles.row}>
           <View style={styles.flex}>
             <Chip label={t('order.asap')} selected={asap} onPress={() => setAsap(true)} />
@@ -218,14 +217,14 @@ export default function NewOrder() {
         {(!asap && isWeekend(date)) || (price?.weekendSurcharge ?? 0) > 0 ? (
           <Text style={styles.note}>{t('order.weekendNote')}</Text>
         ) : null}
-      </View>
+      </Section>
 
-      <View style={styles.section}>
-        <SectionTitle hint={t('order.sizeHint')}>{t('order.size')}</SectionTitle>
-        <View style={styles.row}>
+      <Section title={t('order.size')} hint={t('order.sizeHint')}>
+        <View style={styles.sizes}>
           {APARTMENT_SIZES.map((s) => (
-            <View key={s} style={styles.flex}>
+            <View key={s} style={[styles.flex, s === 'studio' && styles.sizeWord]}>
               <Chip
+                style={styles.sizeChip}
                 label={t(`order.sizes.${s}`)}
                 caption={formatAMD(BASE_PRICES[s]).replace(' ֏', '')}
                 accessibilityLabel={`${t(`order.sizesLong.${s}`)}, ${formatAMD(BASE_PRICES[s])}`}
@@ -235,82 +234,79 @@ export default function NewOrder() {
             </View>
           ))}
         </View>
-      </View>
 
-      <Card style={{ gap: spacing.lg }}>
-        {ADDON_IDS.map((id) => (
-          <View key={id} style={styles.row}>
-            <IconBadge name={id} tone={addons[id] ? 'solid' : 'soft'} />
-            <View style={styles.flex}>
-              <Text style={styles.label}>{t(`order.addons.${id}`)}</Text>
-              <Text style={styles.sub}>
-                {size
-                  ? `+${formatAMD(addonPrice(id, size))}`
-                  : id === 'deep'
-                    ? t('order.deepExtra', { percent: DEEP_EXTRA * 100 })
-                    : `+${formatAMD(addonPrice(id, 'studio'))}`}
-              </Text>
-            </View>
-            <Switch
-              value={addons[id]}
-              onValueChange={(on) => toggleAddon(id, on)}
-              trackColor={{ true: colors.primary, false: colors.border }}
-              thumbColor={colors.surface}
-              {...{ activeThumbColor: colors.surface }}
-              accessibilityLabel={t(`order.addons.${id}`)}
-            />
-          </View>
-        ))}
-        <View style={styles.divider} />
-        <View style={styles.row}>
-          <IconBadge name="clock" />
-          <View style={styles.flex}>
-            <Text style={styles.label}>{t('order.duration')}</Text>
-            <Text style={styles.sub}>{price ? t('order.durationHint') : t('order.hoursHint')}</Text>
-          </View>
-          {price ? <Text style={styles.label}>{t('order.durationValue', { count: price.hours })}</Text> : null}
-        </View>
-      </Card>
-
-      <Card style={{ gap: spacing.md }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showIncluded }}
-          onPress={() => setShowIncluded((v) => !v)}
-          style={styles.row}
-        >
-          <IconBadge name="checkCircle" />
-          <View style={styles.flex}>
-            <Text style={styles.label}>{t('order.included')}</Text>
-            <Text style={styles.sub}>{t('order.includedHint')}</Text>
-          </View>
-          <Icon name={showIncluded ? 'chevronUp' : 'chevronDown'} color={colors.textMuted} />
-        </Pressable>
-        {showIncluded
-          ? INCLUDED_SERVICES.map((id) => (
-              <View key={id} style={styles.includedRow}>
-                <Icon name="check" size={16} color={colors.primary} />
-                <Text style={styles.includedText}>{t(`included.${id}`)}</Text>
+        <Card style={styles.extras}>
+          {ADDON_IDS.map((id) => (
+            <View key={id} style={styles.row}>
+              <IconBadge name={id} tone={addons[id] ? 'solid' : 'soft'} />
+              <View style={styles.flex}>
+                <Text style={styles.label}>{t(`order.addons.${id}`)}</Text>
+                <Text style={styles.sub}>
+                  {size
+                    ? `+${formatAMD(addonPrice(id, size))}`
+                    : id === 'deep'
+                      ? t('order.deepExtra', { percent: DEEP_EXTRA * 100 })
+                      : `+${formatAMD(addonPrice(id, 'studio'))}`}
+                </Text>
               </View>
-            ))
-          : null}
-      </Card>
+              <Switch
+                value={addons[id]}
+                onValueChange={(on) => toggleAddon(id, on)}
+                trackColor={{ true: colors.primary, false: colors.border }}
+                thumbColor={colors.surface}
+                {...{ activeThumbColor: colors.surface }}
+                accessibilityLabel={t(`order.addons.${id}`)}
+              />
+            </View>
+          ))}
+          <View style={styles.divider} />
+          <View style={styles.row}>
+            <IconBadge name="clock" />
+            <View style={styles.flex}>
+              <Text style={styles.label}>{t('order.duration')}</Text>
+              <Text style={styles.sub}>{price ? t('order.durationHint') : t('order.hoursHint')}</Text>
+            </View>
+            {price ? <Text style={styles.label}>{t('order.durationValue', { count: price.hours })}</Text> : null}
+          </View>
+          <View style={styles.divider} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showIncluded }}
+            onPress={() => setShowIncluded((v) => !v)}
+            style={({ pressed }) => [styles.row, styles.toggleRow, pressed && styles.pressed]}
+          >
+            <IconBadge name="checkCircle" />
+            <View style={styles.flex}>
+              <Text style={styles.label}>{t('order.included')}</Text>
+              <Text style={styles.sub}>{t('order.includedHint')}</Text>
+            </View>
+            <Icon name={showIncluded ? 'chevronUp' : 'chevronDown'} color={colors.textMuted} />
+          </Pressable>
+          {showIncluded ? (
+            <View style={styles.included}>
+              {INCLUDED_SERVICES.map((id) => (
+                <View key={id} style={styles.includedRow}>
+                  <Icon name="check" size={16} color={colors.primary} />
+                  <Text style={styles.includedText}>{t(`included.${id}`)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </Card>
+      </Section>
 
-      <View style={styles.section}>
-        <SectionTitle hint={t('photos.hint')}>{t('photos.title')}</SectionTitle>
+      <Section title={t('photos.title')} hint={t('photos.hint')}>
         <PhotoStrip photos={photos} onChange={setPhotos} />
-      </View>
+        <Field
+          label={t('order.notes')}
+          placeholder={t('order.notesPlaceholder')}
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+        />
+      </Section>
 
-      <Field
-        label={t('order.notes')}
-        placeholder={t('order.notesPlaceholder')}
-        value={notes}
-        onChangeText={setNotes}
-        multiline
-      />
-
-      <View style={styles.section}>
-        <SectionTitle>{t('payment.title')}</SectionTitle>
+      <Section title={t('payment.title')}>
         {cardAvailable ? (
           <View style={styles.row}>
             <View style={styles.flex}>
@@ -322,14 +318,14 @@ export default function NewOrder() {
           </View>
         ) : null}
         <Text style={styles.note}>{payment === 'card' ? t('payment.cardNote') : t('order.paymentNote')}</Text>
-      </View>
+      </Section>
     </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  section: { gap: spacing.sm },
+  pressed: { opacity: 0.7 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   dates: { gap: spacing.sm, paddingVertical: 2 },
   slots: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -spacing.xs },
@@ -337,21 +333,30 @@ const styles = StyleSheet.create({
   note: { fontSize: font.sm, color: colors.textMuted, lineHeight: 18 },
   label: { fontSize: font.md, fontWeight: '600', color: colors.text },
   sub: { fontSize: font.sm, color: colors.textMuted, marginTop: 2 },
+  // Five sizes share one row, so these chips trade side padding for room for "Studio" in Armenian and Russian.
+  sizes: { flexDirection: 'row', gap: spacing.xs + 2 },
+  sizeChip: { paddingHorizontal: spacing.xs },
+  // "Studio" is the one word among numbers; it gets the room it needs in every language.
+  sizeWord: { flex: 1.6 },
+  extras: { gap: spacing.lg, marginTop: spacing.xs },
+  toggleRow: { minHeight: TOUCH_TARGET },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  includedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.xs },
-  includedText: { flex: 1, fontSize: font.md, color: colors.text },
+  included: { gap: spacing.sm, marginTop: -spacing.xs },
+  includedRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingLeft: spacing.sm },
+  includedText: { flex: 1, fontSize: font.md, lineHeight: 20, color: colors.text, marginTop: -2 },
   pinRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     padding: spacing.md,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: colors.primary,
     backgroundColor: colors.surface,
+    ...continuous,
   },
-  pinRowSet: { borderStyle: 'solid', borderColor: colors.border },
+  pinRowSet: { borderStyle: 'solid', borderWidth: 1, borderColor: colors.border },
   pinAction: { fontSize: font.sm, fontWeight: '600', color: colors.primary },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   priceCalc: { fontSize: font.sm, color: colors.textMuted, fontVariant: ['tabular-nums'] },

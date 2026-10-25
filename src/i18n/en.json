@@ -52,7 +52,6 @@
   },
   "order": {
     "title": "New order",
-    "submit": "Order · {{price}}",
     "address": "Address",
     "addressPlaceholder": "City, street, building, apartment",
     "when": "When",

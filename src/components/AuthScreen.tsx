@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: spacing.lg, gap: spacing.lg },
   topBar: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginBottom: -spacing.sm },
-  hero: { backgroundColor: colors.tuff, borderRadius: 28, overflow: 'hidden', ...continuous },
+  hero: { backgroundColor: colors.tuff, borderRadius: radius.xl, overflow: 'hidden', ...continuous },
   heroText: { padding: spacing.xl, paddingBottom: spacing.xs, gap: spacing.sm },
   brand: { fontFamily: fonts.display, fontSize: font.display, lineHeight: 46, color: colors.text, letterSpacing: -0.5 },
   tagline: { fontSize: font.md, lineHeight: 22, color: colors.text, opacity: 0.75 },

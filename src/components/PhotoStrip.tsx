@@ -65,7 +65,7 @@ export function PhotoStrip({ photos, onChange }: { photos: PhotoFile[]; onChange
               accessibilityRole="button"
               accessibilityLabel={t('photos.removePhoto', { n: i + 1 })}
               onPress={() => onChange(photos.filter((p) => p.uri !== photo.uri))}
-              hitSlop={10}
+              hitSlop={11}
               style={styles.remove}
             >
               <Icon name="close" size={12} color={colors.onPrimary} />
@@ -100,8 +100,10 @@ function AddTile({ icon, label, onPress }: { icon: IconName; label: string; onPr
 
 const styles = StyleSheet.create({
   strip: { gap: spacing.sm },
+  // Grows past a square when the label is long (Armenian "gallery" is twice the English word).
   addTile: {
-    width: THUMB,
+    minWidth: THUMB,
+    paddingHorizontal: spacing.sm,
     height: THUMB,
     borderRadius: radius.md,
     borderWidth: 1.5,
@@ -112,7 +114,7 @@ const styles = StyleSheet.create({
     gap: 4,
     ...continuous,
   },
-  addLabel: { fontSize: 11, fontWeight: '600', color: colors.primaryDark },
+  addLabel: { fontSize: font.xs, fontWeight: '600', color: colors.primaryDark },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.md, backgroundColor: colors.border },
   remove: {
     position: 'absolute',
@@ -121,7 +123,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },

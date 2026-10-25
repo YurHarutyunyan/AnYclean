@@ -8,11 +8,13 @@ import { useTranslation } from 'react-i18next';
 
 import { type District, DISTRICT_NAMES, districtFromText, isInArmenia, type Location } from '@shared/districts';
 import { Button } from '@/components/Button';
+import { Icon } from '@/components/Icon';
 import { MapPicker } from '@/components/MapPicker';
 import { Text } from '@/components/Text';
+import { IconBadge } from '@/components/ui';
 import { YEREVAN_CENTER } from '@/lib/mapHtml';
 import { usePickedPlace } from '@/store/pickedPlace';
-import { colors, font, shadow, spacing } from '@/theme';
+import { colors, continuous, font, radius, shadow, spacing } from '@/theme';
 
 export default function MapScreen() {
   const { t, i18n } = useTranslation();
@@ -73,19 +75,30 @@ export default function MapScreen() {
       />
       <SafeAreaView edges={['bottom']} style={styles.panel}>
         <Text style={styles.hint}>{t('map.hint')}</Text>
-        <View style={styles.addressRow}>
-          {resolving ? <ActivityIndicator color={colors.primary} /> : null}
+        <View style={styles.addressRow} accessibilityLiveRegion="polite">
+          {/* Same-size slot for the spinner and the pin, so the address doesn't jump while it loads. */}
+          <View style={styles.slot}>
+            {resolving ? <ActivityIndicator color={colors.primary} /> : <IconBadge name="location" tone="solid" />}
+          </View>
           <View style={styles.flex}>
-            <Text style={styles.address} numberOfLines={2}>
+            <Text style={[styles.address, !address && styles.addressEmpty]} numberOfLines={2}>
               {address || (resolving ? t('map.finding') : t('map.noAddress'))}
             </Text>
             {district ? (
-              <Text style={styles.district}>{DISTRICT_NAMES[district][lang as 'en' | 'hy' | 'ru'] ?? DISTRICT_NAMES[district].en}</Text>
+              <Text style={styles.district}>
+                {DISTRICT_NAMES[district][lang as 'en' | 'hy' | 'ru'] ?? DISTRICT_NAMES[district].en}
+              </Text>
             ) : null}
           </View>
         </View>
-        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-        {!inArmenia ? <Text style={styles.notice}>{t('map.outside')}</Text> : null}
+        {[notice, inArmenia ? null : t('map.outside')].map((text) =>
+          text ? (
+            <View key={text} style={styles.notice} accessibilityRole="alert">
+              <Icon name="info" size={18} color={colors.danger} />
+              <Text style={styles.noticeText}>{text}</Text>
+            </View>
+          ) : null,
+        )}
         <View style={styles.buttons}>
           <Button label={t('map.myLocation')} icon="location" variant="secondary" onPress={findMe} loading={locating} />
           <Button label={t('map.confirm')} onPress={confirm} disabled={!inArmenia} style={styles.flex} />
@@ -101,14 +114,25 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.lg,
     gap: spacing.md,
     boxShadow: shadow.raised,
   },
   hint: { fontSize: font.sm, color: colors.textMuted },
-  addressRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 },
-  address: { fontSize: font.lg, fontWeight: '600', color: colors.text },
+  addressRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
+  slot: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  address: { fontSize: font.lg, lineHeight: 24, fontWeight: '600', color: colors.text },
+  addressEmpty: { fontSize: font.md, lineHeight: 21, fontWeight: '500', color: colors.textMuted },
   district: { fontSize: font.sm, color: colors.textMuted, marginTop: 2 },
-  notice: { fontSize: font.sm, color: colors.danger },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerSoft,
+    ...continuous,
+  },
+  noticeText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.danger },
   buttons: { flexDirection: 'row', gap: spacing.sm },
 });

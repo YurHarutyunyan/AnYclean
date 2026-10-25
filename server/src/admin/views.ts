@@ -2,10 +2,10 @@
 import { html, raw } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
 
-import { DISTRICT_NAMES, type District, type Location } from '../../../shared/districts';
+import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
 import { formatAMD } from '../../../shared/pricing';
 import { ALLOWED_TRANSITIONS, type Cleaner, type OrderStatus, type OrderSummary } from '../../../shared/types';
-import type { CleanerOption, DispatchOrder } from '../services/orders';
+import type { CleanerOption, CleanerProfile, DispatchOrder, WeekSchedule } from '../services/orders';
 
 type Html = HtmlEscapedString | Promise<HtmlEscapedString>;
 
@@ -41,6 +41,26 @@ const paymentLabel = (o: { paymentMethod: string; paymentStatus: string; status:
     return o.status === 'cancelled' ? html`<b class="busy">Paid by card: refund needed</b>` : 'Paid by card';
   return html`<span class="busy">Card, ${o.paymentStatus === 'failed' ? 'payment failed' : 'not paid yet'}</span>`;
 };
+
+const CONFIRMATION_LABELS = { pending: 'No answer yet', confirmed: 'Confirmed', declined: "Declined: can't come" };
+
+const confirmationBlock = (o: DispatchOrder) =>
+  html` <span class="${o.confirmation === 'confirmed' ? 'ok' : 'busy'}"
+      >${CONFIRMATION_LABELS[o.confirmation ?? 'pending']}</span
+    >
+    <span class="muted"
+      >${o.reminderSentAt ? `· reminder sent ${when(o.reminderSentAt)}` : '· reminder goes out at 19:00 the day before'}</span
+    >
+    <div style="margin-top:6px">
+      ${(['confirmed', 'declined'] as const).map(
+        (a) =>
+          html`<form class="inline" method="post" action="/admin/orders/${o.id}/confirmation">
+            <input type="hidden" name="answer" value="${a}" /><button class="secondary">
+              ${a === 'confirmed' ? 'Mark confirmed' : 'Mark declined'}
+            </button>
+          </form> `,
+      )}
+    </div>`;
 
 const districtName = (d: District | null) => (d ? DISTRICT_NAMES[d].en : '');
 const yandexMapsUrl = (l: Location) => `https://yandex.com/maps/?pt=${l.lng},${l.lat}&z=17&l=map`;
@@ -85,9 +105,13 @@ input, select { font:inherit; padding:7px 10px; border-radius:8px; border:1px so
 .option { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
 .option:last-child { border-bottom:0; }
 .busy { color:var(--warn); font-size:13px; }
+.ok { color:var(--ok); font-size:13px; }
 .photos { display:flex; flex-wrap:wrap; gap:8px; }
 .photos img { width:110px; height:110px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
 .flash { padding:10px 14px; border-radius:8px; background:var(--warn-bg); color:var(--warn); margin-bottom:14px; }
+.checks { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:6px; }
+.dayrow { display:flex; gap:8px; align-items:center; padding:4px 0; }
+.dayrow label { width:70px; }
 @media (max-width:700px) { .hide-sm { display:none; } th, td { padding:8px 6px; } }
 </style>`);
 
@@ -113,7 +137,13 @@ export function layout(title: string, body: Html, flash?: string): Html {
 
 const statusPill = (s: OrderStatus) => html`<span class="pill ${s}">${STATUS_LABELS[s]}</span>`;
 
-type OrderRow = OrderSummary & { clientName: string; clientPhone: string; cleanerName: string | null };
+type OrderRow = OrderSummary & {
+  clientName: string;
+  clientPhone: string;
+  cleanerName: string | null;
+  confirmation: string | null;
+  paymentStatus: string;
+};
 
 export function ordersPage(orders: OrderRow[], filter: 'open' | 'all'): Html {
   const tab = (f: string, label: string) =>
@@ -145,7 +175,12 @@ export function ordersPage(orders: OrderRow[], filter: 'open' | 'all'): Html {
                       >${o.district ? html`<br /><span class="muted">${districtName(o.district)}</span>` : ''}
                     </td>
                     <td class="hide-sm">${o.clientName}<br /><a href="tel:${o.clientPhone}">${o.clientPhone}</a></td>
-                    <td>${statusPill(o.status)}</td>
+                    <td>
+                      ${statusPill(o.status)}
+                      ${o.status === 'assigned' && o.confirmation === 'declined' ? html`<div class="busy">Cleaner declined</div>` : ''}
+                      ${o.status === 'assigned' && o.confirmation === 'confirmed' ? html`<div class="ok">Confirmed</div>` : ''}
+                      ${o.paymentStatus === 'pending' || o.paymentStatus === 'failed' ? html`<div class="busy">Card not paid</div>` : ''}
+                    </td>
                     <td class="hide-sm">${o.cleanerName ?? html`<span class="muted">—</span>`}</td>
                     <td class="hide-sm">${formatAMD(o.total)}</td>
                   </tr>`,
@@ -261,13 +296,20 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
                                   </div>`
                                 : ''
                             }
+                            ${c.inDistrict === false ? html`<div class="busy">Doesn't work in this district</div>` : ''}
+                            ${c.fitsHours === false ? html`<div class="busy">Outside working hours</div>` : ''}
+                            ${c.inDistrict && c.fitsHours ? html`<div class="ok">Works in this district at this time</div>` : ''}
                           </div>
                           ${
                             o.cleaner?.id === c.id
                               ? html`<span class="muted">current</span>`
                               : html`<form method="post" action="/admin/orders/${o.id}/assign">
                                   <input type="hidden" name="cleanerId" value="${c.id}" />
-                                  <button class="${c.conflicts.length ? 'secondary' : ''}">Assign</button>
+                                  <button
+                                    class="${c.conflicts.length || c.inDistrict === false || c.fitsHours === false ? 'secondary' : ''}"
+                                  >
+                                    Assign
+                                  </button>
                                 </form>`
                           }
                         </div>`,
@@ -290,7 +332,16 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
   );
 }
 
-export function cleanersPage(cleaners: (Cleaner & { active: boolean })[], flash?: string): Html {
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// Monday first, as in Armenia.
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+
+const scheduleSummary = (s: WeekSchedule) =>
+  WEEK.filter((d) => s[d])
+    .map((d) => `${DAY_NAMES[d]} ${s[d]![0]}–${s[d]![1]}`)
+    .join(', ') || 'not set';
+
+export function cleanersPage(cleaners: CleanerProfile[], flash?: string): Html {
   return layout(
     'Cleaners',
     html`<h1>Cleaners</h1>
@@ -308,14 +359,23 @@ export function cleanersPage(cleaners: (Cleaner & { active: boolean })[], flash?
               <tr>
                 <th>Name</th>
                 <th>Phone</th>
+                <th class="hide-sm">Districts</th>
+                <th class="hide-sm">Hours</th>
                 <th>Rating</th>
                 <th></th>
               </tr>
               ${cleaners.map(
                 (c) =>
                   html`<tr>
-                    <td>${c.name}${c.active ? '' : html` <span class="muted">(inactive)</span>`}</td>
+                    <td>
+                      <a href="/admin/cleaners/${c.id}">${c.name}</a
+                      >${c.active ? '' : html` <span class="muted">(inactive)</span>`}
+                    </td>
                     <td><a href="tel:${c.phone}">${c.phone}</a></td>
+                    <td class="hide-sm">
+                      ${c.districts.map(districtName).join(', ') || html`<span class="muted">all</span>`}
+                    </td>
+                    <td class="hide-sm">${scheduleSummary(c.schedule)}</td>
                     <td>★ ${c.rating}</td>
                     <td>
                       <form class="inline" method="post" action="/admin/cleaners/${c.id}/active">
@@ -327,6 +387,58 @@ export function cleanersPage(cleaners: (Cleaner & { active: boolean })[], flash?
               )}
             </table>`
       }`,
+    flash,
+  );
+}
+
+export function cleanerPage(c: CleanerProfile, flash?: string): Html {
+  const hourOptions = (selected: number | undefined) =>
+    Array.from(
+      { length: 25 },
+      (_, h) =>
+        html`<option value="${h}" ${selected === h ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`,
+    );
+  return layout(
+    c.name,
+    html`<p><a href="/admin/cleaners">← Cleaners</a></p>
+      <h1>${c.name}</h1>
+      <form method="post" action="/admin/cleaners/${c.id}">
+        <div class="card" style="display:flex; gap:8px; flex-wrap:wrap">
+          <input name="name" value="${c.name}" required />
+          <input name="phone" value="${c.phone}" required />
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Districts</h2>
+          <p class="muted">Leave all unticked if she works anywhere in Yerevan.</p>
+          <div class="checks">
+            ${DISTRICTS.map(
+              (d) =>
+                html`<label
+                  ><input type="checkbox" name="districts" value="${d}" ${c.districts.includes(d) ? 'checked' : ''} />
+                  ${districtName(d)}</label
+                >`,
+            )}
+          </div>
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Working hours</h2>
+          <p class="muted">Untick the days she doesn't work. Leave every day unticked if the hours are not known.</p>
+          ${WEEK.map((d) => {
+            const h = c.schedule[d];
+            return html`<div class="dayrow">
+              <label><input type="checkbox" name="day${d}" value="1" ${h ? 'checked' : ''} /> ${DAY_NAMES[d]}</label>
+              <select name="from${d}">
+                ${hourOptions(h?.[0] ?? 9)}
+              </select>
+              <span class="muted">to</span>
+              <select name="to${d}">
+                ${hourOptions(h?.[1] ?? 18)}
+              </select>
+            </div>`;
+          })}
+        </div>
+        <button>Save</button>
+      </form>`,
     flash,
   );
 }

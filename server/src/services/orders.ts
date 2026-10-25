@@ -1,5 +1,5 @@
 // Order logic shared by the client API and the dispatcher CLI (and later the dispatcher panel).
-import type { District } from '../../../shared/districts';
+import { type District, isDistrict } from '../../../shared/districts';
 import { calculatePrice, type ApartmentSize } from '../../../shared/pricing';
 import {
   ALLOWED_TRANSITIONS,
@@ -44,7 +44,12 @@ type OrderRow = {
   rating: number | null;
   rating_comment: string | null;
   created_at: string;
+  cleaner_confirmation: Confirmation | null;
+  reminder_sent_at: string | null;
 };
+
+/** The cleaner's answer to the job: asked when assigned, confirmed or declined by phone/SMS. */
+export type Confirmation = 'pending' | 'confirmed' | 'declined';
 
 function toSummary(r: OrderRow): OrderSummary {
   return {
@@ -127,7 +132,14 @@ export function listClientOrders(db: DB, clientId: number): OrderSummary[] {
 export function listAllOrders(
   db: DB,
   { openOnly = false } = {},
-): (OrderSummary & { clientName: string; clientPhone: string; cleanerId: number | null; cleanerName: string | null })[] {
+): (OrderSummary & {
+  clientName: string;
+  clientPhone: string;
+  cleanerId: number | null;
+  cleanerName: string | null;
+  confirmation: Confirmation | null;
+  paymentStatus: PaymentStatus;
+})[] {
   // Open orders: soonest first, so the next job is on top. All orders: newest first.
   const rows = db
     .prepare(
@@ -144,6 +156,8 @@ export function listAllOrders(
     clientPhone: r.client_phone,
     cleanerId: r.cleaner_id,
     cleanerName: r.cleaner_name,
+    confirmation: r.cleaner_confirmation,
+    paymentStatus: r.payment_status,
   }));
 }
 
@@ -154,7 +168,12 @@ export function getClientOrder(db: DB, clientId: number, id: number): OrderDetai
   return toDetail(db, r);
 }
 
-export type DispatchOrder = OrderDetail & { clientName: string; clientPhone: string };
+export type DispatchOrder = OrderDetail & {
+  clientName: string;
+  clientPhone: string;
+  confirmation: Confirmation | null;
+  reminderSentAt: string | null;
+};
 
 /** Any order, with the client's contact details, for the dispatcher. */
 export function getDispatchOrder(db: DB, id: number): DispatchOrder {
@@ -163,7 +182,13 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
     name: string;
     phone: string;
   };
-  return { ...toDetail(db, r), clientName: client.name, clientPhone: client.phone };
+  return {
+    ...toDetail(db, r),
+    clientName: client.name,
+    clientPhone: client.phone,
+    confirmation: r.cleaner_confirmation,
+    reminderSentAt: r.reminder_sent_at,
+  };
 }
 
 function toDetail(db: DB, r: OrderRow): OrderDetail {
@@ -246,7 +271,9 @@ export function assignCleaner(db: DB, orderId: number, cleanerId: number) {
     { active: number } | undefined;
   if (!cleaner || !cleaner.active) throw new HttpError(400, 'invalid_cleaner');
   db.transaction(() => {
-    db.prepare("UPDATE orders SET status = 'assigned', cleaner_id = ? WHERE id = ?").run(cleanerId, orderId);
+    db.prepare(
+      "UPDATE orders SET status = 'assigned', cleaner_id = ?, cleaner_confirmation = 'pending', reminder_sent_at = NULL WHERE id = ?",
+    ).run(cleanerId, orderId);
     addEvent(db, orderId, 'assigned');
   })();
 }
@@ -261,11 +288,50 @@ export function setStatus(db: DB, orderId: number, to: Exclude<OrderStatus, 'ass
   })();
 }
 
-export function listCleaners(db: DB): (Cleaner & { active: boolean })[] {
-  return (db.prepare('SELECT * FROM cleaners ORDER BY id').all() as (Cleaner & { active: number })[]).map((c) => ({
-    ...c,
-    active: c.active === 1,
-  }));
+/** Working hours per weekday (0 = Sunday), as [from, to] in whole hours, Yerevan time. Missing day = day off. */
+export type WeekSchedule = Partial<Record<number, [number, number]>>;
+
+export type CleanerProfile = Cleaner & { active: boolean; districts: District[]; schedule: WeekSchedule };
+
+type CleanerRow = Cleaner & { active: number; districts: string; schedule: string };
+
+function toProfile(r: CleanerRow): CleanerProfile {
+  const districts = (JSON.parse(r.districts) as unknown[]).filter(isDistrict);
+  return {
+    id: r.id,
+    name: r.name,
+    phone: r.phone,
+    rating: r.rating,
+    active: r.active === 1,
+    districts,
+    schedule: JSON.parse(r.schedule) as WeekSchedule,
+  };
+}
+
+export function listCleaners(db: DB): CleanerProfile[] {
+  return (db.prepare('SELECT * FROM cleaners ORDER BY id').all() as CleanerRow[]).map(toProfile);
+}
+
+export function getCleaner(db: DB, id: number): CleanerProfile {
+  const r = db.prepare('SELECT * FROM cleaners WHERE id = ?').get(id) as CleanerRow | undefined;
+  if (!r) throw new HttpError(404, 'not_found');
+  return toProfile(r);
+}
+
+export function updateCleaner(
+  db: DB,
+  id: number,
+  p: { name: string; phone: string; districts: District[]; schedule: WeekSchedule },
+) {
+  for (const [day, hours] of Object.entries(p.schedule)) {
+    const [from = -1, to = -1] = hours ?? [];
+    const valid = Number(day) >= 0 && Number(day) <= 6 && Number.isInteger(from) && Number.isInteger(to);
+    if (!valid || from < 0 || to > 24 || from >= to) throw new HttpError(400, 'invalid_schedule');
+  }
+  const { changes } = db
+    .prepare('UPDATE cleaners SET name = ?, phone = ?, districts = ?, schedule = ? WHERE id = ?')
+    .run(p.name, p.phone, JSON.stringify(p.districts), JSON.stringify(p.schedule), id);
+  if (!changes) throw new HttpError(404, 'not_found');
 }
 
 export function addCleaner(db: DB, name: string, phone: string): number {
@@ -283,11 +349,31 @@ function jobWindow(r: Pick<OrderRow, 'scheduled_at' | 'created_at' | 'hours'>): 
   return [start, start + r.hours * 3_600_000];
 }
 
-export type CleanerOption = Cleaner & { conflicts: number[] };
+// Armenia has no daylight saving time.
+const YEREVAN_OFFSET_MS = 4 * 3_600_000;
+
+/** Whether the job fits the cleaner's hours that day; null if the cleaner has no hours set. */
+export function fitsSchedule(schedule: WeekSchedule, start: number, end: number): boolean | null {
+  if (Object.keys(schedule).length === 0) return null;
+  const local = new Date(start + YEREVAN_OFFSET_MS);
+  const hours = schedule[local.getUTCDay()];
+  if (!hours) return false;
+  const dayStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - YEREVAN_OFFSET_MS;
+  return start >= dayStart + hours[0] * 3_600_000 && end <= dayStart + hours[1] * 3_600_000;
+}
+
+export type CleanerOption = Cleaner & {
+  /** The cleaner's other open orders overlapping this one. */
+  conflicts: number[];
+  /** Works in the order's district; null when either side has no district set. */
+  inDistrict: boolean | null;
+  /** The job fits the cleaner's working hours; null when no hours are set. */
+  fitsHours: boolean | null;
+};
 
 /**
- * Active cleaners for an order, free ones first, then by rating.
- * `conflicts` lists the cleaner's other open orders whose time overlaps this one.
+ * Active cleaners for an order, best first: free at that time, then working in that district and at those
+ * hours, then by rating.
  */
 export function cleanerOptions(db: DB, orderId: number): CleanerOption[] {
   const order = getRow(db, orderId);
@@ -298,12 +384,14 @@ export function cleanerOptions(db: DB, orderId: number): CleanerOption[] {
        WHERE cleaner_id IS NOT NULL AND id != ? AND status IN ('assigned', 'on_the_way', 'in_progress')`,
     )
     .all(orderId) as (Pick<OrderRow, 'id' | 'scheduled_at' | 'created_at' | 'hours'> & { cleaner_id: number })[];
-  const cleaners = db
-    .prepare('SELECT id, name, phone, rating FROM cleaners WHERE active = 1')
-    .all() as Cleaner[];
-  return cleaners
+  const mismatches = (c: CleanerOption) => Number(c.inDistrict === false) + Number(c.fitsHours === false);
+  return listCleaners(db)
+    .filter((c) => c.active)
     .map((c) => ({
-      ...c,
+      id: c.id,
+      name: c.name,
+      phone: c.phone,
+      rating: c.rating,
       conflicts: busy
         .filter((o) => {
           if (o.cleaner_id !== c.id) return false;
@@ -311,6 +399,16 @@ export function cleanerOptions(db: DB, orderId: number): CleanerOption[] {
           return s < end && start < e;
         })
         .map((o) => o.id),
+      inDistrict: order.district && c.districts.length ? c.districts.includes(order.district) : null,
+      fitsHours: fitsSchedule(c.schedule, start, end),
     }))
-    .sort((a, b) => a.conflicts.length - b.conflicts.length || b.rating - a.rating);
+    .sort(
+      (a, b) => a.conflicts.length - b.conflicts.length || mismatches(a) - mismatches(b) || b.rating - a.rating,
+    );
+}
+
+export function setConfirmation(db: DB, orderId: number, answer: Exclude<Confirmation, 'pending'>) {
+  const r = getRow(db, orderId);
+  if (r.status !== 'assigned' || !r.cleaner_id) throw new HttpError(409, 'invalid_transition');
+  db.prepare('UPDATE orders SET cleaner_confirmation = ? WHERE id = ?').run(answer, orderId);
 }

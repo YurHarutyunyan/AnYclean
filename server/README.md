@@ -38,4 +38,21 @@ npm run dispatch -- assign <orderId> <cleanerId>
 npm run dispatch -- status <orderId> on_the_way|in_progress|done|cancelled
 ```
 
+## Cleaners: districts, hours, reminders
+
+Each cleaner has the districts she works in and her weekly hours (cleaner page in the panel). Suggestions put
+free cleaners first, then those working in the order's district at that time, then by rating.
+
+From 19:00 Yerevan time the server texts each cleaner about tomorrow's assigned jobs (address, district, job,
+map link) and asks her to reply 1 (confirm) or 2 (can't come). Until an SMS provider is connected the messages are
+printed in the server log, and the dispatcher marks the answer in the panel. The provider's incoming-message
+webhook is `POST /sms/inbound?secret=$SMS_WEBHOOK_SECRET` with `{ from, text }`.
+
+## Payments
+
+`PAYMENTS=test` (on in `npm run dev`) enables card payment with a test page that charges nothing. A real provider
+implements `PaymentProvider` in `src/services/payments.ts` (create a payment page, report a status) and gets
+`PUBLIC_URL/payments/return/<paymentId>` as the return address and `/payments/notify` for notices.
+`PUBLIC_URL` is this server's public address (default `http://localhost:PORT`).
+
 Data lives in `data/havaqarar.db` and photos in `uploads/` (both git-ignored).

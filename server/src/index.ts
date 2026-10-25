@@ -3,6 +3,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app';
 import { openDb } from './db';
 import { testProvider } from './services/payments';
+import { consoleNotifier, sendReminders } from './services/reminders';
 import { devSender, telegramSender } from './services/verification';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -15,7 +16,15 @@ const codeSender = telegramToken ? telegramSender(telegramToken) : devSender;
 const publicUrl = (process.env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/$/, '');
 // Card payments: only the test provider exists until a bank or wallet contract is signed.
 const payments = process.env.PAYMENTS === 'test' ? testProvider(publicUrl) : null;
-const app = createApp(openDb(), { log: true, codeSender, showCodes, payments, adminPassword });
+const smsSecret = process.env.SMS_WEBHOOK_SECRET || undefined;
+const db = openDb();
+const app = createApp(db, { log: true, codeSender, showCodes, payments, smsSecret, adminPassword });
+
+// Evening-before reminders to cleaners. Printed in the log until an SMS provider is connected.
+const notifier = consoleNotifier;
+const remind = () => sendReminders(db, notifier).catch((err) => console.error('Reminders failed', err));
+setInterval(remind, 5 * 60_000);
+remind();
 
 // 0.0.0.0 so phones on the same Wi-Fi can reach it.
 serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {

@@ -13,6 +13,7 @@ import { HttpError } from './errors';
 import { authRoutes } from './routes/auth';
 import { orderRoutes } from './routes/orders';
 import { paymentRoutes } from './routes/payments';
+import { smsRoutes } from './routes/sms';
 import type { PaymentProvider } from './services/payments';
 import { type CodeSender, devSender } from './services/verification';
 import { UPLOAD_DIR } from './uploads';
@@ -24,6 +25,7 @@ export function createApp(
     codeSender = devSender,
     showCodes = false,
     payments = null,
+    smsSecret,
     adminPassword,
   }: {
     log?: boolean;
@@ -33,6 +35,8 @@ export function createApp(
     showCodes?: boolean;
     /** Card payment provider; null means cash only. */
     payments?: PaymentProvider | null;
+    /** Shared secret for the SMS provider's incoming-message webhook; no secret, no webhook. */
+    smsSecret?: string;
     adminPassword?: string;
   } = {},
 ) {
@@ -49,6 +53,7 @@ export function createApp(
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments));
   if (payments) app.route('/payments', paymentRoutes(payments));
+  if (smsSecret) app.route('/sms', smsRoutes(smsSecret));
   // No password configured means no dispatcher panel.
   if (adminPassword) app.route('/admin', adminRoutes(adminPassword));
   // Photo names are random, so the URL itself is the access check for now.

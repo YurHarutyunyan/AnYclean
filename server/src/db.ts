@@ -99,6 +99,13 @@ ALTER TABLE orders ADD COLUMN payment_id TEXT;
 ALTER TABLE orders ADD COLUMN payment_return_url TEXT;
 CREATE INDEX orders_payment ON orders(payment_id);
 `,
+  // Where and when each cleaner works, and whether the cleaner confirmed the job.
+  `
+ALTER TABLE cleaners ADD COLUMN districts TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE cleaners ADD COLUMN schedule TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE orders ADD COLUMN cleaner_confirmation TEXT;
+ALTER TABLE orders ADD COLUMN reminder_sent_at TEXT;
+`,
 ];
 
 function migrate(db: Database.Database) {

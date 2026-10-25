@@ -4,6 +4,7 @@ import { basicAuth } from 'hono/basic-auth';
 import { csrf } from 'hono/csrf';
 
 import { STATUS_FLOW } from '../../../shared/types';
+import { isDistrict } from '../../../shared/districts';
 import { normalizePhone } from '../../../shared/validation';
 import type { AppEnv } from '../auth';
 import { HttpError } from '../errors';
@@ -14,16 +15,21 @@ import {
   getDispatchOrder,
   listAllOrders,
   listCleaners,
+  getCleaner,
   setCleanerActive,
+  setConfirmation,
   setStatus,
+  updateCleaner,
+  type WeekSchedule,
 } from '../services/orders';
-import { cleanersPage, orderPage, ordersPage } from './views';
+import { cleanerPage, cleanersPage, orderPage, ordersPage } from './views';
 
 const ERRORS: Record<string, string> = {
   invalid_transition: 'That change is not possible from the current status (the page may be out of date).',
   invalid_cleaner: 'That cleaner is inactive or does not exist.',
   invalid_phone: 'Enter an Armenian mobile number, e.g. 091 234567.',
   invalid_input: 'Please fill in all fields.',
+  invalid_schedule: 'Each working day needs a start time before its end time.',
 };
 
 const DISPATCH_STATUSES = ['on_the_way', 'in_progress', 'done', 'cancelled'] as const;
@@ -78,6 +84,39 @@ export function adminRoutes(password: string) {
             if (!to) throw new HttpError(400, 'invalid_input');
             setStatus(c.var.db, orderId, to);
           }),
+          303,
+        );
+      })
+      .post('/orders/:id/confirmation', async (c) => {
+        const orderId = id(c.req.param('id'));
+        const { answer } = await c.req.parseBody();
+        return c.redirect(
+          await action(`/admin/orders/${orderId}`, () => {
+            if (answer !== 'confirmed' && answer !== 'declined') throw new HttpError(400, 'invalid_input');
+            setConfirmation(c.var.db, orderId, answer);
+          }),
+          303,
+        );
+      })
+      .get('/cleaners/:id', (c) =>
+        c.html(cleanerPage(getCleaner(c.var.db, id(c.req.param('id'))), ERRORS[c.req.query('error') ?? ''])),
+      )
+      .post('/cleaners/:id', async (c) => {
+        const cleanerId = id(c.req.param('id'));
+        const body = await c.req.parseBody({ all: true });
+        return c.redirect(
+          await action(`/admin/cleaners/${cleanerId}`, () => {
+            const name = String(body.name ?? '').trim();
+            if (!name) throw new HttpError(400, 'invalid_input');
+            const phone = normalizePhone(String(body.phone ?? ''));
+            if (!phone) throw new HttpError(400, 'invalid_phone');
+            const districts = [body.districts ?? []].flat().map(String).filter(isDistrict);
+            const schedule: WeekSchedule = {};
+            for (let d = 0; d < 7; d++) {
+              if (body[`day${d}`]) schedule[d] = [Number(body[`from${d}`]), Number(body[`to${d}`])];
+            }
+            updateCleaner(c.var.db, cleanerId, { name, phone, districts, schedule });
+          }).then((to) => (to.includes('?') ? to : '/admin/cleaners')),
           303,
         );
       })

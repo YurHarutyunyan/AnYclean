@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@expo-google-fonts/noto-sans-armenian": "^0.4.2",
+    "@expo-google-fonts/noto-serif-armenian": "^0.4.2",
     "@expo/vector-icons": "^15.0.2",
     "expo": "~57.0.31",
     "expo-constants": "~57.0.22",
@@ -23,6 +25,7 @@
     "react-native": "0.86.3",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
+    "react-native-svg": "15.15.4",
     "react-native-web": "^0.21.4",
     "zustand": "^5.0.15"
   },

@@ -1,7 +1,8 @@
-import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
+import { Text } from '@/components/Text';
 import { Icon, IconName } from '@/components/Icon';
-import { colors, continuous, font, radius, spacing } from '@/theme';
+import { colors, continuous, radius, spacing } from '@/theme';
 
 type Props = {
   label: string;
@@ -61,5 +62,5 @@ const styles = StyleSheet.create({
   secondary: { backgroundColor: colors.primarySoft },
   secondaryDisabled: { opacity: 0.5 },
   pressed: { opacity: 0.8 },
-  label: { fontSize: font.lg, fontWeight: '600' },
+  label: { fontSize: 16, fontWeight: '600' },
 });

@@ -24,14 +24,18 @@
   "home": {
     "hello": "Hello",
     "helloName": "Hello, {{name}}",
-    "title": "A clean home, effortlessly",
-    "subtitle": "Book a professional cleaner in a few taps",
-    "cta": "Order cleaning",
+    "title": "A clean home, without the fuss",
+    "subtitle": "A trusted cleaner at your door, anywhere in Yerevan.",
+    "cta": "Order a cleaning",
     "howItWorks": "How it works",
-    "how1": "Tell us the size of your home",
-    "how2": "Choose the hours and the time",
-    "how3": "A cleaner comes to you",
-    "myOrders": "My orders"
+    "how1": "Choose the apartment size and see the price",
+    "how2": "Pick a time that suits you",
+    "how3": "The cleaner comes, you pay in cash after",
+    "myOrders": "My orders",
+    "fromPrice": "from {{price}}",
+    "current": "Current order",
+    "past": "Past orders",
+    "empty": "Your orders will appear here."
   },
   "photos": {
     "title": "Photos (optional)",

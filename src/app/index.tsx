@@ -1,26 +1,25 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { Ararat } from '@/components/Ararat';
 import { Button } from '@/components/Button';
-import { Icon, IconName } from '@/components/Icon';
+import { Icon } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { Card, IconBadge, SectionTitle } from '@/components/ui';
-import { formatAMD } from '@shared/pricing';
+import { Text } from '@/components/Text';
+import { SectionTitle } from '@/components/ui';
+import { BASE_PRICES, formatAMD } from '@shared/pricing';
 import { isFinal, type OrderSummary } from '@shared/types';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errorMessage';
 import { formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
 import { useAuth } from '@/store/authStore';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { colors, continuous, font, fonts, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
 
-const HOW_IT_WORKS: { icon: IconName; key: string }[] = [
-  { icon: 'home', key: 'home.how1' },
-  { icon: 'clock', key: 'home.how2' },
-  { icon: 'sparkles', key: 'home.how3' },
-];
+const HOW_IT_WORKS = ['home.how1', 'home.how2', 'home.how3'];
+const FROM_PRICE = Math.min(...Object.values(BASE_PRICES));
 
 export default function Home() {
   const { t } = useTranslation();
@@ -52,8 +51,9 @@ export default function Home() {
     setRefreshing(false);
   };
 
-  // Active orders first, then the rest; each group newest first (the server sends newest first).
-  const sorted = orders ? [...orders].sort((a, b) => Number(isFinal(a.status)) - Number(isFinal(b.status))) : [];
+  // The server sends newest first.
+  const active = orders?.filter((o) => !isFinal(o.status)) ?? [];
+  const past = orders?.filter((o) => isFinal(o.status)) ?? [];
 
   return (
     // No navigation bar on this screen, so the safe area is handled here (works on Android too).
@@ -78,12 +78,17 @@ export default function Home() {
         </View>
 
         <View style={styles.hero}>
-          <View style={styles.heroIcon}>
-            <Icon name="sparkles" size={28} color={colors.onPrimary} />
+          <View style={styles.heroText}>
+            <Text style={styles.title} accessibilityRole="header">
+              {t('home.title')}
+            </Text>
+            <Text style={styles.subtitle}>{t('home.subtitle')}</Text>
+            <View style={styles.ctaRow}>
+              <Button label={t('home.cta')} onPress={() => router.push('/order/new')} />
+              <Text style={styles.fromPrice}>{t('home.fromPrice', { price: formatAMD(FROM_PRICE) })}</Text>
+            </View>
           </View>
-          <Text style={styles.title}>{t('home.title')}</Text>
-          <Text style={styles.subtitle}>{t('home.subtitle')}</Text>
-          <Button label={t('home.cta')} icon="sparkles" onPress={() => router.push('/order/new')} style={styles.cta} />
+          <Ararat />
         </View>
 
         {error ? (
@@ -92,92 +97,162 @@ export default function Home() {
           </Text>
         ) : null}
 
-        {sorted.length > 0 ? (
-          <>
-            <SectionTitle>{t('home.myOrders')}</SectionTitle>
-            {sorted.map((o) => (
-              <OrderRow key={o.id} order={o} />
-            ))}
-          </>
+        {active.map((o) => (
+          <ActiveOrder key={o.id} order={o} />
+        ))}
+
+        {past.length > 0 ? (
+          <View style={styles.section}>
+            <SectionTitle>{t('home.past')}</SectionTitle>
+            <View style={styles.group}>
+              {past.map((o, i) => (
+                <PastOrder key={o.id} order={o} first={i === 0} />
+              ))}
+            </View>
+          </View>
         ) : null}
 
-        <SectionTitle>{t('home.howItWorks')}</SectionTitle>
-        <Card style={{ gap: spacing.lg }}>
-          {HOW_IT_WORKS.map((step, i) => (
-            <View key={step.key} style={styles.howRow}>
-              <IconBadge name={step.icon} />
-              <View style={styles.flex}>
-                <Text style={styles.howStep}>{t('common.stepN', { n: i + 1 })}</Text>
-                <Text style={styles.howText}>{t(step.key)}</Text>
+        <View style={styles.section}>
+          <SectionTitle>{t('home.howItWorks')}</SectionTitle>
+          <View style={styles.steps}>
+            {HOW_IT_WORKS.map((key, i) => (
+              <View key={key} style={styles.step}>
+                <View style={styles.stepNumber}>
+                  <Text style={styles.stepNumberText}>{i + 1}</Text>
+                </View>
+                <Text style={styles.stepText}>{t(key)}</Text>
               </View>
-            </View>
-          ))}
-        </Card>
+            ))}
+          </View>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function OrderRow({ order }: { order: OrderSummary }) {
+const openOrder = (id: number) => router.push({ pathname: '/order/[id]', params: { id: String(id) } });
+
+/** An order that is still happening: shown big, above everything else. */
+function ActiveOrder({ order }: { order: OrderSummary }) {
   const { t } = useTranslation();
-  const active = !isFinal(order.status);
+  const tone = statusColors[order.status];
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => router.push({ pathname: '/order/[id]', params: { id: String(order.id) } })}
-      style={({ pressed }) => pressed && { opacity: 0.7 }}
+      accessibilityLabel={`${t('home.current')}: ${t(`status.${order.status}.short`)}`}
+      onPress={() => openOrder(order.id)}
+      style={({ pressed }) => [styles.active, pressed && styles.pressed]}
     >
-      <Card style={styles.orderRow}>
-        <IconBadge name={STATUS_ICONS[order.status]} tone={active ? 'solid' : 'soft'} />
-        <View style={styles.flex}>
-          <Text style={[styles.orderStatus, !active && { color: colors.textMuted }]}>
-            {t(`status.${order.status}.short`)}
-          </Text>
-          <Text style={styles.orderMeta} numberOfLines={1}>
-            {formatWhen(t, order.scheduledAt)} · {t('order.hoursShort', { count: order.hours })} ·{' '}
-            {formatAMD(order.total)}
-          </Text>
-          <Text style={styles.orderMeta} numberOfLines={1}>
-            {order.address}
-          </Text>
-        </View>
-        <Icon name="chevronRight" size={18} color={colors.textMuted} />
-      </Card>
+      <View style={[styles.activeBadge, { backgroundColor: tone.bg }]}>
+        <Icon name={STATUS_ICONS[order.status]} size={22} color={tone.fg} />
+      </View>
+      <View style={styles.flex}>
+        <Text style={[styles.activeStatus, { color: tone.fg }]}>{t(`status.${order.status}.short`)}</Text>
+        <Text style={styles.activeWhen}>{formatWhen(t, order.scheduledAt)}</Text>
+        <Text style={styles.muted} numberOfLines={1}>
+          {order.address}
+        </Text>
+      </View>
+      <Icon name="chevronRight" size={20} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
+function PastOrder({ order, first }: { order: OrderSummary; first: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => openOrder(order.id)}
+      style={({ pressed }) => [styles.pastRow, !first && styles.pastDivider, pressed && styles.pressed]}
+    >
+      <View style={styles.flex}>
+        <Text style={styles.pastWhen}>{formatWhen(t, order.scheduledAt)}</Text>
+        <Text style={styles.muted} numberOfLines={1}>
+          {order.address}
+        </Text>
+      </View>
+      <View style={styles.pastRight}>
+        <Text style={styles.pastTotal}>{formatAMD(order.total)}</Text>
+        <Text style={[styles.pastStatus, { color: statusColors[order.status].fg }]}>
+          {t(`status.${order.status}.short`)}
+        </Text>
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { padding: spacing.lg, gap: spacing.lg },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  greeting: { flex: 1, fontSize: font.lg, fontWeight: '700', color: colors.text },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: -spacing.sm },
+  greeting: { flex: 1, fontSize: font.md, fontWeight: '500', color: colors.textMuted },
   iconButton: { width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  hero: {
-    backgroundColor: colors.primarySoft,
+  pressed: { opacity: 0.7 },
+
+  hero: { backgroundColor: colors.tuff, borderRadius: 28, overflow: 'hidden', ...continuous },
+  heroText: { padding: spacing.xl, paddingBottom: spacing.sm, gap: spacing.md },
+  title: {
+    fontFamily: fonts.display,
+    fontSize: font.xxl,
+    lineHeight: 38,
+    color: colors.text,
+    letterSpacing: -0.4,
+  },
+  subtitle: { fontSize: font.md, lineHeight: 22, color: colors.text, opacity: 0.75, maxWidth: 300 },
+  ctaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm, flexWrap: 'wrap' },
+  fromPrice: { fontSize: font.sm, color: colors.text, opacity: 0.7, fontVariant: ['tabular-nums'] },
+
+  active: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.lg,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    padding: spacing.xl,
-    gap: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     ...continuous,
   },
-  heroIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
+  activeBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.sm,
+  },
+  activeStatus: { fontSize: font.sm, fontWeight: '600' },
+  activeWhen: { fontSize: font.lg, fontWeight: '600', color: colors.text, marginTop: 1, fontVariant: ['tabular-nums'] },
+  muted: { fontSize: font.sm, color: colors.textMuted, marginTop: 2 },
+
+  section: { gap: spacing.md },
+  group: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.lg,
     ...continuous,
   },
-  title: { fontSize: font.xxl, fontWeight: '800', color: colors.text, lineHeight: 34 },
-  subtitle: { fontSize: font.md, color: colors.textMuted, lineHeight: 21 },
-  cta: { marginTop: spacing.md },
-  howRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  howStep: { fontSize: font.sm, color: colors.textMuted, fontWeight: '600' },
-  howText: { fontSize: font.md, color: colors.text, marginTop: 2 },
+  pastRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  pastDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  pastWhen: { fontSize: font.md, fontWeight: '500', color: colors.text, fontVariant: ['tabular-nums'] },
+  pastRight: { alignItems: 'flex-end' },
+  pastTotal: { fontSize: font.md, fontWeight: '500', color: colors.text, fontVariant: ['tabular-nums'] },
+  pastStatus: { fontSize: font.sm, marginTop: 2 },
+
+  steps: { gap: spacing.md },
+  step: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  stepNumber: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepNumberText: { fontFamily: fonts.display, fontSize: font.md, color: colors.primary },
+  stepText: { flex: 1, fontSize: font.md, lineHeight: 21, color: colors.text },
   error: { color: colors.danger, fontSize: font.sm, textAlign: 'center' },
-  orderRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  orderStatus: { fontSize: font.md, fontWeight: '700', color: colors.text },
-  orderMeta: { fontSize: font.sm, color: colors.textMuted, marginTop: 2, fontVariant: ['tabular-nums'] },
 });

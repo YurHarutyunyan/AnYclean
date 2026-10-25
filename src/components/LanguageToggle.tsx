@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { Text } from '@/components/Text';
 import { LANGUAGES } from '@/i18n';
 import { colors, font, radius } from '@/theme';
 

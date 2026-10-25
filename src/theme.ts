@@ -1,26 +1,65 @@
+// Design tokens. The look: deep indigo ink on cool paper, with Yerevan's pink tuff stone
+// used in one place per screen (the hero). Headlines in an Armenian serif, UI in its sans sibling.
+import type { OrderStatus } from '@shared/types';
+
 export const colors = {
-  primary: '#0E9F8E',
-  primaryDark: '#0A7A6D',
-  primarySoft: '#E3F6F3',
-  bg: '#F4F6F8',
+  /** Ink: text, primary buttons, selected controls. */
+  primary: '#262A55',
+  primaryDark: '#181B3D',
+  primarySoft: '#E8E9F4',
+  /** Pink tuff, the stone Yerevan is built from. Hero surfaces only. */
+  tuff: '#F2D6C9',
+  tuffDeep: '#E4BBA9',
+  bg: '#F5F6F9',
   surface: '#FFFFFF',
-  text: '#14212B',
-  textMuted: '#5D6B76',
-  border: '#DCE3E8',
-  danger: '#D64545',
-  disabled: '#B8C2C9',
+  text: '#1A1C36',
+  textMuted: '#5E6179',
+  border: '#E0E2EB',
+  danger: '#B93A2B',
+  disabled: '#BABDCC',
   onPrimary: '#FFFFFF',
+  /** Clean, done, confirmed. */
+  fresh: '#17876A',
+  freshSoft: '#DDF1EA',
+  /** Waiting for a cleaner. */
+  amber: '#9A5B05',
+  amberSoft: '#F8EAD2',
+  star: '#E2A23B',
+};
+
+/** Text and tint color for each order status. */
+export const statusColors: Record<OrderStatus, { fg: string; bg: string }> = {
+  searching: { fg: colors.amber, bg: colors.amberSoft },
+  assigned: { fg: colors.primary, bg: colors.primarySoft },
+  on_the_way: { fg: colors.primary, bg: colors.primarySoft },
+  in_progress: { fg: colors.primary, bg: colors.primarySoft },
+  done: { fg: colors.fresh, bg: colors.freshSoft },
+  cancelled: { fg: colors.textMuted, bg: colors.border },
 };
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
-export const radius = { sm: 8, md: 12, lg: 16, pill: 999 };
+/** Controls are tighter than the surfaces that hold them, so nesting reads clearly. */
+export const radius = { sm: 8, md: 12, lg: 20, pill: 999 };
 
-export const font = { sm: 13, md: 15, lg: 17, xl: 22, xxl: 28 };
+// Type scale (a modest 1.2 ratio from 15).
+export const font = { sm: 13, md: 15, lg: 18, xl: 22, xxl: 30, display: 36 };
+
+/**
+ * Font files per weight. Custom fonts can't be bolded with fontWeight on Android,
+ * so the Text component in components/Text.tsx maps fontWeight to these families.
+ */
+export const fonts = {
+  regular: 'NotoSansArmenian_400Regular',
+  medium: 'NotoSansArmenian_500Medium',
+  semibold: 'NotoSansArmenian_600SemiBold',
+  bold: 'NotoSansArmenian_700Bold',
+  display: 'NotoSerifArmenian_600SemiBold',
+  displayBold: 'NotoSerifArmenian_700Bold',
+};
 
 export const shadow = {
-  card: '0 1px 3px rgba(20, 33, 43, 0.06), 0 1px 2px rgba(20, 33, 43, 0.04)',
-  raised: '0 -2px 12px rgba(20, 33, 43, 0.06)',
+  raised: '0 -1px 0 rgba(26, 28, 54, 0.06), 0 -8px 24px rgba(26, 28, 54, 0.05)',
 };
 
 // Apple-style squircle corners; ignored where unsupported.

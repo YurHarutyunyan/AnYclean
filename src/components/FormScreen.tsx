@@ -1,8 +1,9 @@
 import { Stack } from 'expo-router';
 import { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/Text';
 import { Button } from '@/components/Button';
 import { colors, font, shadow, spacing } from '@/theme';
 

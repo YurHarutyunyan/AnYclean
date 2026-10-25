@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -9,10 +9,12 @@ import {
   type Addons,
   APARTMENT_SIZES,
   type ApartmentSize,
+  BASE_PRICES,
   calculatePrice,
   DEEP_EXTRA,
   formatAMD,
 } from '@shared/pricing';
+import { Text } from '@/components/Text';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
@@ -165,7 +167,13 @@ export default function NewOrder() {
         <View style={styles.row}>
           {APARTMENT_SIZES.map((s) => (
             <View key={s} style={styles.flex}>
-              <Chip label={t(`order.sizes.${s}`)} selected={s === size} onPress={() => setSize(s)} />
+              <Chip
+                label={t(`order.sizes.${s}`)}
+                caption={formatAMD(BASE_PRICES[s]).replace(' ֏', '')}
+                accessibilityLabel={`${t(`order.sizesLong.${s}`)}, ${formatAMD(BASE_PRICES[s])}`}
+                selected={s === size}
+                onPress={() => setSize(s)}
+              />
             </View>
           ))}
         </View>
@@ -188,14 +196,16 @@ export default function NewOrder() {
             <Switch
               value={addons[id]}
               onValueChange={(on) => toggleAddon(id, on)}
-              trackColor={{ true: colors.primary }}
+              trackColor={{ true: colors.primary, false: colors.border }}
+              thumbColor={colors.surface}
+              {...{ activeThumbColor: colors.surface }}
               accessibilityLabel={t(`order.addons.${id}`)}
             />
           </View>
         ))}
         <View style={styles.divider} />
         <View style={styles.row}>
-          <IconBadge name="clock" tone="solid" />
+          <IconBadge name="clock" />
           <View style={styles.flex}>
             <Text style={styles.label}>{t('order.duration')}</Text>
             <Text style={styles.sub}>{price ? t('order.durationHint') : t('order.hoursHint')}</Text>

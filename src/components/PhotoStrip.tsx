@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { Text } from '@/components/Text';
 import { Icon, IconName } from '@/components/Icon';
 import type { PhotoFile } from '@/lib/api';
 import { colors, continuous, font, radius, spacing } from '@/theme';

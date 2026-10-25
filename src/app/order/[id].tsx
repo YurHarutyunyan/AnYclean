@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { Text } from '@/components/Text';
 import { formatAMD } from '@shared/pricing';
 import { CANCELLABLE, isFinal, type OrderDetail, STATUS_FLOW } from '@shared/types';
 import { Button } from '@/components/Button';
@@ -13,7 +14,7 @@ import { api, photoUrl } from '@/lib/api';
 import { errorMessage } from '@/lib/errorMessage';
 import { selectionFeedback, successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { colors, continuous, font, fonts, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
 
 const POLL_MS = 5000;
 
@@ -71,7 +72,7 @@ export default function OrderStatus() {
       <Stack.Screen options={{ title: t('status.title', { id }) }} />
 
       <View style={[styles.hero, order.status === 'cancelled' && { backgroundColor: colors.border }]}>
-        <View style={[styles.heroIcon, order.status === 'cancelled' && { backgroundColor: colors.textMuted }]}>
+        <View style={[styles.heroIcon, { backgroundColor: statusColors[order.status].fg }]}>
           {order.status === 'searching' ? (
             <ActivityIndicator color={colors.onPrimary} />
           ) : (
@@ -92,7 +93,7 @@ export default function OrderStatus() {
           <View style={styles.flex}>
             <Text style={styles.label}>{order.cleaner.name}</Text>
             <View style={styles.ratingRow}>
-              <Icon name="star" size={14} color="#F5A623" />
+              <Icon name="star" size={14} color={colors.star} />
               <Text style={styles.sub}>{order.cleaner.rating.toFixed(1)}</Text>
             </View>
           </View>
@@ -330,7 +331,7 @@ function RateCard({ order, onRated }: { order: OrderDetail; onRated: (o: OrderDe
             }}
             style={styles.star}
           >
-            <Icon name={n <= shown ? 'star' : 'starEmpty'} size={32} color="#F5A623" />
+            <Icon name={n <= shown ? 'star' : 'starEmpty'} size={32} color={colors.star} />
           </Pressable>
         ))}
       </View>
@@ -360,8 +361,8 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xl },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   hero: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.lg,
+    backgroundColor: colors.tuff,
+    borderRadius: 28,
     padding: spacing.xl,
     gap: spacing.sm,
     alignItems: 'center',
@@ -376,8 +377,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: spacing.sm,
   },
-  heroTitle: { fontSize: font.xl, fontWeight: '800', color: colors.text, textAlign: 'center' },
-  heroText: { fontSize: font.md, color: colors.textMuted, textAlign: 'center', lineHeight: 21 },
+  heroTitle: { fontFamily: fonts.display, fontSize: font.xl + 2, color: colors.text, textAlign: 'center' },
+  heroText: { fontSize: font.md, color: colors.text, opacity: 0.75, textAlign: 'center', lineHeight: 21 },
   elapsed: { fontSize: font.lg, fontWeight: '700', color: colors.primaryDark, fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   label: { fontSize: font.md, fontWeight: '600', color: colors.text },

@@ -1,13 +1,15 @@
 import { Href, Link } from 'expo-router';
 import { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { Text } from '@/components/Text';
+import { Ararat } from '@/components/Ararat';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { colors, continuous, font, fonts, radius, spacing, TOUCH_TARGET } from '@/theme';
 
 type Props = {
   title: string;
@@ -45,14 +47,18 @@ export function AuthScreen({
       <KeyboardAvoidingView style={styles.flex} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.topBar}>
-            <Text style={styles.brand}>{t('appName')}</Text>
             <LanguageToggle />
           </View>
 
-          <View style={styles.header}>
-            <View style={styles.logo}>
-              <Icon name="sparkles" size={32} color={colors.onPrimary} />
+          <View style={styles.hero}>
+            <View style={styles.heroText}>
+              <Text style={styles.brand}>{t('appName')}</Text>
+              <Text style={styles.tagline}>{t('home.subtitle')}</Text>
             </View>
+            <Ararat height={72} />
+          </View>
+
+          <View style={styles.header}>
             <Text style={styles.title} accessibilityRole="header">
               {title}
             </Text>
@@ -90,21 +96,14 @@ export function AuthScreen({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: spacing.lg, gap: spacing.lg },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  brand: { fontSize: font.lg, fontWeight: '700', color: colors.primaryDark },
-  header: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl },
-  logo: {
-    width: 72,
-    height: 72,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
-    ...continuous,
-  },
-  title: { fontSize: font.xxl, fontWeight: '800', color: colors.text, textAlign: 'center' },
-  subtitle: { fontSize: font.md, color: colors.textMuted, textAlign: 'center' },
+  topBar: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginBottom: -spacing.sm },
+  hero: { backgroundColor: colors.tuff, borderRadius: 28, overflow: 'hidden', ...continuous },
+  heroText: { padding: spacing.xl, paddingBottom: spacing.xs, gap: spacing.sm },
+  brand: { fontFamily: fonts.display, fontSize: font.display, lineHeight: 46, color: colors.text, letterSpacing: -0.5 },
+  tagline: { fontSize: font.md, lineHeight: 22, color: colors.text, opacity: 0.75 },
+  header: { gap: spacing.xs, marginTop: spacing.sm },
+  title: { fontSize: font.xl, fontWeight: '600', color: colors.text },
+  subtitle: { fontSize: font.md, color: colors.textMuted },
   form: { gap: spacing.md, marginTop: spacing.sm },
   switchRow: {
     flexDirection: 'row',
@@ -128,7 +127,7 @@ const styles = StyleSheet.create({
   switchLink: {
     fontSize: font.md,
     color: colors.primary,
-    fontWeight: '700',
+    fontFamily: fonts.bold,
     paddingVertical: (TOUCH_TARGET - font.md * 1.3) / 2,
   },
 });

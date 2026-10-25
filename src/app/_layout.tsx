@@ -1,5 +1,13 @@
 import '@/i18n';
 
+import {
+  NotoSansArmenian_400Regular,
+  NotoSansArmenian_500Medium,
+  NotoSansArmenian_600SemiBold,
+  NotoSansArmenian_700Bold,
+} from '@expo-google-fonts/noto-sans-armenian';
+import { NotoSerifArmenian_600SemiBold, NotoSerifArmenian_700Bold } from '@expo-google-fonts/noto-serif-armenian';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -9,20 +17,29 @@ import { useTranslation } from 'react-i18next';
 
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { useAuth } from '@/store/authStore';
-import { colors, MAX_CONTENT_WIDTH } from '@/theme';
+import { colors, fonts, MAX_CONTENT_WIDTH } from '@/theme';
 
 export default function RootLayout() {
   const { t } = useTranslation();
   const user = useAuth((s) => s.user);
   const status = useAuth((s) => s.status);
   const bootstrap = useAuth((s) => s.bootstrap);
+  const [fontsLoaded, fontError] = useFonts({
+    NotoSansArmenian_400Regular,
+    NotoSansArmenian_500Medium,
+    NotoSansArmenian_600SemiBold,
+    NotoSansArmenian_700Bold,
+    NotoSerifArmenian_600SemiBold,
+    NotoSerifArmenian_700Bold,
+  });
 
   useEffect(() => {
     bootstrap();
   }, [bootstrap]);
 
-  // Wait for the saved session so a signed-in user doesn't see the login screen flash.
-  if (status === 'loading') {
+  // Wait for the saved session so a signed-in user doesn't see the login screen flash,
+  // and for the fonts (if they fail to load, the system font is used instead).
+  if (status === 'loading' || (!fontsLoaded && !fontError)) {
     return (
       <View style={[styles.outer, { justifyContent: 'center' }]}>
         <ActivityIndicator color={colors.primary} size="large" />
@@ -41,6 +58,7 @@ export default function RootLayout() {
               headerStyle: { backgroundColor: colors.bg },
               headerShadowVisible: false,
               headerTintColor: colors.text,
+              headerTitleStyle: { fontFamily: fonts.semibold, fontSize: 17 },
               headerBackButtonDisplayMode: 'minimal',
               headerRight: () => <LanguageToggle />,
               contentStyle: { backgroundColor: colors.bg },

@@ -1,11 +1,20 @@
 // Small presentational building blocks shared by the screens.
 import { ReactNode, Ref, useState } from 'react';
-import { Pressable, StyleProp, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
+import {
+  Pressable,
+  StyleProp,
+  StyleSheet,
+  type TextInput as RNTextInput,
+  TextInputProps,
+  View,
+  ViewStyle,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Icon, IconName } from '@/components/Icon';
+import { Text, TextInput } from '@/components/Text';
 import { selectionFeedback } from '@/lib/haptics';
-import { colors, continuous, font, radius, shadow, spacing, TOUCH_TARGET } from '@/theme';
+import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.card, style]}>{children}</View>;
@@ -35,13 +44,17 @@ export function IconBadge({ name, tone = 'soft' }: { name: IconName; tone?: 'sof
 export function Chip({
   label,
   sublabel,
+  caption,
   selected,
   disabled,
   onPress,
   accessibilityLabel,
 }: {
   label: string;
+  /** Small text above the label, e.g. the weekday above a date. */
   sublabel?: string;
+  /** Small text below the label, e.g. a price. */
+  caption?: string;
   selected?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -68,6 +81,7 @@ export function Chip({
       <Text style={[styles.chipLabel, selected && styles.chipTextSelected, disabled && styles.chipTextDisabled]}>
         {label}
       </Text>
+      {caption ? <Text style={[styles.chipSub, selected && styles.chipTextSelected]}>{caption}</Text> : null}
     </Pressable>
   );
 }
@@ -139,7 +153,7 @@ function StepperButton({
   );
 }
 
-type FieldProps = TextInputProps & { label: string; error?: string; hint?: string; ref?: Ref<TextInput> };
+type FieldProps = TextInputProps & { label: string; error?: string; hint?: string; ref?: Ref<RNTextInput> };
 
 export function Field({ label, error, hint, ref, ...input }: FieldProps) {
   return (
@@ -203,11 +217,12 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     padding: spacing.lg,
-    boxShadow: shadow.card,
     ...continuous,
   },
-  sectionTitle: { fontSize: font.lg, fontWeight: '700', color: colors.text },
+  sectionTitle: { fontSize: font.lg, fontWeight: '600', color: colors.text, letterSpacing: -0.2 },
   sectionHint: { fontSize: font.sm, color: colors.textMuted, lineHeight: 18 },
   badge: {
     width: 40,
@@ -234,7 +249,7 @@ const styles = StyleSheet.create({
   chipDisabled: { opacity: 0.4 },
   chipPressed: { backgroundColor: colors.primarySoft },
   chipLabel: { fontSize: font.md, color: colors.text, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  chipSub: { fontSize: font.sm, color: colors.textMuted },
+  chipSub: { fontSize: 11, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   chipTextSelected: { color: colors.onPrimary },
   chipTextDisabled: { textDecorationLine: 'line-through' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
@@ -254,7 +269,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontVariant: ['tabular-nums'],
   },
-  fieldLabel: { fontSize: font.sm, color: colors.textMuted, fontWeight: '600' },
+  fieldLabel: { fontSize: font.sm, color: colors.textMuted, fontWeight: '500' },
   input: {
     minHeight: 50,
     borderWidth: 1,

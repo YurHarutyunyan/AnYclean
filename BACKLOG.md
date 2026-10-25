@@ -25,11 +25,31 @@ Status: `todo` · `doing` · `done` · `blocked (owner)`
 | B1 | Deploy kit: Dockerfile, Caddy (HTTPS), Litestream backups, `.env.example`, DEPLOY.md, health checks | developer | todo |
 | B2 | Photo storage outside the server disk (S3-compatible), with cleanup of orphaned files | developer | todo |
 | B3 | Error tracking and uptime monitoring hooks (Sentry DSN optional via env) | developer | todo |
-| B4 | Store-ready app config: bundle ids, `eas.json` build profiles, version numbers | developer | todo |
-| B5 | App icon and splash screen in the tuff/ink identity | designer | todo |
+| B4 | Store-ready app config: bundle ids, `eas.json` build profiles, version numbers | developer | done |
+| B5 | App icon and splash screen in the tuff/ink identity | designer | done |
 | B6 | Store listings: descriptions and screenshots in hy/ru/en | ui-ux, designer | todo |
 | B7 | Domain, VPS, Apple and Google developer accounts, Google 14-day closed test | owner | blocked (owner) |
 | B8 | `npm run remote` survives Expo tunnel drops (auto-restart Expo when its tunnel fails) | developer | todo |
+
+**B4 notes.** Bundle id and package are `am.havaqarar.app` (cannot be changed after the first store upload).
+`eas.json` has `development` (dev client, internal), `preview` (internal: Android APK, iOS ad hoc) and
+`production` (store builds; build numbers kept by EAS with `appVersionSource: remote` and `autoIncrement`).
+The user-facing `version` in `app.json` is raised by hand for each store release.
+iPad is off (`supportsTablet: false`), so App Store Connect needs no iPad screenshots.
+Owner steps left before the first build (part of B7):
+1. Create an Expo account (an organisation such as `havaqarar` is best), then `npx eas-cli@latest login`.
+2. `npx eas-cli@latest init` in the project root: creates the EAS project and writes
+   `extra.eas.projectId` and `owner` into `app.json` (commit that change; E1 push also needs the project id).
+3. `npx eas-cli@latest build --profile preview --platform android` for a first test APK;
+   iOS builds need the Apple Developer account (EAS creates the certificates and profiles on first build,
+   ad hoc builds need the test iPhones registered with `eas device:create`).
+4. For store builds: `--profile production`, then `eas submit` once the App Store Connect app and the
+   Play Console app (plus its service-account key) exist.
+
+**B5 notes.** Artwork is in `assets/source/*.svg` (Masis and Sis in tuff on ink, the same silhouette idea as
+the hero illustration); `bash scripts/render-icons.sh` re-renders every PNG with headless Chrome and writes
+`assets/source/contact-sheet.png`. The splash is the mark on ink (`#262A55`) and stays up until fonts,
+language and session are loaded. Test the splash on a preview build: Expo Go and dev builds don't show it.
 
 ## C. Legal and store requirements
 

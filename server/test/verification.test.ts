@@ -35,6 +35,17 @@ describe('verification codes', () => {
     assert.throws(() => checkCode(db, sender, PHONE, code, at(1)), { code: 'too_many_attempts' });
   });
 
+  it('sends one code when requests for a phone arrive at the same time', async () => {
+    let sends = 0;
+    const slow: CodeSender = {
+      channel: 'telegram',
+      send: () => new Promise((ok) => setTimeout(() => ok({}), 10, sends++)),
+    };
+    const results = await Promise.allSettled(Array.from({ length: 5 }, () => requestCode(db, slow, PHONE, at(0))));
+    assert.equal(sends, 1);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  });
+
   it('keeps the old code when sending fails', async () => {
     const { code } = await requestCode(db, sender, PHONE, at(0));
     const failing: CodeSender = { channel: 'telegram', send: async () => Promise.reject(new Error('down')) };

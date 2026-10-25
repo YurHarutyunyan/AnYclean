@@ -14,7 +14,7 @@ import { addPhoto, cancelOrder, createOrder, getClientOrder, listClientOrders, r
 import { isAllowedReturnUrl, type PaymentProvider, refreshPayment, startPayment } from '../services/payments';
 import { UPLOAD_DIR } from '../uploads';
 
-const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const PHOTO_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',

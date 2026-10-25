@@ -62,6 +62,12 @@ describe('dispatcher panel', () => {
     assert.equal((await get('/admin')).status, 200);
   });
 
+  it('cannot be shown in a frame on another site', async () => {
+    const res = await get('/admin');
+    assert.equal(res.headers.get('X-Frame-Options'), 'DENY');
+    assert.equal(res.headers.get('Content-Security-Policy'), "frame-ancestors 'none'");
+  });
+
   it('lists open orders and escapes client text', async () => {
     const clientId = addClient();
     const id = order(clientId);

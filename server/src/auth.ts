@@ -7,8 +7,13 @@ import { HttpError } from './errors';
 
 export type AppEnv = { Variables: { db: DB; user: User; token: string } };
 
+/** Sessions end this long after sign-in, so a lost phone or leaked token stops working. Signing in again is a code. */
+export const SESSION_DAYS = 180;
+const cutoff = () => new Date(Date.now() - SESSION_DAYS * 86_400_000).toISOString();
+
 export function createSession(db: DB, userId: number): string {
   const token = randomBytes(32).toString('hex');
+  db.prepare('DELETE FROM sessions WHERE created_at < ?').run(cutoff());
   db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
   return token;
 }
@@ -19,9 +24,9 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
     ? (c.var.db
         .prepare(
           `SELECT users.id, users.name, users.phone FROM sessions
-           JOIN users ON users.id = sessions.user_id WHERE sessions.token = ?`,
+           JOIN users ON users.id = sessions.user_id WHERE sessions.token = ? AND sessions.created_at >= ?`,
         )
-        .get(token) as User | undefined)
+        .get(token, cutoff()) as User | undefined)
     : undefined;
   if (!token || !user) throw new HttpError(401, 'unauthorized');
   c.set('user', user);

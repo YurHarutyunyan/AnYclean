@@ -1,5 +1,6 @@
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
@@ -11,7 +12,7 @@ import type { DB } from './db';
 import type { AppConfig } from '../../shared/types';
 import { HttpError } from './errors';
 import { authRoutes } from './routes/auth';
-import { orderRoutes } from './routes/orders';
+import { MAX_PHOTO_BYTES, orderRoutes } from './routes/orders';
 import { paymentRoutes } from './routes/payments';
 import { smsRoutes } from './routes/sms';
 import type { PaymentProvider } from './services/payments';
@@ -27,6 +28,7 @@ export function createApp(
     payments = null,
     smsSecret,
     adminPassword,
+    trustProxy = false,
   }: {
     log?: boolean;
     /** How sign-in codes are delivered (Telegram in production). */
@@ -38,18 +40,28 @@ export function createApp(
     /** Shared secret for the SMS provider's incoming-message webhook; no secret, no webhook. */
     smsSecret?: string;
     adminPassword?: string;
+    /** Behind a reverse proxy: take the client address from X-Forwarded-For (for sign-in code limits). */
+    trustProxy?: boolean;
   } = {},
 ) {
   const app = new Hono<AppEnv>();
-  if (log) app.use(logger());
+  // The SMS webhook secret travels in the query string; keep it out of the log.
+  if (log) app.use(logger((line, ...rest) => console.log(line.replace(/secret=[^&\s]*/g, 'secret=***'), ...rest)));
   app.use(cors());
+  // Bodies are parsed in memory, so cap their size first: a photo upload may be large, everything else is small.
+  const photoLimit = bodyLimit({
+    maxSize: MAX_PHOTO_BYTES + 64 * 1024,
+    onError: (c) => c.json({ error: 'photo_too_large' }, 413),
+  });
+  const smallLimit = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) });
+  app.use((c, next) => (/^\/orders\/[^/]+\/photos$/.test(c.req.path) ? photoLimit : smallLimit)(c, next));
   app.use(async (c, next) => {
     c.set('db', db);
     await next();
   });
 
   app.get('/health', (c) => c.json({ ok: true }));
-  app.route('/auth', authRoutes(codeSender, { showCode: showCodes }));
+  app.route('/auth', authRoutes(codeSender, { showCode: showCodes, trustProxy }));
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments));
   if (payments) app.route('/payments', paymentRoutes(payments));
@@ -57,6 +69,11 @@ export function createApp(
   // No password configured means no dispatcher panel.
   if (adminPassword) app.route('/admin', adminRoutes(adminPassword));
   // Photo names are random, so the URL itself is the access check for now.
+  app.use('/uploads/*', async (c, next) => {
+    await next();
+    // Uploaded bytes are not checked to be images: never let a browser guess another type.
+    c.header('X-Content-Type-Options', 'nosniff');
+  });
   app.use(
     '/uploads/*',
     serveStatic({ root: UPLOAD_DIR, rewriteRequestPath: (path) => path.replace(/^\/uploads/, '') }),

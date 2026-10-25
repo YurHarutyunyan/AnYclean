@@ -57,6 +57,12 @@ export function adminRoutes(password: string) {
       .use(basicAuth({ username: 'admin', password }))
       // Forms post with the browser's saved password, so reject posts coming from other sites.
       .use(csrf())
+      // One-click actions: don't let another site show the panel in a frame and trick a click.
+      .use(async (c, next) => {
+        await next();
+        c.header('X-Frame-Options', 'DENY');
+        c.header('Content-Security-Policy', "frame-ancestors 'none'");
+      })
       .get('/', (c) => {
         const show = c.req.query('show') === 'all' ? 'all' : 'open';
         return c.html(ordersPage(listAllOrders(c.var.db, { openOnly: show === 'open' }), show));

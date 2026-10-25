@@ -147,6 +147,18 @@ describe('reminders and replies', () => {
     assert.equal(getDispatchOrder(db, id).confirmation, 'pending');
     assert.deepEqual(await (await post('s3cret', ' 2 ')).json(), { ok: true, orderId: id });
     assert.equal(getDispatchOrder(db, id).confirmation, 'declined');
+
+    // The secret in the query string never reaches the request log.
+    const logged: string[] = [];
+    const log = console.log;
+    console.log = (...args: unknown[]) => void logged.push(args.join(' '));
+    try {
+      await createApp(db, { smsSecret: 's3cret', log: true }).request('/sms/inbound?secret=s3cret', { method: 'POST' });
+    } finally {
+      console.log = log;
+    }
+    assert.ok(logged.length > 0);
+    assert.ok(logged.every((l) => !l.includes('s3cret')));
   });
 });
 

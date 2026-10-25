@@ -74,6 +74,9 @@ type CodeRow = {
 const hash = (phone: string, code: string) => createHash('sha256').update(`${phone}:${code}`).digest('hex');
 const seconds = (now: Date) => Math.floor(now.getTime() / 1000);
 
+/** Phones with a send in progress: the limits are only saved after sending, so parallel requests must wait. */
+const sending = new Set<string>();
+
 export async function requestCode(
   db: DB,
   sender: CodeSender,
@@ -81,6 +84,7 @@ export async function requestCode(
   now = new Date(),
 ): Promise<{ code: string; resendAfter: number }> {
   const t = seconds(now);
+  if (sending.has(phone)) throw new HttpError(429, 'code_too_soon');
   const row = db.prepare('SELECT * FROM verification_codes WHERE phone = ?').get(phone) as CodeRow | undefined;
   if (row && t - row.sent_at < RESEND_AFTER_S) throw new HttpError(429, 'code_too_soon');
   const newHour = !row || t - row.hour_start >= 3600;
@@ -88,7 +92,8 @@ export async function requestCode(
 
   const code = String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
   // Send first: if delivery fails, the previous code (if any) stays valid and no limit is used up.
-  const { requestId } = await sender.send(phone, code);
+  sending.add(phone);
+  const { requestId } = await sender.send(phone, code).finally(() => sending.delete(phone));
   db.prepare(
     `INSERT INTO verification_codes (phone, code_hash, expires_at, attempts, sent_at, hour_start, sends_in_hour, request_id)
      VALUES (@phone, @hash, @expires, 0, @t, @hourStart, @sends, @requestId)

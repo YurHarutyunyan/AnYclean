@@ -15,11 +15,14 @@ npm test
 Customers sign in with their phone number: the server sends a 6-digit code through the
 [Telegram Gateway API](https://core.telegram.org/gateway) and the app verifies it. A new number is also asked for a name.
 Codes last 5 minutes, can be resent after 60 s (at most 5 per hour) and lock after 5 wrong attempts.
+One client address can request at most 30 codes an hour (each one is a paid Telegram message).
+Sessions end 180 days after sign-in.
 
 | Variable | Meaning |
 | --- | --- |
 | `TELEGRAM_GATEWAY_TOKEN` | Token from gateway.telegram.org. Without it codes are only printed in the server log. |
 | `SHOW_CODES=1` | Test mode: also return the code to the app (ignored when a Telegram token is set). |
+| `TRUST_PROXY=1` | Behind a reverse proxy or tunnel: take the client address from `X-Forwarded-For` (for the per-address limit). |
 
 ## Dispatching
 

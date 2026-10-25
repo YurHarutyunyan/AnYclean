@@ -49,6 +49,7 @@ export function testProvider(publicUrl: string): TestProvider {
 
 type PaymentRow = {
   id: number;
+  status: string;
   total: number;
   payment_method: string;
   payment_status: PaymentStatus;
@@ -58,7 +59,7 @@ type PaymentRow = {
 function row(db: DB, orderId: number, clientId?: number): PaymentRow {
   const r = db
     .prepare(
-      `SELECT id, total, payment_method, payment_status, payment_id FROM orders WHERE id = ?${clientId ? ' AND client_id = ?' : ''}`,
+      `SELECT id, status, total, payment_method, payment_status, payment_id FROM orders WHERE id = ?${clientId ? ' AND client_id = ?' : ''}`,
     )
     .get(...(clientId ? [orderId, clientId] : [orderId])) as PaymentRow | undefined;
   if (!r) throw new HttpError(404, 'not_found');
@@ -74,7 +75,11 @@ export async function startPayment(
   returnUrl: string,
 ): Promise<string> {
   const r = row(db, orderId, clientId);
-  if (r.payment_method !== 'card' || r.payment_status === 'paid' || r.payment_status === 'not_required') {
+  // An open payment may already be paid (notice missed): check before starting a second one and charging twice.
+  const paymentStatus = r.payment_status === 'pending' ? await refreshPayment(db, provider, orderId) : r.payment_status;
+  // A cancelled order is never charged.
+  const payable = r.payment_method === 'card' && paymentStatus !== 'paid' && paymentStatus !== 'not_required';
+  if (!payable || r.status === 'cancelled') {
     throw new HttpError(409, 'nothing_to_pay');
   }
   const { paymentId, url } = await provider.create({

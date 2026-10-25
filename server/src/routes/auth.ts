@@ -22,16 +22,39 @@ const verifySchema = z.object({
   name: z.string().trim().max(80).optional(),
 });
 
+/** Each code costs a Telegram message, so one address can't spray codes to many phones. Generous for mobile NAT. */
+export const CODES_PER_IP_PER_HOUR = 30;
+
 /**
  * Sign-in and sign-up are the same flow: ask for a code, then verify it.
  * A new phone also needs a name; without one, verify answers `name_required` and keeps the code valid.
  * `showCode` (test mode only) returns the code in the response so it can be shown in the app.
+ * `trustProxy`: the server is behind a reverse proxy, so the client address is the last X-Forwarded-For entry.
  */
-export function authRoutes(sender: CodeSender, { showCode = false } = {}) {
+export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = false } = {}) {
+  const sendsByIp = new Map<string, { start: number; count: number }>();
   return new Hono<AppEnv>()
     .post('/code', async (c) => {
       const body = z.object({ phone }).parse(await c.req.json());
-      const { code, resendAfter } = await requestCode(c.var.db, sender, body.phone);
+      const ip =
+        (trustProxy && c.req.header('X-Forwarded-For')?.split(',').pop()?.trim()) ||
+        (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket
+          ?.remoteAddress ||
+        'unknown';
+      const now = Date.now();
+      if (sendsByIp.size > 10_000) {
+        for (const [key, v] of sendsByIp) if (now - v.start >= 3_600_000) sendsByIp.delete(key);
+      }
+      const prev = sendsByIp.get(ip);
+      const used = prev && now - prev.start < 3_600_000 ? prev : { start: now, count: 0 };
+      sendsByIp.set(ip, used);
+      if (used.count >= CODES_PER_IP_PER_HOUR) throw new HttpError(429, 'too_many_codes');
+      // Counted before sending so parallel requests can't slip past; given back if no code goes out.
+      used.count++;
+      const { code, resendAfter } = await requestCode(c.var.db, sender, body.phone).catch((err) => {
+        used.count--;
+        throw err;
+      });
       return c.json({ channel: sender.channel, resendAfter, ...(showCode ? { devCode: code } : {}) });
     })
     .post('/verify', async (c) => {

@@ -74,6 +74,23 @@ describe('card payments', () => {
     assert.equal(retry.status, 200);
   });
 
+  it('does not start a second payment when the open one was already paid', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const first = await call('POST', `/orders/${json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    // Paid at the provider, but neither the return nor the notice reached us.
+    provider.complete(first.json.url.split('/').pop(), true);
+    const second = await call('POST', `/orders/${json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    assert.equal(second.json.error, 'nothing_to_pay');
+    assert.equal((await call('GET', `/orders/${json.id}`)).json.paymentStatus, 'paid');
+  });
+
+  it('does not take payment for a cancelled order', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    await call('POST', `/orders/${json.id}/cancel`);
+    const pay = await call('POST', `/orders/${json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    assert.equal(pay.json.error, 'nothing_to_pay');
+  });
+
   it('keeps cash orders out of payments and refuses other sites as return address', async () => {
     const cash = await call('POST', '/orders', order);
     assert.deepEqual([cash.json.paymentMethod, cash.json.paymentStatus], ['cash', 'not_required']);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import { createApp } from '../src/app';
+import { CODES_PER_IP_PER_HOUR } from '../src/routes/auth';
 import { openDb, type DB } from '../src/db';
 import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
 import type { CodeSender } from '../src/services/verification';
@@ -99,6 +100,42 @@ describe('auth', () => {
     app = createApp(db, { codeSender: sender, showCodes: true });
     const res = await call('POST', '/auth/code', { phone: '093000000' });
     assert.equal(res.json.devCode, sent.get('+37493000000'));
+  });
+
+  it('limits how many codes one address can send to different phones', async () => {
+    const from = (ip: string, phone: string) =>
+      app.request(
+        '/auth/code',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) },
+        { incoming: { socket: { remoteAddress: ip } } },
+      );
+    const phone = (i: number) => `0910${String(i).padStart(5, '0')}`;
+    for (let i = 0; i < CODES_PER_IP_PER_HOUR; i++) assert.equal((await from('10.0.0.1', phone(i))).status, 200);
+    const blocked = await from('10.0.0.1', phone(999));
+    assert.deepEqual([blocked.status, ((await blocked.json()) as { error: string }).error], [429, 'too_many_codes']);
+    assert.equal((await from('10.0.0.2', phone(999))).status, 200);
+
+    // Behind a proxy the address comes from the proxy's X-Forwarded-For entry, not the client-supplied ones.
+    app = createApp(db, { codeSender: sender, trustProxy: true });
+    const viaProxy = (i: number) =>
+      app.request('/auth/code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `${i}.1.1.1, 10.0.0.3` },
+        body: JSON.stringify({ phone: phone(1000 + i) }),
+      });
+    for (let i = 0; i < CODES_PER_IP_PER_HOUR; i++) assert.equal((await viaProxy(i)).status, 200);
+    assert.equal((await viaProxy(99)).status, 429);
+  });
+
+  it('ends sessions after 180 days', async () => {
+    const token = await register();
+    db.prepare("UPDATE sessions SET created_at = '2020-01-01T00:00:00.000Z'").run();
+    assert.equal((await call('GET', '/auth/me', undefined, token)).status, 401);
+  });
+
+  it('refuses oversized request bodies before reading them', async () => {
+    const big = await call('POST', '/auth/code', { phone: '091123456', pad: 'x'.repeat(100_000) });
+    assert.deepEqual([big.status, big.json.error], [413, 'too_large']);
   });
 
   it('logout invalidates the token', async () => {
@@ -205,6 +242,23 @@ describe('orders', () => {
     });
     assert.equal(res.status, 201);
     const { path } = (await res.json()) as { path: string };
-    assert.equal((await app.request(path)).status, 200);
+    const served = await app.request(path);
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get('X-Content-Type-Options'), 'nosniff');
+  });
+
+  it('refuses a photo over 10 MB without reading it', async () => {
+    const token = await register();
+    const { json } = await call('POST', '/orders', order, token);
+    const res = await app.request(`/orders/${json.id}/photos`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'multipart/form-data; boundary=x',
+        'Content-Length': String(11 * 1024 * 1024),
+      },
+      body: 'x',
+    });
+    assert.deepEqual([res.status, await res.json()], [413, { error: 'photo_too_large' }]);
   });
 });

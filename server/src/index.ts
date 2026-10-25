@@ -17,8 +17,10 @@ const publicUrl = (process.env.PUBLIC_URL || `http://localhost:${port}`).replace
 // Card payments: only the test provider exists until a bank or wallet contract is signed.
 const payments = process.env.PAYMENTS === 'test' ? testProvider(publicUrl) : null;
 const smsSecret = process.env.SMS_WEBHOOK_SECRET || undefined;
+// Set TRUST_PROXY=1 only when a reverse proxy (nginx, Caddy, a tunnel) sets X-Forwarded-For.
+const trustProxy = process.env.TRUST_PROXY === '1';
 const db = openDb();
-const app = createApp(db, { log: true, codeSender, showCodes, payments, smsSecret, adminPassword });
+const app = createApp(db, { log: true, codeSender, showCodes, payments, smsSecret, adminPassword, trustProxy });
 
 // Evening-before reminders to cleaners. Printed in the log until an SMS provider is connected.
 const notifier = consoleNotifier;

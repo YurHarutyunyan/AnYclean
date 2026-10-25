@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Havaqarar app icon: Masis and Sis in pink tuff on indigo ink. Full bleed, no transparency (iOS). -->
+  <defs>
+    <path id="ararat" d="M-400 796 L-60 790
+      C100 770 250 580 352 424 C382 378 402 348 424 340 C444 334 464 336 482 344
+      C522 364 562 424 602 486 C626 520 646 546 664 554
+      C692 534 718 500 744 474 C750 468 758 468 764 472
+      C802 506 862 586 942 656 C992 700 1060 734 1424 770
+      L1424 1424 L-400 1424 Z"/>
+    <clipPath id="ararat-clip"><use href="#ararat"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="#262A55"/>
+  <use href="#ararat" fill="#E4BBA9"/>
+  <!-- Snow caps: jagged bands clipped to the silhouette -->
+  <g clip-path="url(#ararat-clip)" fill="#FFFFFF">
+    <path d="M200 200 H700 V446 C660 446 630 444 612 452 C596 460 590 486 578 486 C562 486 556 452 530 450 C506 448 500 500 482 500 C466 500 462 460 440 456 C420 452 410 478 396 478 C384 478 380 452 360 450 L200 450 Z"/>
+    <path d="M680 380 H900 V520 C860 516 830 514 812 520 C800 526 798 544 788 544 C776 544 772 518 752 518 C736 518 730 534 720 534 C710 534 702 520 680 520 Z"/>
+  </g>
+</svg>

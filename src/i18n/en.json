@@ -181,6 +181,8 @@
     "invalid_photo": "This photo format isn't supported. Choose another photo.",
     "photo_too_large": "This photo is too large. Choose a smaller one.",
     "too_many_photos": "Too many photos for one order.",
+    "too_many_open_orders": "You already have 5 open orders. Wait until one is done or cancel one.",
+    "order_closed": "This order is already finished or cancelled.",
     "too_large": "Too much data in one go. Try again with less."
   },
   "a11y": {

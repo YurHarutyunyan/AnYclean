@@ -18,6 +18,9 @@ import { HttpError } from '../errors';
 /** How far ahead an order may be scheduled. */
 const MAX_DAYS_AHEAD = 15;
 export const MAX_PHOTOS_PER_ORDER = 30;
+/** Orders not yet done or cancelled, per client: stops one account flooding the dispatcher (and the photo store). */
+export const MAX_OPEN_ORDERS_PER_CLIENT = 5;
+const CLOSED = "('done', 'cancelled')";
 
 type OrderRow = {
   id: number;
@@ -103,6 +106,10 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
   const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null;
 
   return db.transaction(() => {
+    const { open } = db
+      .prepare(`SELECT COUNT(*) AS open FROM orders WHERE client_id = ? AND status NOT IN ${CLOSED}`)
+      .get(clientId) as { open: number };
+    if (open >= MAX_OPEN_ORDERS_PER_CLIENT) throw new HttpError(409, 'too_many_open_orders');
     const { lastInsertRowid } = db
       .prepare(
         `INSERT INTO orders (client_id, address, latitude, longitude, district, scheduled_at, apartment_size, hours,
@@ -238,6 +245,8 @@ function toDetail(db: DB, r: OrderRow): OrderDetail {
 export function addPhoto(db: DB, clientId: number, orderId: number, path: string) {
   const r = getRow(db, orderId);
   if (r.client_id !== clientId) throw new HttpError(404, 'not_found');
+  // Photos belong to a new order; otherwise cancel-and-reorder would bypass the open-order limit for uploads.
+  if (r.status === 'done' || r.status === 'cancelled') throw new HttpError(409, 'order_closed');
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM order_photos WHERE order_id = ?').get(orderId) as { n: number };
   if (n >= MAX_PHOTOS_PER_ORDER) throw new HttpError(400, 'too_many_photos');
   db.prepare('INSERT INTO order_photos (order_id, path) VALUES (?, ?)').run(orderId, path);

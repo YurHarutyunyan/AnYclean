@@ -4,7 +4,14 @@ import { beforeEach, describe, it } from 'node:test';
 import { createApp } from '../src/app';
 import { CODES_PER_IP_PER_HOUR } from '../src/routes/auth';
 import { openDb, type DB } from '../src/db';
-import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
+import {
+  addCleaner,
+  addPhoto,
+  assignCleaner,
+  MAX_OPEN_ORDERS_PER_CLIENT,
+  MAX_PHOTOS_PER_ORDER,
+  setStatus,
+} from '../src/services/orders';
 import type { CodeSender } from '../src/services/verification';
 
 let db: DB;
@@ -245,6 +252,40 @@ describe('orders', () => {
     const served = await app.request(path);
     assert.equal(served.status, 200);
     assert.equal(served.headers.get('X-Content-Type-Options'), 'nosniff');
+  });
+
+  it('allows at most 5 open orders per client', async () => {
+    const token = await register();
+    const ids: number[] = [];
+    for (let i = 0; i < MAX_OPEN_ORDERS_PER_CLIENT; i++) {
+      const res = await call('POST', '/orders', order, token);
+      assert.equal(res.status, 201);
+      ids.push(res.json.id);
+    }
+    const refused = await call('POST', '/orders', order, token);
+    assert.deepEqual([refused.status, refused.json.error], [409, 'too_many_open_orders']);
+    // Another client is not affected.
+    assert.equal((await call('POST', '/orders', order, await register('091999999', 'Mariam'))).status, 201);
+    // Cancelled and finished orders free a place.
+    await call('POST', `/orders/${ids[0]}/cancel`, undefined, token);
+    assert.equal((await call('POST', '/orders', order, token)).status, 201);
+    addCleaner(db, 'Lusine', '+37491000000');
+    assignCleaner(db, ids[1], 1);
+    setStatus(db, ids[1], 'on_the_way');
+    setStatus(db, ids[1], 'in_progress');
+    setStatus(db, ids[1], 'done');
+    assert.equal((await call('POST', '/orders', order, token)).status, 201);
+    assert.equal((await call('POST', '/orders', order, token)).json.error, 'too_many_open_orders');
+  });
+
+  it('allows at most 30 photos per order, and none on a closed order', async () => {
+    const token = await register();
+    const { json } = await call('POST', '/orders', order, token);
+    for (let i = 0; i < MAX_PHOTOS_PER_ORDER; i++) addPhoto(db, 1, json.id, `/uploads/${i}.jpg`);
+    assert.throws(() => addPhoto(db, 1, json.id, '/uploads/x.jpg'), { code: 'too_many_photos' });
+    const other = await call('POST', '/orders', order, token);
+    await call('POST', `/orders/${other.json.id}/cancel`, undefined, token);
+    assert.throws(() => addPhoto(db, 1, other.json.id, '/uploads/y.jpg'), { code: 'order_closed' });
   });
 
   it('refuses a photo over 10 MB without reading it', async () => {

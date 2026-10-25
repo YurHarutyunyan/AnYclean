@@ -53,9 +53,15 @@ if [ -z "$api_up" ]; then
   exit 1
 fi
 
+# A new tunnel address can take up to a minute to appear in DNS. Ask Cloudflare's DNS directly, so a
+# "not found" cached by this computer's resolver during the first seconds doesn't hide it.
 tunnel_up=""
-for _ in $(seq 1 20); do
-  if curl -sf --max-time 5 "$API/health" >/dev/null; then tunnel_up=1; break; fi
+for _ in $(seq 1 60); do
+  if curl -sf --max-time 5 --doh-url https://1.1.1.1/dns-query "$API/health" >/dev/null 2>&1 ||
+    curl -sf --max-time 5 "$API/health" >/dev/null 2>&1; then
+    tunnel_up=1
+    break
+  fi
   sleep 1
 done
 if [ -z "$tunnel_up" ]; then
@@ -72,4 +78,4 @@ echo
 
 # Values set here win over the local-network address in .env. --clear drops the bundler cache,
 # so the app doesn't keep the API address inlined from an earlier run.
-EXPO_PUBLIC_API_URL="$API" npx expo start --tunnel --clear
+EXPO_PUBLIC_API_URL="$API" npx expo start --tunnel --clear --port "${EXPO_PORT:-8081}"

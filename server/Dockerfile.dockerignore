@@ -1,0 +1,10 @@
+# The build context is the repository root; send only what the image needs.
+*
+!server
+!shared
+server/node_modules
+server/data
+server/uploads
+server/dist
+**/.env
+**/__tests__

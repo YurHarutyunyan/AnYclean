@@ -1,0 +1,14 @@
+# Litestream sends every change of the database to S3-compatible storage (Cloudflare R2, Backblaze B2,
+# Hetzner, AWS...) within seconds. Keys come from LITESTREAM_ACCESS_KEY_ID / LITESTREAM_SECRET_ACCESS_KEY
+# in deploy/.env; the $VARIABLES below are filled in from the same file.
+dbs:
+  - path: /data/havaqarar.db
+    replicas:
+      - type: s3
+        bucket: $LITESTREAM_BUCKET
+        path: havaqarar.db
+        endpoint: $LITESTREAM_ENDPOINT
+        region: $LITESTREAM_REGION
+        # A full copy every day; keep a week of history to restore from.
+        snapshot-interval: 24h
+        retention: 168h

@@ -1,0 +1,21 @@
+# Caddy gets and renews the HTTPS certificate for $DOMAIN by itself (the domain must point at this server).
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# Only where the API didn't set its own (the panel sends DENY and a CSP itself).
+		?X-Frame-Options "DENY"
+		-Server
+	}
+
+	# Caddy puts the visitor's address last in X-Forwarded-For, which the API reads with TRUST_PROXY=1.
+	reverse_proxy api:3000
+}

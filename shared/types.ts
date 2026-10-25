@@ -1,0 +1,66 @@
+import type { ApartmentSize } from './pricing';
+
+export const ORDER_STATUSES = ['searching', 'assigned', 'on_the_way', 'in_progress', 'done', 'cancelled'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** The happy path, in order. `cancelled` can only follow the first two. */
+export const STATUS_FLOW: OrderStatus[] = ['searching', 'assigned', 'on_the_way', 'in_progress', 'done'];
+
+export const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  searching: ['assigned', 'cancelled'],
+  assigned: ['assigned', 'on_the_way', 'cancelled'],
+  on_the_way: ['in_progress'],
+  in_progress: ['done'],
+  done: [],
+  cancelled: [],
+};
+
+export const CANCELLABLE: OrderStatus[] = ['searching', 'assigned'];
+
+export function isFinal(status: OrderStatus): boolean {
+  return status === 'done' || status === 'cancelled';
+}
+
+export type User = { id: number; name: string; phone: string };
+export type AuthResponse = { token: string; user: User };
+
+export type Cleaner = { id: number; name: string; phone: string; rating: number };
+
+export type OrderSummary = {
+  id: number;
+  status: OrderStatus;
+  address: string;
+  scheduledAt: string | null;
+  hours: number;
+  total: number;
+  createdAt: string;
+};
+
+export type OrderEvent = { status: OrderStatus; at: string };
+
+export type OrderDetail = OrderSummary & {
+  apartmentSize: ApartmentSize;
+  deep: boolean;
+  windows: boolean;
+  notes: string;
+  rate: number;
+  weekendSurcharge: number;
+  cleaner: Cleaner | null;
+  events: OrderEvent[];
+  /** Server paths such as /uploads/abc.jpg */
+  photos: string[];
+  rating: number | null;
+  ratingComment: string | null;
+};
+
+export type CreateOrderBody = {
+  address: string;
+  scheduledAt: string | null;
+  apartmentSize: ApartmentSize;
+  hours: number;
+  deep: boolean;
+  windows: boolean;
+  notes: string;
+};
+
+export type ApiErrorBody = { error: string };

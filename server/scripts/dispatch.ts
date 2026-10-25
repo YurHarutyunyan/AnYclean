@@ -1,0 +1,64 @@
+// Interim dispatcher tool until the dispatcher panel exists (see backlog).
+// Usage: npm run dispatch -- <command> [args]
+import { openDb } from '../src/db';
+import { HttpError } from '../src/errors';
+import { addCleaner, assignCleaner, listAllOrders, listCleaners, setStatus } from '../src/services/orders';
+
+const USAGE = `Commands:
+  orders                              list all orders
+  cleaners                            list cleaners
+  add-cleaner <name> <phone>          add a cleaner
+  assign <orderId> <cleanerId>        assign a cleaner (status → assigned)
+  status <orderId> <status>           on_the_way | in_progress | done | cancelled`;
+
+const STATUSES = ['on_the_way', 'in_progress', 'done', 'cancelled'] as const;
+
+const db = openDb();
+const [command, ...args] = process.argv.slice(2);
+
+try {
+  switch (command) {
+    case 'orders':
+      console.table(
+        listAllOrders(db).map((o) => ({
+          id: o.id,
+          status: o.status,
+          client: `${o.clientName} ${o.clientPhone}`,
+          address: o.address,
+          when: o.scheduledAt ?? 'ASAP',
+          hours: o.hours,
+          total: o.total,
+          cleaner: o.cleanerId ?? '',
+        })),
+      );
+      break;
+    case 'cleaners':
+      console.table(listCleaners(db));
+      break;
+    case 'add-cleaner': {
+      const [name, phone] = args;
+      if (!name || !phone) throw new Error(USAGE);
+      console.log(`Cleaner #${addCleaner(db, name, phone)} added`);
+      break;
+    }
+    case 'assign': {
+      const [orderId, cleanerId] = args.map(Number);
+      assignCleaner(db, orderId, cleanerId);
+      console.log(`Order #${orderId} assigned to cleaner #${cleanerId}`);
+      break;
+    }
+    case 'status': {
+      const orderId = Number(args[0]);
+      const status = STATUSES.find((s) => s === args[1]);
+      if (!status) throw new Error(USAGE);
+      setStatus(db, orderId, status);
+      console.log(`Order #${orderId} → ${status}`);
+      break;
+    }
+    default:
+      console.log(USAGE);
+  }
+} catch (err) {
+  console.error(err instanceof HttpError ? `Error: ${err.code}` : (err as Error).message);
+  process.exitCode = 1;
+}

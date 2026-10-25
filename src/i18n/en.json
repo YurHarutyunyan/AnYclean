@@ -1,0 +1,186 @@
+{
+  "appName": "Havaqarar",
+  "common": {
+    "retry": "Try again",
+    "stepN": "Step {{n}}"
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "loginSubtitle": "Sign in to order a cleaning",
+    "registerTitle": "Create account",
+    "registerSubtitle": "Sign up in a few seconds",
+    "name": "Name",
+    "phone": "Phone number",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "login": "Sign in",
+    "register": "Sign up",
+    "noAccount": "Don't have an account?",
+    "haveAccount": "Already have an account?",
+    "logout": "Log out",
+    "phonePlaceholder": "+374 XX XXXXXX",
+    "mockNotice": "Test mode: any phone and password work, even empty ones."
+  },
+  "home": {
+    "hello": "Hello",
+    "helloName": "Hello, {{name}}",
+    "title": "A clean home, effortlessly",
+    "subtitle": "Book a professional cleaner in a few taps",
+    "cta": "Order cleaning",
+    "howItWorks": "How it works",
+    "how1": "Tell us the size of your home",
+    "how2": "Choose the hours and the time",
+    "how3": "A cleaner comes to you",
+    "myOrders": "My orders"
+  },
+  "photos": {
+    "title": "Photos (optional)",
+    "hint": "Photos help the cleaner prepare. Add as many as you like.",
+    "gallery": "Gallery",
+    "camera": "Camera",
+    "permissionDenied": "Photos can't be added without permission",
+    "photoN": "Photo {{n}}",
+    "removePhoto": "Remove photo {{n}}"
+  },
+  "order": {
+    "title": "New order",
+    "submit": "Order · {{price}}",
+    "priceCalc": "{{hours}} h × {{rate}}",
+    "address": "Address",
+    "addressPlaceholder": "City, street, building, apartment",
+    "when": "When",
+    "asap": "As soon as possible",
+    "schedule": "Pick a time",
+    "asapHint": "We'll send the nearest available cleaner and let you know when they're on the way.",
+    "weekendNote": "Saturdays and Sundays cost 10% more",
+    "size": "Apartment",
+    "sizeHint": "Number of rooms: we'll suggest how many hours it takes",
+    "sizes": {
+      "studio": "Studio",
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4plus": "4+"
+    },
+    "sizesLong": {
+      "studio": "Studio",
+      "1": "1 room",
+      "2": "2 rooms",
+      "3": "3 rooms",
+      "4plus": "4+ rooms"
+    },
+    "addons": {
+      "deep": "Deep cleaning",
+      "windows": "Window washing"
+    },
+    "addonHours_one": "+{{count}} hour",
+    "addonHours_other": "+{{count}} hours",
+    "hours": "Hours",
+    "hoursHint": "Choose the apartment size for a suggestion",
+    "suggested_one": "We suggest {{count}} hour",
+    "suggested_other": "We suggest {{count}} hours",
+    "hoursShort_one": "{{count}} h",
+    "hoursShort_other": "{{count}} h",
+    "included": "What's included",
+    "includedHint": "Every cleaning, at no extra cost",
+    "notes": "Notes (optional)",
+    "notesPlaceholder": "Door code, floor, pets…",
+    "paymentNote": "Pay the cleaner in cash or by card after the cleaning.",
+    "needSize": "Choose the apartment size",
+    "needAddress": "Enter the address",
+    "needTime": "Pick a time"
+  },
+  "time": {
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+  },
+  "status": {
+    "title": "Order #{{id}}",
+    "progress": "Progress",
+    "details": "Details",
+    "weekend": "Weekend surcharge (10%)",
+    "total": "Total",
+    "call": "Call {{name}}",
+    "home": "Home",
+    "cancel": "Cancel order",
+    "cancelConfirm": "Cancel this order?",
+    "keep": "Keep",
+    "cancelYes": "Yes, cancel",
+    "rate": "How was the cleaning?",
+    "thanks": "Thanks for your rating!",
+    "stars_one": "{{count}} star",
+    "stars_other": "{{count}} stars",
+    "comment": "Comment (optional)",
+    "commentPlaceholder": "What went well, what could be better",
+    "sendRating": "Send rating",
+    "searching": {
+      "short": "Finding a cleaner",
+      "title": "Finding a cleaner…",
+      "text": "We'll assign a cleaner shortly. You can leave this screen."
+    },
+    "assigned": {
+      "short": "Cleaner assigned",
+      "title": "Your cleaner is assigned",
+      "text": "They'll head to you at the agreed time."
+    },
+    "on_the_way": {
+      "short": "On the way",
+      "title": "Your cleaner is on the way",
+      "text": "Please make sure someone can open the door."
+    },
+    "in_progress": {
+      "short": "Cleaning",
+      "title": "Cleaning in progress",
+      "text": "Time since the cleaner started:"
+    },
+    "done": {
+      "short": "Done",
+      "title": "All clean!",
+      "text": "The cleaning is finished. Thank you for choosing us."
+    },
+    "cancelled": {
+      "short": "Cancelled",
+      "title": "Order cancelled",
+      "text": "You can place a new order at any time."
+    },
+    "notes": "Notes"
+  },
+  "errors": {
+    "network": "Can't reach the server. Check your connection and try again.",
+    "server_error": "Something went wrong. Please try again.",
+    "invalid_input": "Please check the entered data",
+    "invalid_phone": "Enter a valid phone number",
+    "invalid_credentials": "Wrong phone number or password",
+    "phone_taken": "An account with this phone number already exists",
+    "name_required": "Enter your name",
+    "password_required": "Enter your password",
+    "password_short_one": "At least {{count}} character",
+    "password_short_other": "At least {{count}} characters",
+    "password_mismatch": "Passwords don't match",
+    "invalid_hours": "Choose between 2 and 10 hours",
+    "invalid_time": "This time is no longer available, pick another",
+    "invalid_transition": "The order has already moved on and can't be changed",
+    "not_found": "Order not found",
+    "unauthorized": "Please sign in again",
+    "not_done": "You can rate after the cleaning",
+    "already_rated": "Already rated"
+  },
+  "a11y": {
+    "increase": "Increase {{item}}",
+    "decrease": "Decrease {{item}}",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
+  },
+  "included": {
+    "dust": "Dusting all surfaces and furniture",
+    "floors": "Vacuuming and mopping all floors",
+    "kitchen": "Kitchen countertops, stove top and sink",
+    "bathroom": "Bathroom and toilet cleaning and disinfection",
+    "glass": "Glass doors and tables",
+    "mirrors": "Mirrors and shiny surfaces",
+    "beds": "Making the beds",
+    "trash": "Taking out the trash"
+  }
+}

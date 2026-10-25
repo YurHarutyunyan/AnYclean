@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "havaqarar",
+    "name": "Havaqarar",
     "slug": "havaqarar",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,7 +19,26 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Havaqarar needs access to your photos so you can show us your rooms.",
+          "cameraPermission": "Havaqarar needs the camera so you can photograph your rooms."
+        }
+      ],
+      "expo-image",
+      "expo-secure-store",
+      "expo-font"
+    ],
+    "scheme": "havaqarar",
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }

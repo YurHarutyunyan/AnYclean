@@ -1,0 +1,65 @@
+import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+
+import { Icon, IconName } from '@/components/Icon';
+import { colors, continuous, font, radius, spacing } from '@/theme';
+
+type Props = {
+  label: string;
+  onPress: () => void;
+  variant?: 'primary' | 'secondary';
+  icon?: IconName;
+  disabled?: boolean;
+  loading?: boolean;
+  style?: StyleProp<ViewStyle>;
+};
+
+export function Button({ label, onPress, variant = 'primary', icon, disabled, loading, style }: Props) {
+  const primary = variant === 'primary';
+  const inactive = disabled || loading;
+  const fg = primary ? colors.onPrimary : colors.primaryDark;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: inactive, busy: loading }}
+      onPress={onPress}
+      disabled={inactive}
+      style={({ pressed }) => [
+        styles.base,
+        primary ? styles.primary : styles.secondary,
+        inactive && (primary ? styles.primaryDisabled : styles.secondaryDisabled),
+        pressed && styles.pressed,
+        style,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <View style={styles.content}>
+          {icon ? <Icon name={icon} size={18} color={fg} /> : null}
+          <Text style={[styles.label, { color: fg }]} numberOfLines={1}>
+            {label}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  base: {
+    minHeight: 52,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...continuous,
+  },
+  content: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  primary: { backgroundColor: colors.primary },
+  primaryDisabled: { backgroundColor: colors.disabled },
+  secondary: { backgroundColor: colors.primarySoft },
+  secondaryDisabled: { opacity: 0.5 },
+  pressed: { opacity: 0.8 },
+  label: { fontSize: font.lg, fontWeight: '600' },
+});

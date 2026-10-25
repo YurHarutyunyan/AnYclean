@@ -1,7 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { SymbolView, SFSymbol } from 'expo-symbols';
 import { ComponentProps } from 'react';
-import { ColorValue } from 'react-native';
 
 type MaterialName = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -57,7 +56,7 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color: ColorValue }) {
+export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color: string }) {
   const icon = ICONS[name];
   if (process.env.EXPO_OS === 'ios') {
     return <SymbolView name={icon.sf} tintColor={color} size={size} resizeMode="scaleAspectFit" />;

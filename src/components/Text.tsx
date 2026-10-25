@@ -1,7 +1,14 @@
 // Drop-in replacement for React Native's Text and TextInput that use the app fonts.
 // Styles keep using fontWeight; it is turned into the matching font file here,
 // because Android can't synthesize weights for custom fonts.
-import { Text as RNText, TextInput as RNTextInput, StyleSheet, type TextProps, type TextInputProps } from 'react-native';
+import {
+  Text as RNText,
+  TextInput as RNTextInput,
+  StyleSheet,
+  type TextInputInstance,
+  type TextInputProps,
+  type TextProps,
+} from 'react-native';
 
 import { useTranslation } from 'react-i18next';
 
@@ -42,7 +49,7 @@ export function Text({ style, ...props }: TextProps) {
   return <RNText {...props} style={withFont(style, i18n.language)} />;
 }
 
-export function TextInput({ style, ref, ...props }: TextInputProps & { ref?: React.Ref<RNTextInput> }) {
+export function TextInput({ style, ref, ...props }: TextInputProps & { ref?: React.Ref<TextInputInstance> }) {
   const { i18n } = useTranslation();
   return <RNTextInput ref={ref} {...props} style={withFont(style, i18n.language)} />;
 }

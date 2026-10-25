@@ -1,6 +1,6 @@
 // Sign-in and sign-up in one flow: phone number → code from Telegram → (name, for a new account).
 import { useEffect, useRef, useState } from 'react';
-import { TextInput } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { isValidPhone } from '@shared/validation';
@@ -27,8 +27,8 @@ export default function Login() {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const codeRef = useRef<TextInput>(null);
-  const nameRef = useRef<TextInput>(null);
+  const codeRef = useRef<TextInputInstance>(null);
+  const nameRef = useRef<TextInputInstance>(null);
   // Set while a code is being checked, so a second change event (iOS autofill can send two) doesn't check it again.
   const verifying = useRef(false);
 

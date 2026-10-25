@@ -4,7 +4,7 @@ import {
   Pressable,
   StyleProp,
   StyleSheet,
-  type TextInput as RNTextInput,
+  type TextInputInstance,
   TextInputProps,
   View,
   ViewStyle,
@@ -183,7 +183,7 @@ type FieldProps = TextInputProps & {
   label: string;
   error?: string;
   hint?: string;
-  ref?: Ref<RNTextInput>;
+  ref?: Ref<TextInputInstance>;
   inputStyle?: TextInputProps['style'];
 };
 
@@ -216,7 +216,7 @@ type CodeInputProps = Omit<TextInputProps, 'value' | 'onChangeText'> & {
   length: number;
   /** Outlines the boxes in red, e.g. after a wrong code. */
   invalid?: boolean;
-  ref?: Ref<RNTextInput>;
+  ref?: Ref<TextInputInstance>;
 };
 
 /**

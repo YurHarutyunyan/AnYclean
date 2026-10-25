@@ -10,6 +10,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Expo SDK 58 needs Node 22.13+. Switch to the version in .nvmrc when nvm is installed.
+if [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ] && [ -s "$HOME/.nvm/nvm.sh" ]; then
+  set +u
+  . "$HOME/.nvm/nvm.sh"
+  nvm use >/dev/null
+  set -u
+fi
+
 PORT="${PORT:-3100}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-$(openssl rand -hex 6)}"
 LOGS="$(mktemp -d)"

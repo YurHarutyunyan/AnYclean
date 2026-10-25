@@ -14,6 +14,7 @@ import {
 } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
+import { notifyOrder } from './push';
 
 /** How far ahead an order may be scheduled. */
 const MAX_DAYS_AHEAD = 15;
@@ -294,17 +295,25 @@ export function assignCleaner(db: DB, orderId: number, cleanerId: number) {
     ).run(cleanerId, orderId);
     addEvent(db, orderId, 'assigned');
   })();
+  notifyOrder(db, orderId, 'assigned');
 }
 
-/** Moves an order along the flow. Assigning goes through assignCleaner, cancelling through cancelOrder. */
+/**
+ * Moves an order along the flow (dispatcher). Assigning goes through assignCleaner; the client cancels through
+ * cancelOrder. The client gets a push notification, including when the dispatcher cancels.
+ */
 export function setStatus(db: DB, orderId: number, to: Exclude<OrderStatus, 'assigned' | 'searching'>) {
   const r = getRow(db, orderId);
   assertTransition(r, to);
-  if (to === 'cancelled') return markCancelled(db, orderId);
-  db.transaction(() => {
-    db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, orderId);
-    addEvent(db, orderId, to);
-  })();
+  if (to === 'cancelled') {
+    markCancelled(db, orderId);
+  } else {
+    db.transaction(() => {
+      db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, orderId);
+      addEvent(db, orderId, to);
+    })();
+  }
+  notifyOrder(db, orderId, to);
 }
 
 /** Working hours per weekday (0 = Sunday), as [from, to] in whole hours, Yerevan time. Missing day = day off. */

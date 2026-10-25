@@ -4,6 +4,7 @@ import { normalizePhone } from '../../shared/validation';
 import { openDb } from '../src/db';
 import { HttpError } from '../src/errors';
 import { addCleaner, assignCleaner, listAllOrders, listCleaners, setStatus } from '../src/services/orders';
+import { expoTransport, pushIdle, setPushTransport } from '../src/services/push';
 
 const USAGE = `Commands:
   orders                              list all orders
@@ -15,6 +16,8 @@ const USAGE = `Commands:
 const STATUSES = ['on_the_way', 'in_progress', 'done', 'cancelled'] as const;
 
 const db = openDb();
+// Assigning and status changes notify the client, as in the panel.
+setPushTransport(db, expoTransport({ accessToken: process.env.EXPO_ACCESS_TOKEN || undefined }));
 const [command, ...args] = process.argv.slice(2);
 
 try {
@@ -66,3 +69,4 @@ try {
   console.error(err instanceof HttpError ? `Error: ${err.code}` : (err as Error).message);
   process.exitCode = 1;
 }
+await pushIdle(db);

@@ -94,6 +94,25 @@ panel shows "refund needed".
 | `PUBLIC_URL` | This server's public address (default `http://localhost:PORT`). |
 | `APP_WEB_ORIGINS` | Comma-separated web addresses of the app, e.g. `https://havaqarar.am,http://192.168.15.81:8081`. Their pages may be the return page after paying, besides app links and localhost. |
 
+## Push notifications
+
+After the first order the app asks to allow notifications and registers its Expo push token with
+`POST /push/tokens` `{ token, language }` (signed in; `language` is `hy|ru|en`, the app's language, sent again when it
+changes). `DELETE /push/tokens` `{ token }` removes it; the app does that before signing out, and the token is also
+dropped when its session ends (sign-out, the 180-day expiry) or the account is deleted. A phone has one token, so it
+belongs to whoever signed in on it last.
+
+The client is told, in each phone's language, when a cleaner is assigned (with her name, also on reassigning), is on
+the way, starts, finishes (asking for a rating), when the dispatcher cancels the order (not when the client does),
+and when a card payment goes through or fails. Tapping opens the order. Sending goes through the
+[Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/) in the background (batches of
+100); a failed push is only logged. Tokens Expo reports as `DeviceNotRegistered` (app uninstalled) are dropped, at
+once from the ticket or from the delivery receipt checked every 15 minutes.
+
+| Variable | Meaning |
+| --- | --- |
+| `EXPO_ACCESS_TOKEN` | Needed only once "enhanced push security" is on for the project in the Expo dashboard. |
+
 Data lives in `data/havaqarar.db` and photos in `uploads/` (both git-ignored; `DB_FILE` and `UPLOAD_DIR` move them).
 
 ## Production

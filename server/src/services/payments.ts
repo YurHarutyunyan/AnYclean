@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import type { PaymentStatus } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
+import { notifyOrder } from './push';
 
 export type ProviderStatus = 'pending' | 'paid' | 'failed';
 
@@ -120,11 +121,20 @@ export async function refreshPayment(db: DB, provider: PaymentProvider, orderId:
   const status = await provider.status(r.payment_id);
   if (status === 'pending') return 'pending';
   // The order's status is read in the same statement, so a cancel that lands meanwhile is not missed.
-  db.prepare(
-    `UPDATE orders SET payment_status = CASE WHEN ? = 'paid' AND status = 'cancelled' THEN 'refund_due' ELSE ? END
-     WHERE id = ? AND payment_id = ?`,
-  ).run(status, status, orderId, r.payment_id);
-  return row(db, orderId).payment_status;
+  // Only the request that actually changes the status tells the client (the return page and the provider's
+  // notice often check at the same moment).
+  const { changes } = db
+    .prepare(
+      `UPDATE orders SET payment_status = CASE WHEN ? = 'paid' AND status = 'cancelled' THEN 'refund_due' ELSE ? END
+       WHERE id = ? AND payment_id = ? AND payment_status = ?`,
+    )
+    .run(status, status, orderId, r.payment_id, r.payment_status);
+  const now = row(db, orderId).payment_status;
+  if (changes && now !== r.payment_status) {
+    if (now === 'paid') notifyOrder(db, orderId, 'paid');
+    if (now === 'failed') notifyOrder(db, orderId, 'payment_failed');
+  }
+  return now;
 }
 
 export function findPayment(db: DB, paymentId: string): { orderId: number; returnUrl: string | null } | null {

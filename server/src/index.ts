@@ -3,6 +3,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app';
 import { openDb } from './db';
 import { testProvider } from './services/payments';
+import { checkReceipts, expoTransport } from './services/push';
 import { consoleNotifier, sendReminders } from './services/reminders';
 import { devSender, telegramSender } from './services/verification';
 import { checkStartup } from './startup';
@@ -25,6 +26,10 @@ const webOrigins = (process.env.APP_WEB_ORIGINS ?? '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
+
+// Push notifications through the Expo push service. The access token is needed only when "enhanced push
+// security" is on for the project in the Expo dashboard.
+const push = expoTransport({ accessToken: process.env.EXPO_ACCESS_TOKEN || undefined });
 
 const startup = checkStartup({
   production: process.env.NODE_ENV === 'production',
@@ -49,7 +54,11 @@ const app = createApp(db, {
   trustProxy,
   publicUrl,
   webOrigins,
+  push,
 });
+
+// Delivery receipts of push notifications: drop the tokens of phones that uninstalled the app.
+setInterval(() => checkReceipts(db).catch((err) => console.error('Push receipts failed', err)), 15 * 60_000);
 
 // Reminders to cleaners. Printed in the log until an SMS provider is connected.
 const notifier = consoleNotifier;

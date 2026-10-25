@@ -16,6 +16,7 @@ import {
 import { NotoSerif_600SemiBold, NotoSerif_700Bold } from '@expo-google-fonts/noto-serif';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
@@ -30,6 +31,11 @@ import { colors, cyrillicFonts, fonts, MAX_CONTENT_WIDTH } from '@/theme';
 // On the web, if this page was opened as an in-app browser popup and has just been redirected back to the app,
 // this hands the result to the opener and closes the popup. Otherwise it does nothing.
 if (Platform.OS === 'web') WebBrowser.maybeCompleteAuthSession();
+
+// Keep the ink splash up until the first real screen can draw, then fade it out,
+// so the launch doesn't flash a blank loading screen in between.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 250, fade: true });
 
 export default function RootLayout() {
   const { t, i18n } = useTranslation();
@@ -67,7 +73,13 @@ export default function RootLayout() {
   // Wait for the saved session so a signed-in user doesn't see the login screen flash,
   // for the saved language so the first screen isn't shown in the wrong one,
   // and for the fonts (if they fail to load, the system font is used instead).
-  if (status === 'loading' || !languageReady || (!fontsLoaded && !fontError)) {
+  const ready = status !== 'loading' && languageReady && (fontsLoaded || !!fontError);
+
+  useEffect(() => {
+    if (ready) SplashScreen.hide();
+  }, [ready]);
+
+  if (!ready) {
     return (
       <View style={[styles.outer, { justifyContent: 'center' }]}>
         <ActivityIndicator color={colors.primary} size="large" />

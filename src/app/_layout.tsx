@@ -1,4 +1,4 @@
-import '@/i18n';
+import { restoreLanguage } from '@/i18n';
 
 import {
   NotoSansArmenian_400Regular,
@@ -10,7 +10,7 @@ import { NotoSerifArmenian_600SemiBold, NotoSerifArmenian_700Bold } from '@expo-
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -33,13 +33,22 @@ export default function RootLayout() {
     NotoSerifArmenian_700Bold,
   });
 
+  const [languageReady, setLanguageReady] = useState(false);
+
   useEffect(() => {
     bootstrap();
   }, [bootstrap]);
 
+  useEffect(() => {
+    restoreLanguage()
+      .catch(console.warn)
+      .finally(() => setLanguageReady(true));
+  }, []);
+
   // Wait for the saved session so a signed-in user doesn't see the login screen flash,
+  // for the saved language so the first screen isn't shown in the wrong one,
   // and for the fonts (if they fail to load, the system font is used instead).
-  if (status === 'loading' || (!fontsLoaded && !fontError)) {
+  if (status === 'loading' || !languageReady || (!fontsLoaded && !fontError)) {
     return (
       <View style={[styles.outer, { justifyContent: 'center' }]}>
         <ActivityIndicator color={colors.primary} size="large" />

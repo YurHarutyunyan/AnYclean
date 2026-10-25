@@ -83,4 +83,10 @@ panel shows "refund needed".
 | `PUBLIC_URL` | This server's public address (default `http://localhost:PORT`). |
 | `APP_WEB_ORIGINS` | Comma-separated web addresses of the app, e.g. `https://havaqarar.am,http://192.168.15.81:8081`. Their pages may be the return page after paying, besides app links and localhost. |
 
-Data lives in `data/havaqarar.db` and photos in `uploads/` (both git-ignored).
+Data lives in `data/havaqarar.db` and photos in `uploads/` (both git-ignored; `DB_FILE` and `UPLOAD_DIR` move them).
+
+## Production
+
+`deploy/` has the Docker setup (API, Caddy for HTTPS, Litestream backups) and `deploy/DEPLOY.md` the steps.
+With `NODE_ENV=production` (set in the image) the server refuses to start unless `ADMIN_PASSWORD` has at least
+16 characters. It prints a loud warning when `SHOW_CODES=1` is used with a public `PUBLIC_URL`.

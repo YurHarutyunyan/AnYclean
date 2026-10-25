@@ -22,14 +22,14 @@ Status: `todo` · `doing` · `done` · `blocked (owner)`
 
 | # | Item | Agent | Status |
 |---|------|-------|--------|
-| B1 | Deploy kit: Dockerfile, Caddy (HTTPS), Litestream backups, `.env.example`, DEPLOY.md, health checks | developer | todo |
+| B1 | Deploy kit: Dockerfile, Caddy (HTTPS), Litestream backups, `.env.example`, DEPLOY.md, health checks | developer | done |
 | B2 | Photo storage outside the server disk (S3-compatible), with cleanup of orphaned files | developer | todo |
 | B3 | Error tracking and uptime monitoring hooks (Sentry DSN optional via env) | developer | todo |
 | B4 | Store-ready app config: bundle ids, `eas.json` build profiles, version numbers | developer | todo |
 | B5 | App icon and splash screen in the tuff/ink identity | designer | todo |
 | B6 | Store listings: descriptions and screenshots in hy/ru/en | ui-ux, designer | todo |
 | B7 | Domain, VPS, Apple and Google developer accounts, Google 14-day closed test | owner | blocked (owner) |
-| B8 | `npm run remote` survives Expo tunnel drops (auto-restart Expo when its tunnel fails) | developer | todo |
+| B8 | `npm run remote` survives Expo tunnel drops (auto-restart Expo when its tunnel fails) | developer | done |
 
 ## C. Legal and store requirements
 

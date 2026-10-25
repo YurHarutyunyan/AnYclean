@@ -5,6 +5,7 @@ import { openDb } from './db';
 import { testProvider } from './services/payments';
 import { consoleNotifier, sendReminders } from './services/reminders';
 import { devSender, telegramSender } from './services/verification';
+import { checkStartup } from './startup';
 
 const port = Number(process.env.PORT ?? 3000);
 const adminPassword = process.env.ADMIN_PASSWORD || undefined;
@@ -24,6 +25,19 @@ const webOrigins = (process.env.APP_WEB_ORIGINS ?? '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
+
+const startup = checkStartup({
+  production: process.env.NODE_ENV === 'production',
+  adminPassword,
+  showCodes,
+  publicUrl,
+});
+for (const warning of startup.warnings) console.warn(`\n  !!! WARNING: ${warning}\n`);
+if (startup.errors.length) {
+  for (const error of startup.errors) console.error(`Not starting: ${error}`);
+  process.exit(1);
+}
+
 const db = openDb();
 const app = createApp(db, {
   log: true,

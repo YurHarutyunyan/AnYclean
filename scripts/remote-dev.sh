@@ -3,7 +3,8 @@
 #
 #  1. A temporary public address for the API (Cloudflare quick tunnel, no account needed).
 #  2. The API on that address, in test mode (sign-in codes shown in the app, test card payments).
-#  3. Expo with its own tunnel for the app bundle: scan the QR code with Expo Go.
+#  3. Expo with its own tunnel for the app bundle: scan the QR code with Expo Go. Expo is restarted when
+#     its tunnel drops, and the exp:// address is printed again.
 #
 # Anyone who learns the random tunnel address can reach this test server, so stop it (Ctrl+C) when done.
 # The panel password is random unless you set ADMIN_PASSWORD.
@@ -84,6 +85,41 @@ echo "  Panel:  $API/admin   (user: admin, password: $ADMIN_PASSWORD)"
 echo "  Logs:   $LOGS/api.log (sign-in codes and cleaner SMS appear here)"
 echo
 
-# Values set here win over the local-network address in .env. --clear drops the bundler cache,
-# so the app doesn't keep the API address inlined from an earlier run.
-EXPO_PUBLIC_API_URL="$API" npx expo start --tunnel --clear --port "${EXPO_PORT:-8081}"
+EXPO_PORT="${EXPO_PORT:-8081}"
+
+# Asks Expo for its manifest until it reports the tunnel address (not 127.0.0.1 or a local IP), then prints it.
+# Expo only prints a QR code in an interactive terminal, and the address can change after a restart.
+print_app_url() {
+  local host
+  for _ in $(seq 1 90); do
+    host="$(curl -s --max-time 3 -H 'expo-platform: ios' -H 'Accept: application/expo+json,application/json' \
+      "http://localhost:$EXPO_PORT" 2>/dev/null |
+      grep -oE '"hostUri" *: *"[^"]+"' | head -1 | sed -E 's/.*"([^"]+)"$/\1/' || true)"
+    if [ -n "$host" ] && [[ ! "$host" =~ ^(localhost|[0-9.]+)(:[0-9]+)?$ ]]; then
+      echo
+      echo "  App:    exp://$host   (Expo Go: open this address or scan the QR code)"
+      echo
+      return
+    fi
+    sleep 2
+  done
+  echo "Expo's tunnel address hasn't appeared after 3 minutes; Expo will be restarted if its tunnel failed."
+}
+
+# Expo's tunnel sometimes drops ("Unexpected server response: 409") and Expo exits. Start it again each time;
+# the API and the Cloudflare tunnel keep running. Ctrl+C stops everything.
+trap 'exit 130' INT TERM
+# Values set here win over the local-network address in .env. --clear (first start only) drops the bundler
+# cache, so the app doesn't keep the API address inlined from an earlier run.
+clear_cache=1
+while true; do
+  print_app_url &
+  watcher=$!
+  status=0
+  EXPO_PUBLIC_API_URL="$API" npx expo start --tunnel ${clear_cache:+--clear} --port "$EXPO_PORT" || status=$?
+  kill "$watcher" 2>/dev/null || true
+  clear_cache=""
+  echo
+  echo "Expo stopped (exit code $status), probably its tunnel dropped. Starting it again in 3 seconds (Ctrl+C to quit)..."
+  sleep 3
+done

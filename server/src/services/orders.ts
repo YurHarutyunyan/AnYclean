@@ -14,6 +14,7 @@ import {
   type PaymentStatus,
   type Cleaner,
   type CleanerDocument,
+  type CleanerHome,
   type CleanerStatus,
   type CreateOrderBody,
   type OrderDetail,
@@ -614,6 +615,8 @@ export type CleanerProfile = Cleaner & {
   userId: number | null;
   /** With the app: the times she said she is free, [start, end) in ms, by start. Unused without the app. */
   periods: [number, number][];
+  /** Her home pin (set in the app): where automatic offers measure the distance from. */
+  home: CleanerHome | null;
   /** Verification photos she uploaded (see cleaner_documents) and the kit items she ticked. */
   documents: CleanerDocument[];
   kitItems: KitItem[];
@@ -630,6 +633,9 @@ type CleanerRow = Cleaner & {
   about: string;
   applied_at: string | null;
   user_id: number | null;
+  home_lat: number | null;
+  home_lng: number | null;
+  home_address: string;
   kit_items: string;
   decided_at: string | null;
 };
@@ -650,6 +656,10 @@ function toProfile(r: CleanerRow, periods: [number, number][] = [], documents: C
     appliedAt: r.applied_at,
     userId: r.user_id,
     periods,
+    home:
+      r.home_lat !== null && r.home_lng !== null
+        ? { location: { lat: r.home_lat, lng: r.home_lng }, address: r.home_address }
+        : null,
     documents,
     kitItems: (JSON.parse(r.kit_items) as unknown[]).filter(isKitItem),
     decidedAt: r.decided_at,

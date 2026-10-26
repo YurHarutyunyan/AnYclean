@@ -1,5 +1,5 @@
 // Full-screen map: the client moves the map under the pin to the exact entrance. With ?locate=1 ("Use my current
-// location" on the order form) it starts at the phone's position.
+// location" on the order form) it starts at the phone's position; with ?target=home a cleaner sets her home pin.
 import * as ExpoLocation from 'expo-location';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
@@ -29,8 +29,10 @@ const SAME_SPOT = 1e-5;
 
 export default function MapScreen() {
   const { t, i18n } = useTranslation();
-  const previous = usePickedPlace((s) => s.place);
-  const setPlace = usePickedPlace((s) => s.set);
+  const { locate, target } = useLocalSearchParams<{ locate?: string; target?: string }>();
+  const forHome = target === 'home';
+  const previous = usePickedPlace((s) => (forHome ? s.home : s.place));
+  const setPlace = usePickedPlace((s) => (forHome ? s.setHome : s.set));
   const [initial] = useState<Location>(previous?.location ?? YEREVAN_CENTER);
   const [center, setCenter] = useState<Location>(initial);
   // The latest pin position, read when an address arrives: a slow lookup for an earlier spot must not win.
@@ -64,7 +66,6 @@ export default function MapScreen() {
   };
 
   // Opened from "Use my current location": find the phone once, when the screen first shows.
-  const { locate } = useLocalSearchParams<{ locate?: string }>();
   const located = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -86,7 +87,7 @@ export default function MapScreen() {
 
   return (
     <View style={styles.flex}>
-      <Stack.Screen options={{ title: t('map.title') }} />
+      <Stack.Screen options={{ title: t(forHome ? 'map.homeTitle' : 'map.title') }} />
       <MapPicker
         initial={initial}
         recenter={recenter}
@@ -109,7 +110,7 @@ export default function MapScreen() {
         }}
       />
       <SafeAreaView edges={['bottom']} style={styles.panel}>
-        <Text style={styles.hint}>{t('map.hint')}</Text>
+        <Text style={styles.hint}>{t(forHome ? 'map.homeHint' : 'map.hint')}</Text>
         <View style={styles.addressRow} accessibilityLiveRegion="polite">
           {/* Same-size slot for the spinner and the pin, so the address doesn't jump while it loads. */}
           <View style={styles.slot}>

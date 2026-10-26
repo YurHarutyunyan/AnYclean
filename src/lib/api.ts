@@ -6,6 +6,7 @@ import type {
   AuthResponse,
   CleanerApplication,
   CleanerDocument,
+  CleanerHome,
   CleanerJob,
   CleanerJobStep,
   CleanerSelf,
@@ -124,6 +125,8 @@ export const api = {
   cleaner: () => request<{ cleaner: CleanerSelf | null }>('GET', '/cleaner'),
   /** Applies to work as a cleaner (again, after a rejection). Fails with `already_applied`. */
   applyAsCleaner: (body: CleanerApplication) => request<{ cleaner: CleanerSelf }>('POST', '/cleaner/apply', body),
+  /** Her home pin: automatic offers go to the nearest free cleaner from there. */
+  setCleanerHome: (home: CleanerHome) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/home', home),
   /** Where she works (Yerevan districts and provinces); at least one (`areas_required`). */
   setCleanerDistricts: (districts: District[]) =>
     request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/districts', { districts }),

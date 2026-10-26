@@ -635,6 +635,7 @@ function applicationsCard(applications: CleanerProfile[]): Html | string {
             <div>
               ${a.districts.map(districtName).join(', ') || 'Anywhere'} · ${hoursSummary(a)}
             </div>
+            ${a.home ? html`<div class="muted">Home: ${a.home.address || 'pin only'} · ${mapLink(a.home.location)}</div>` : ''}
             ${a.about ? html`<div class="muted">${a.about}</div>` : ''} ${verification(a)}
           </div>
           <div style="display:flex; gap:8px; align-items:flex-start">
@@ -728,6 +729,7 @@ export function cleanerPage(c: CleanerProfile, flash?: string): Html {
           : ''
       }
       ${c.userId !== null ? html`<p class="muted">Uses the app: she sets her free time and areas there (area changes here show there too).</p>` : ''}
+      ${c.home ? html`<p>Home: ${c.home.address || 'pin only'} · ${mapLink(c.home.location)}</p>` : ''}
       <form method="post" action="/admin/cleaners/${c.id}">
         <div class="card" style="display:flex; gap:8px; flex-wrap:wrap">
           <input name="name" value="${c.name}" required />

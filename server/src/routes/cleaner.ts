@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { DISTRICTS } from '../../../shared/districts';
+import { DISTRICTS, isInArmenia } from '../../../shared/districts';
 import { KIT_ITEMS } from '../../../shared/kit';
 import { CLEANER_DOCUMENTS, CLEANER_JOB_STEPS, type CleanerDocument } from '../../../shared/types';
 import { type AppEnv, requireUser } from '../auth';
@@ -19,6 +19,7 @@ import {
   getOwnCleaner,
   removeFreePeriod,
   setOwnDistricts,
+  setOwnHome,
   saveOwnDocument,
   setOwnDuty,
   setOwnKit,
@@ -29,6 +30,13 @@ const jobId = (raw: string) => {
   if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'not_found');
   return id;
 };
+
+const home = z.object({
+  location: z
+    .object({ lat: z.number(), lng: z.number() })
+    .refine((l) => isInArmenia(l.lat, l.lng), { message: 'invalid_location' }),
+  address: z.string().trim().max(300),
+});
 
 const districts = z
   .array(z.enum(DISTRICTS))
@@ -41,8 +49,12 @@ export const cleanerRoutes = () =>
     .use(requireUser)
     .get('/', (c) => c.json({ cleaner: getOwnCleaner(c.var.db, c.var.user.id) }))
     .post('/apply', async (c) => {
-      const body = z.object({ districts, about: z.string().trim().max(1000) }).parse(await c.req.json());
+      const body = z.object({ districts, home, about: z.string().trim().max(1000) }).parse(await c.req.json());
       return c.json({ cleaner: applyAsCleaner(c.var.db, c.var.user, body) });
+    })
+    .put('/home', async (c) => {
+      const body = home.parse(await c.req.json());
+      return c.json({ cleaner: setOwnHome(c.var.db, c.var.user.id, body) });
     })
     .put('/districts', async (c) => {
       const body = z.object({ districts }).parse(await c.req.json());

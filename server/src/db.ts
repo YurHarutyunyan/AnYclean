@@ -251,6 +251,12 @@ ALTER TABLE cleaners ADD COLUMN decided_by INTEGER REFERENCES dispatchers(id);
 ALTER TABLE orders ADD COLUMN city TEXT;
 ALTER TABLE repeat_schedules ADD COLUMN city TEXT;
 `,
+  // Where a cleaner starts from (her home pin, set in the app): automatic offers go to the nearest free cleaner.
+  `
+ALTER TABLE cleaners ADD COLUMN home_lat REAL;
+ALTER TABLE cleaners ADD COLUMN home_lng REAL;
+ALTER TABLE cleaners ADD COLUMN home_address TEXT NOT NULL DEFAULT '';
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

@@ -45,7 +45,7 @@ async function signUp(phone: string, name: string, pushToken?: string) {
 /** Signs up, applies, sends the verification photos and gets approved; returns her token and cleaner id. */
 async function cleaner(phone: string, name: string, pushToken?: string) {
   const token = await signUp(phone, name, pushToken);
-  await call('POST', '/cleaner/apply', token, { districts: ['kentron'], about: '' });
+  await call('POST', '/cleaner/apply', token, { districts: ['kentron'], home: HOME, about: '' });
   for (const kind of ['selfie', 'id_front', 'kit']) {
     const form = new FormData();
     form.append('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
@@ -60,6 +60,7 @@ const order = { address: 'Abovyan 1, apt 5', scheduledAt: null, apartmentSize: '
 
 const titles = (to: string) => push.sent.filter((m) => m.to === to).map((m) => m.title);
 
+const HOME = { location: { lat: 40.1811, lng: 44.5136 }, address: 'Abovyan 12' };
 const CLIENT_PHONE = 'ExpoPushToken[client]';
 const CLEANER_PHONE = 'ExpoPushToken[cleaner]';
 
@@ -154,7 +155,7 @@ describe("a cleaner's jobs in the app", () => {
 
   it('tells an applicant about a rejection', async () => {
     const token = await signUp('091000002', 'Anna', CLEANER_PHONE);
-    await call('POST', '/cleaner/apply', token, { districts: ['kentron'], about: '' });
+    await call('POST', '/cleaner/apply', token, { districts: ['kentron'], home: HOME, about: '' });
     rejectApplication(db, listApplications(db)[0].id);
     await pushIdle(db);
     assert.deepEqual(titles(CLEANER_PHONE), ['About your application']);

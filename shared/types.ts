@@ -44,6 +44,9 @@ export type CleanerDocument = (typeof CLEANER_DOCUMENTS)[number];
 /** Needed before a dispatcher can approve the application. */
 export const REQUIRED_DOCUMENTS: readonly CleanerDocument[] = ['selfie', 'id_front', 'kit'];
 
+/** Where a cleaner starts from: her home pin and its address, set on the map in the app. */
+export type CleanerHome = { location: Location; address: string };
+
 /** A time a cleaner is free: one Yerevan day (YYYY-MM-DD), from–to in whole hours (to 24 = midnight). */
 export type FreePeriod = { id: number; date: string; from: number; to: number };
 
@@ -59,6 +62,8 @@ export type CleanerSelf = {
   /** Yerevan districts and provinces she works in. */
   districts: District[];
   periods: FreePeriod[];
+  /** Null until she sets it; without it she gets no automatic offers. */
+  home: CleanerHome | null;
   about: string;
   /** Verification while pending: the photos uploaded so far and the kit items she has. */
   documents: CleanerDocument[];
@@ -96,7 +101,7 @@ export const CLEANER_JOB_STEPS = ['on_the_way', 'in_progress', 'done'] as const;
 export type CleanerJobStep = (typeof CLEANER_JOB_STEPS)[number];
 
 /** POST /cleaner/apply */
-export type CleanerApplication = { districts: District[]; about: string };
+export type CleanerApplication = { districts: District[]; home: CleanerHome; about: string };
 /** POST /cleaner/periods: the same hours on each of the dates (YYYY-MM-DD, Yerevan time). */
 export type NewFreePeriods = { dates: string[]; from: number; to: number };
 

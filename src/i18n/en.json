@@ -294,7 +294,9 @@
     "details": "Apartment, entrance, floor",
     "detailsPlaceholder": "Apt 12, entrance 2, floor 5",
     "useMyLocation": "Use my current location",
-    "useMyLocationHint": "Opens the map at where you are now"
+    "useMyLocationHint": "Opens the map at where you are now",
+    "homeTitle": "Where you start from",
+    "homeHint": "Put the pin on your home (or where you start your day). Job offers go to the nearest free cleaner."
   },
   "payment": {
     "title": "Payment",
@@ -378,7 +380,14 @@
     "addDays_one": "Add {{count}} day",
     "addDays_other": "Add {{count}} days",
     "removePeriod": "Remove {{day}}, {{from}}–{{to}}",
-    "saveAreas": "Save areas"
+    "saveAreas": "Save areas",
+    "homeTitle": "Where you start from",
+    "homeHint": "Your home or wherever you start the day. Offers go to the nearest free cleaner.",
+    "homeSet": "Set it on the map",
+    "homePinned": "Pin set on the map",
+    "homeChange": "Tap to change",
+    "homeRequired": "Set where you start from on the map.",
+    "homeNeeded": "Set this to get job offers."
   },
   "verify": {
     "title": "Verification",

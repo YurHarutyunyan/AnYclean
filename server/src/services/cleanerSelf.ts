@@ -6,6 +6,7 @@ import type { KitItem } from '../../../shared/kit';
 import {
   type CleanerApplication,
   type CleanerDocument,
+  type CleanerHome,
   type CleanerSelf,
   type FreePeriod,
   type NewFreePeriods,
@@ -46,6 +47,7 @@ function self(db: DB, cleanerId: number): CleanerSelf {
     onDuty: c.onDuty,
     districts: c.districts,
     periods: upcomingPeriods(db, cleanerId),
+    home: c.home,
     about: c.about,
     documents: c.documents,
     kitItems: c.kitItems,
@@ -77,16 +79,22 @@ export function applyAsCleaner(db: DB, user: User, body: CleanerApplication): Cl
     districts: JSON.stringify(body.districts),
     about: body.about,
     userId: user.id,
+    lat: body.home.location.lat,
+    lng: body.home.location.lng,
+    homeAddress: body.home.address,
   };
   if (id === null) {
     db.prepare(
-      `INSERT INTO cleaners (name, phone, districts, about, user_id, status, active, applied_at)
-       VALUES (@name, @phone, @districts, @about, @userId, 'pending', 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
+      `INSERT INTO cleaners (name, phone, districts, about, user_id, status, active, applied_at, home_lat, home_lng,
+         home_address)
+       VALUES (@name, @phone, @districts, @about, @userId, 'pending', 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+         @lat, @lng, @homeAddress)`,
     ).run(values);
   } else {
     const { changes } = db
       .prepare(
         `UPDATE cleaners SET name = @name, phone = @phone, districts = @districts, about = @about,
+           home_lat = @lat, home_lng = @lng, home_address = @homeAddress,
            status = 'pending', active = 0, applied_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE user_id = @userId AND status = 'rejected'`,
       )
@@ -110,6 +118,18 @@ export function setOwnDistricts(db: DB, userId: number, districts: District[]): 
   checkAreas(districts);
   const id = workingId(db, userId);
   db.prepare('UPDATE cleaners SET districts = ? WHERE id = ?').run(JSON.stringify(districts), id);
+  return self(db, id);
+}
+
+/** Her home pin: where automatic offers measure the distance from. Pending applicants can change it too. */
+export function setOwnHome(db: DB, userId: number, home: CleanerHome): CleanerSelf {
+  const id = workingId(db, userId);
+  db.prepare('UPDATE cleaners SET home_lat = ?, home_lng = ?, home_address = ? WHERE id = ?').run(
+    home.location.lat,
+    home.location.lng,
+    home.address,
+    id,
+  );
   return self(db, id);
 }
 

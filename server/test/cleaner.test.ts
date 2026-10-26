@@ -58,7 +58,12 @@ async function signUp(phone = '091123456', name = 'Anna') {
   return res.json.token as string;
 }
 
-const application: CleanerApplication = { districts: ['kentron', 'arabkir', 'kotayk'], about: 'Five years in hotels.' };
+const home = { location: { lat: 40.1811, lng: 44.5136 }, address: 'Abovyan 12' };
+const application: CleanerApplication = {
+  districts: ['kentron', 'arabkir', 'kotayk'],
+  home,
+  about: 'Five years in hotels.',
+};
 
 /** Tomorrow and the day after, Yerevan time. */
 const tomorrow = addDays(yerevanDateKey(), 1);
@@ -86,6 +91,7 @@ describe('cleaners in the app', () => {
       onDuty: true,
       districts: ['kentron', 'arabkir', 'kotayk'],
       periods: [],
+      home,
       about: 'Five years in hotels.',
       documents: [],
       kitItems: [],
@@ -139,6 +145,17 @@ describe('cleaners in the app', () => {
     const removed = await call('DELETE', `/cleaner/periods/${joined.json.cleaner.periods[0].id}`, undefined, token);
     assert.deepEqual(removed.json.cleaner.periods, []);
     assert.equal(capacityChecker(db)!(...job, 'arabkir'), false);
+  });
+
+  it('needs a home pin in Armenia to apply, and can move it', async () => {
+    const token = await signUp();
+    const none = await call('POST', '/cleaner/apply', { districts: ['kentron'], about: '' }, token);
+    assert.equal(none.status, 400);
+    const paris = await call('POST', '/cleaner/apply', { ...application, home: { ...home, location: { lat: 48.85, lng: 2.35 } } }, token);
+    assert.deepEqual([paris.status, paris.json.error], [400, 'invalid_location']);
+    await call('POST', '/cleaner/apply', application, token);
+    const moved = await call('PUT', '/cleaner/home', { location: { lat: 40.3, lng: 44.6 }, address: 'Abovyan town' }, token);
+    assert.deepEqual(moved.json.cleaner.home, { location: { lat: 40.3, lng: 44.6 }, address: 'Abovyan town' });
   });
 
   it('changes her own areas', async () => {

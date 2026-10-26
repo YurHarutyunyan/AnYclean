@@ -12,12 +12,14 @@ import { Button } from '@/components/Button';
 import { CleanerJobs } from '@/components/CleanerJobs';
 import { CleanerVerification } from '@/components/CleanerVerification';
 import { FreeTimeEditor } from '@/components/FreeTimeEditor';
+import { HomeBase } from '@/components/HomeBase';
 import { DetailSkeleton, ErrorNotice, ErrorState, Notice } from '@/components/states';
 import { Text } from '@/components/Text';
 import { Card, Field, IconBadge } from '@/components/ui';
 import { api } from '@/lib/api';
 import { successFeedback } from '@/lib/haptics';
 import { useAuth } from '@/store/authStore';
+import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, font, spacing } from '@/theme';
 
 export default function CleanerScreen() {
@@ -60,17 +62,24 @@ export default function CleanerScreen() {
   );
 }
 
-/** The application: where she works and a few words about herself. Free times come right after. */
+/** The application: her home pin, where she works and a few words about herself. Free times come right after. */
 function Apply({ rejected, onApplied }: { rejected: boolean; onApplied: (c: CleanerSelf) => void }) {
   const { t } = useTranslation();
+  const picked = usePickedPlace((s) => s.home);
+  const setPicked = usePickedPlace((s) => s.setHome);
+  const home = picked ? { location: picked.location, address: picked.address } : null;
   const [districts, setDistricts] = useState<District[]>([]);
   const [about, setAbout] = useState('');
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   const submit = async () => {
+    setSubmitted(true);
     setError(null);
+    if (!home) return;
     try {
-      const { cleaner } = await api.applyAsCleaner({ districts, about: about.trim() });
+      const { cleaner } = await api.applyAsCleaner({ districts, home, about: about.trim() });
+      setPicked(null);
       successFeedback();
       onApplied(cleaner);
     } catch (err) {
@@ -91,6 +100,7 @@ function Apply({ rejected, onApplied }: { rejected: boolean; onApplied: (c: Clea
       </Card>
       {rejected ? <Notice tone="quiet" icon="info" text={t('cleaner.rejected')} /> : null}
 
+      <HomeBase home={home} error={submitted && !home ? t('cleaner.homeRequired') : undefined} />
       <AreaPicker value={districts} onChange={setDistricts} />
 
       <Field
@@ -121,6 +131,24 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
   const [switching, setSwitching] = useState(false);
   const approved = cleaner.status === 'approved';
   const changed = [...districts].sort().join() !== [...cleaner.districts].sort().join();
+
+  // Back from the map with a new home pin: save it right away.
+  const pickedHome = usePickedPlace((s) => s.home);
+  const setPickedHome = usePickedPlace((s) => s.setHome);
+  const [homeError, setHomeError] = useState<unknown>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!pickedHome) return;
+      setPickedHome(null);
+      api
+        .setCleanerHome({ location: pickedHome.location, address: pickedHome.address })
+        .then(({ cleaner: next }) => {
+          setHomeError(null);
+          onChange(next);
+        })
+        .catch(setHomeError);
+    }, [pickedHome, setPickedHome, onChange]),
+  );
 
   const toggleDuty = async (onDuty: boolean) => {
     setDutyError(null);
@@ -188,6 +216,9 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
 
       {cleaner.status === 'pending' ? <CleanerVerification cleaner={cleaner} onChange={onChange} /> : null}
       {approved ? <CleanerJobs /> : null}
+
+      <HomeBase home={cleaner.home} error={approved && !cleaner.home ? t('cleaner.homeNeeded') : undefined} />
+      <ErrorNotice error={homeError} />
 
       <FreeTimeEditor
         periods={cleaner.periods}

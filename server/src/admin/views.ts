@@ -143,6 +143,7 @@ const eventLabel = (e: OrderEvent) => {
     const result = e.status === 'assigned' ? 'cleaner kept, asked to confirm again' : 'needs a cleaner again';
     return `Moved by the client from ${when(e.detail)}: ${result}`;
   }
+  if (e.kind === 'by_cleaner') return `${STATUS_LABELS[e.status]} (by the cleaner, in the app)`;
   if (e.kind === 'late_cancel') return `Cancelled by the client less than ${FREE_CANCEL_HOURS} h before`;
   if (e.kind === 'repeat' || e.kind === 'repeat_no_capacity') {
     // The detail is "<repeat id>" or "<repeat id>: <note>".

@@ -8,6 +8,7 @@ import {
   ALLOWED_TRANSITIONS,
   CANCELLABLE,
   type EventKind,
+  type JobConfirmation,
   type PaymentMethod,
   type Repeat,
   type PaymentStatus,
@@ -23,7 +24,7 @@ import {
 } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
-import { notifyOrder } from './push';
+import { notifyCleaner, notifyOrder } from './push';
 
 /** How far ahead an order may be scheduled. */
 const MAX_DAYS_AHEAD = 15;
@@ -73,7 +74,7 @@ type OrderRow = {
 export type LateChange = 'moved' | 'cancelled';
 
 /** The cleaner's answer to the job: asked when assigned, confirmed or declined by phone/SMS. */
-export type Confirmation = 'pending' | 'confirmed' | 'declined';
+export type Confirmation = JobConfirmation;
 
 function toSummary(r: OrderRow): OrderSummary {
   return {
@@ -501,6 +502,7 @@ export function cancelOrder(db: DB, clientId: number, id: number, now = new Date
   const r = getClientRow(db, clientId, id);
   if (!CANCELLABLE.includes(r.status)) throw new HttpError(409, 'invalid_transition');
   markCancelled(db, id, { late: isLateChange({ scheduledAt: r.scheduled_at, status: r.status }, now) });
+  if (r.cleaner_id !== null) notifyCleaner(db, r.cleaner_id, id, 'job_cancelled');
 }
 
 export function rateOrder(db: DB, clientId: number, id: number, stars: number, comment: string | null) {
@@ -539,6 +541,7 @@ export function assignCleaner(db: DB, orderId: number, cleanerId: number, dispat
     addEvent(db, orderId, 'assigned', { dispatcherId });
   })();
   notifyOrder(db, orderId, 'assigned');
+  if (r.cleaner_id !== null && r.cleaner_id !== cleanerId) notifyCleaner(db, r.cleaner_id, orderId, 'job_removed');
 }
 
 /**
@@ -550,6 +553,7 @@ export function setStatus(
   orderId: number,
   to: Exclude<OrderStatus, 'assigned' | 'searching'>,
   dispatcherId: number | null = null,
+  kind: EventKind | null = null,
 ) {
   const r = getRow(db, orderId);
   assertTransition(r, to);
@@ -558,7 +562,7 @@ export function setStatus(
   } else {
     db.transaction(() => {
       db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, orderId);
-      addEvent(db, orderId, to, { dispatcherId });
+      addEvent(db, orderId, to, { dispatcherId, kind });
     })();
   }
   notifyOrder(db, orderId, to);

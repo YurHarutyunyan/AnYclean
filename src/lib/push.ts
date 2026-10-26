@@ -103,16 +103,22 @@ export function forgetPush() {
   registered = null;
 }
 
-/** Opens the order when the client taps one of its notifications, also when the tap launched the app. */
+/**
+ * Opens what a tapped notification is about, also when the tap launched the app: the client's order, or the
+ * Cleaner screen for a cleaner's jobs and her application.
+ */
 export function useNotificationTaps(enabled: boolean) {
   useEffect(() => {
     if (!supported || !enabled) return;
     const open = (response: Notifications.NotificationResponse | null) => {
       if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-      const orderId = Number(response.notification.request.content.data?.orderId);
+      const data = response.notification.request.content.data;
+      const orderId = Number(data?.orderId);
       Notifications.clearLastNotificationResponse();
       if (Number.isInteger(orderId) && orderId > 0) {
         router.push({ pathname: '/order/[id]', params: { id: String(orderId) } });
+      } else if (data?.url === '/cleaner') {
+        router.push('/cleaner');
       }
     };
     open(Notifications.getLastNotificationResponse());

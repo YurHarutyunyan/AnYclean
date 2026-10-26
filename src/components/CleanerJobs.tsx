@@ -1,0 +1,237 @@
+// An approved cleaner's jobs: confirm or decline, then On my way → Start → Finish. The client's order screen and
+// notifications follow each step. Loads when the screen comes into view, and again after every step.
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+
+import { DISTRICT_NAMES } from '@shared/districts';
+import { formatAMD } from '@shared/pricing';
+import type { CleanerJob, CleanerJobStep } from '@shared/types';
+import { Button } from '@/components/Button';
+import { Icon } from '@/components/Icon';
+import { ErrorNotice, ListSkeleton, Notice } from '@/components/states';
+import { Text } from '@/components/Text';
+import { Card, Section } from '@/components/ui';
+import { api } from '@/lib/api';
+import { successFeedback } from '@/lib/haptics';
+import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
+import { colors, font, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
+
+const NEXT_STEP: Partial<Record<CleanerJob['status'], CleanerJobStep>> = {
+  assigned: 'on_the_way',
+  on_the_way: 'in_progress',
+  in_progress: 'done',
+};
+
+/** The address on the map: the pin if the client set one, else a search for the address. */
+const mapUrl = (job: CleanerJob) =>
+  job.location
+    ? `https://yandex.com/maps/?pt=${job.location.lng},${job.location.lat}&z=17&l=map`
+    : `https://yandex.com/maps/?text=${encodeURIComponent(job.address)}`;
+
+export function CleanerJobs() {
+  const { t } = useTranslation();
+  const [jobs, setJobs] = useState<CleanerJob[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setJobs((await api.cleanerJobs()).jobs);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const replace = (job: CleanerJob) => setJobs((list) => list?.map((j) => (j.id === job.id ? job : j)) ?? null);
+
+  const open = jobs?.filter((j) => j.status !== 'done') ?? [];
+  const done = jobs?.filter((j) => j.status === 'done') ?? [];
+
+  return (
+    <Section title={t('jobs.title')} hint={t('jobs.hint')}>
+      <ErrorNotice error={error} />
+      {jobs === null ? (
+        error ? null : (
+          <ListSkeleton rows={1} />
+        )
+      ) : open.length === 0 ? (
+        <Text style={styles.empty}>{t('jobs.empty')}</Text>
+      ) : (
+        open.map((job) => <JobCard key={job.id} job={job} onChange={replace} />)
+      )}
+      {done.length ? (
+        <View style={styles.doneList}>
+          <Text style={styles.doneTitle}>{t('jobs.recentlyDone')}</Text>
+          {done.map((job) => (
+            <Text key={job.id} style={styles.doneLine}>
+              #{job.id} · {job.address}
+              {job.finishedAt ? ` · ${formatDateTime(t, job.finishedAt)}` : ''}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      {jobs !== null || error ? (
+        <Pressable accessibilityRole="button" onPress={load} style={styles.refresh} hitSlop={6}>
+          <Icon name="refresh" size={16} color={colors.primary} />
+          <Text style={styles.refreshText}>{t('jobs.refresh')}</Text>
+        </Pressable>
+      ) : null}
+    </Section>
+  );
+}
+
+function JobCard({ job, onChange }: { job: CleanerJob; onChange: (job: CleanerJob) => void }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language as 'en' | 'hy' | 'ru';
+  const [error, setError] = useState<unknown>(null);
+  // Finishing tells the client the job is done and asks for a rating, so it takes a second tap.
+  const [confirmFinish, setConfirmFinish] = useState(false);
+  const status = statusColors[job.status];
+  const next = NEXT_STEP[job.status];
+  const declined = job.confirmation === 'declined';
+  const needsAnswer = job.status === 'assigned' && job.confirmation === 'pending';
+
+  const act = async (fn: () => Promise<{ job: CleanerJob }>) => {
+    setError(null);
+    try {
+      onChange((await fn()).job);
+      successFeedback();
+    } catch (err) {
+      setError(err);
+    }
+  };
+
+  const extras = [job.deep && t('order.addons.deep'), job.windows && t('order.addons.windows')].filter(Boolean);
+
+  return (
+    <Card style={styles.card}>
+      <View style={styles.head}>
+        <Text style={styles.when}>{formatWhen(t, job.scheduledAt)}</Text>
+        <View style={[styles.pill, { backgroundColor: status.bg }]}>
+          <Icon name={STATUS_ICONS[job.status]} size={14} color={status.fg} />
+          <Text style={[styles.pillText, { color: status.fg }]}>{t(`jobs.status.${job.status}`)}</Text>
+        </View>
+      </View>
+
+      <Pressable
+        accessibilityRole="link"
+        accessibilityHint={t('jobs.openMap')}
+        onPress={() => Linking.openURL(mapUrl(job))}
+        style={({ pressed }) => [styles.address, pressed && styles.pressed]}
+      >
+        <Icon name="location" size={20} color={colors.primary} />
+        <View style={styles.flex}>
+          <Text style={styles.addressText}>{job.address}</Text>
+          {job.district ? (
+            <Text style={styles.muted}>{DISTRICT_NAMES[job.district][lang] ?? DISTRICT_NAMES[job.district].en}</Text>
+          ) : null}
+        </View>
+        <Icon name="chevronRight" size={20} color={colors.textMuted} />
+      </Pressable>
+
+      <Text style={styles.line}>
+        {t(`jobs.size.${job.apartmentSize}`)} · {t('order.durationValue', { count: job.hours })}
+        {extras.length ? ` · ${extras.join(', ')}` : ''}
+      </Text>
+      <Text style={styles.line}>
+        {job.cashToCollect ? t('jobs.collectCash', { amount: formatAMD(job.cashToCollect) }) : t('jobs.paidByCard')}
+      </Text>
+
+      {job.status === 'in_progress' && job.startedAt ? <Elapsed since={job.startedAt} /> : null}
+      {declined ? <Notice tone="quiet" icon="info" text={t('jobs.declinedNote')} /> : null}
+      <ErrorNotice error={error} />
+
+      {needsAnswer ? (
+        <View style={styles.buttons}>
+          <Button
+            label={t('jobs.cantCome')}
+            variant="secondary"
+            onPress={() => act(() => api.answerJob(job.id, 'declined'))}
+            style={styles.flex}
+          />
+          <Button
+            label={t('jobs.confirm')}
+            icon="check"
+            onPress={() => act(() => api.answerJob(job.id, 'confirmed'))}
+            style={styles.flex}
+          />
+        </View>
+      ) : next && !declined ? (
+        next === 'done' && !confirmFinish ? (
+          <Button label={t('jobs.step.done')} icon="checkCircle" onPress={() => setConfirmFinish(true)} />
+        ) : (
+          <View style={styles.buttons}>
+            {next === 'done' ? (
+              <Button
+                label={t('jobs.notYet')}
+                variant="secondary"
+                onPress={() => setConfirmFinish(false)}
+                style={styles.flex}
+              />
+            ) : null}
+            <Button
+              label={next === 'done' ? t('jobs.finishNow') : t(`jobs.step.${next}`)}
+              icon={next === 'on_the_way' ? 'car' : next === 'in_progress' ? 'sparkles' : 'checkCircle'}
+              onPress={() => act(() => api.advanceJob(job.id, next))}
+              style={styles.flex}
+            />
+          </View>
+        )
+      ) : null}
+    </Card>
+  );
+}
+
+/** Time since she started, ticking every second. */
+function Elapsed({ since }: { since: string }) {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <View style={styles.elapsed} accessibilityLabel={t('jobs.elapsed')}>
+      <Icon name="timer" size={18} color={colors.primaryDark} />
+      <Text style={styles.elapsedText}>{formatElapsed(now - new Date(since).getTime())}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  pressed: { opacity: 0.7 },
+  empty: { fontSize: font.md, color: colors.textMuted, lineHeight: 21 },
+  card: { gap: spacing.md },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  when: { flex: 1, fontSize: font.lg, fontWeight: '600', color: colors.text },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  pillText: { fontSize: font.sm, fontWeight: '600' },
+  address: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: TOUCH_TARGET },
+  addressText: { fontSize: font.md, fontWeight: '500', color: colors.text },
+  muted: { fontSize: font.sm, color: colors.textMuted, marginTop: 2 },
+  line: { fontSize: font.md, color: colors.text },
+  buttons: { flexDirection: 'row', gap: spacing.sm },
+  elapsed: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  elapsedText: { fontSize: font.xl, fontWeight: '600', color: colors.primaryDark, fontVariant: ['tabular-nums'] },
+  doneList: { gap: spacing.xs },
+  doneTitle: { fontSize: font.sm, fontWeight: '600', color: colors.textMuted },
+  doneLine: { fontSize: font.sm, color: colors.textMuted },
+  refresh: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', minHeight: TOUCH_TARGET },
+  refreshText: { fontSize: font.sm, fontWeight: '600', color: colors.primary },
+});

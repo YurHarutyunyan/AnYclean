@@ -232,7 +232,8 @@
     "period_over": "Today's hours you picked are already over.",
     "too_many_periods": "Too many free times. Remove some first.",
     "not_pending": "Your application has already been decided.",
-    "verification_incomplete": "Send all verification photos first."
+    "verification_incomplete": "Send all verification photos first.",
+    "job_declined": "You declined this job. Call the office if you can come after all."
   },
   "account": {
     "title": "Account",
@@ -410,5 +411,41 @@
     "gloves": "2 pairs of rubber gloves",
     "trash_bags": "Trash bags",
     "sprays": "Spray bottles: all-purpose, bathroom, kitchen, glass, floor, toilet gel, polish"
+  },
+  "jobs": {
+    "title": "My jobs",
+    "hint": "Confirm each job, then tap the steps as you go. The client sees them.",
+    "empty": "No jobs yet. They come in your free times while you are on duty.",
+    "recentlyDone": "Finished lately",
+    "refresh": "Refresh",
+    "openMap": "Opens the map",
+    "status": {
+      "assigned": "Assigned",
+      "on_the_way": "On the way",
+      "in_progress": "Cleaning",
+      "done": "Done",
+      "searching": "Waiting",
+      "cancelled": "Cancelled"
+    },
+    "size": {
+      "studio": "Studio",
+      "1": "1 room",
+      "2": "2 rooms",
+      "3": "3 rooms",
+      "4plus": "4+ rooms"
+    },
+    "collectCash": "Collect {{amount}} in cash at the end",
+    "paidByCard": "Paid by card: nothing to collect",
+    "declinedNote": "You said you can't come. The office will give it to someone else.",
+    "confirm": "Confirm",
+    "cantCome": "Can't come",
+    "step": {
+      "on_the_way": "I'm on my way",
+      "in_progress": "Start cleaning",
+      "done": "Finish"
+    },
+    "finishNow": "Yes, finished",
+    "notYet": "Not yet",
+    "elapsed": "Time since you started"
   }
 }

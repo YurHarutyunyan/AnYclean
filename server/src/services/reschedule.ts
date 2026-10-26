@@ -5,7 +5,7 @@ import { CANCELLABLE } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { addEvent, assertBookableTime, getClientRow, jobWindow } from './orders';
-import { notifyOrder } from './push';
+import { notifyCleaner, notifyOrder } from './push';
 import { cleanerIsFree, slotAvailable } from './slots';
 
 export type RescheduleResult = 'unchanged' | 'kept_cleaner' | 'searching';
@@ -77,5 +77,6 @@ export function rescheduleOrder(
   })();
   // The client's other phones (and a record on this one) learn whether the cleaner stays or a new one is found.
   notifyOrder(db, id, 'rescheduled');
+  if (r.cleaner_id !== null && !keepCleaner) notifyCleaner(db, r.cleaner_id, id, 'job_removed');
   return keepCleaner ? 'kept_cleaner' : 'searching';
 }

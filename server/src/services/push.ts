@@ -1,4 +1,5 @@
-// Push notifications to the client's phone when an order changes, through the Expo push service.
+// Push notifications through the Expo push service: to the client when an order changes, to a cleaner using the
+// app about her jobs, and to an applicant when her application is decided.
 // The app registers its Expo push token (with its language) per session; signing out or an expired session
 // drops it. The transport is injectable: tests use a fake, production talks to exp.host.
 import { YEREVAN_OFFSET_MS } from '../../../shared/booking';
@@ -33,8 +34,8 @@ export type PushMessage = {
   to: string;
   title: string;
   body: string;
-  /** `url` is the app route the notification opens. */
-  data: { url: string; orderId: number };
+  /** `url` is the app route the notification opens; `orderId` is set for a client's order. */
+  data: { url: string; orderId?: number };
   sound: 'default';
   channelId: string;
   priority: 'high';
@@ -198,6 +199,69 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
   },
 };
 
+/** What a cleaner using the app hears: about her jobs, and the decision on her application. */
+export type StaffEvent =
+  | 'job_assigned'
+  | 'job_cancelled'
+  | 'job_moved'
+  | 'job_removed'
+  | 'application_approved'
+  | 'application_rejected';
+
+const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
+  hy: {
+    job_assigned: {
+      title: 'Նոր աշխատանք',
+      body: (a) => `Պատվեր #${a.id}՝ ${a.date ? `${a.date}, ժամը ${a.time}` : 'հնարավորինս շուտ'}։ Բացեք՝ հաստատելու համար։`,
+    },
+    job_cancelled: { title: 'Աշխատանքը չեղարկված է', body: (a) => `Պատվեր #${a.id}-ը չեղարկվել է։ Չգնաք։` },
+    job_removed: { title: 'Աշխատանքը հանված է', body: (a) => `Պատվեր #${a.id}-ն այլևս ձերը չէ։ Չգնաք։` },
+    job_moved: {
+      title: 'Աշխատանքի ժամը փոխվել է',
+      body: (a) => `Պատվեր #${a.id}՝ նոր ժամը ${a.date ? `${a.date}, ${a.time}` : 'հնարավորինս շուտ'}։ Խնդրում ենք նորից հաստատել։`,
+    },
+    application_approved: {
+      title: 'Բարի գալուստ Havaqarar',
+      body: () => 'Ձեր հայտը հաստատված է։ Ավելացրեք ձեր ազատ ժամերը, և մենք աշխատանք կուղարկենք։',
+    },
+    application_rejected: { title: 'Ձեր հայտի մասին', body: () => 'Այս անգամ չենք կարող ընդունել ձեր հայտը։' },
+  },
+  ru: {
+    job_assigned: {
+      title: 'Новая работа',
+      body: (a) => `Заказ №${a.id}: ${a.date ? `${a.date} в ${a.time}` : 'как можно скорее'}. Откройте, чтобы подтвердить.`,
+    },
+    job_cancelled: { title: 'Работа отменена', body: (a) => `Заказ №${a.id} отменён. Ехать не нужно.` },
+    job_removed: { title: 'Работа снята', body: (a) => `Заказ №${a.id} больше не ваш. Ехать не нужно.` },
+    job_moved: {
+      title: 'Время работы изменено',
+      body: (a) => `Заказ №${a.id}: новое время ${a.date ? `${a.date} в ${a.time}` : 'как можно скорее'}. Подтвердите ещё раз.`,
+    },
+    application_approved: {
+      title: 'Добро пожаловать в Havaqarar',
+      body: () => 'Ваша заявка одобрена. Добавьте своё свободное время, и мы будем присылать вам работу.',
+    },
+    application_rejected: { title: 'О вашей заявке', body: () => 'К сожалению, сейчас мы не можем принять вашу заявку.' },
+  },
+  en: {
+    job_assigned: {
+      title: 'New job',
+      body: (a) => `Order #${a.id}: ${a.date ? `${a.date} at ${a.time}` : 'as soon as possible'}. Open it to confirm.`,
+    },
+    job_cancelled: { title: 'Job cancelled', body: (a) => `Order #${a.id} was cancelled. No need to go.` },
+    job_removed: { title: 'Job taken off your list', body: (a) => `Order #${a.id} is no longer yours. No need to go.` },
+    job_moved: {
+      title: 'Job time changed',
+      body: (a) => `Order #${a.id}: new time ${a.date ? `${a.date} at ${a.time}` : 'as soon as possible'}. Please confirm again.`,
+    },
+    application_approved: {
+      title: 'Welcome to Havaqarar',
+      body: () => 'Your application is approved. Add your free time and we will send you jobs.',
+    },
+    application_rejected: { title: 'About your application', body: () => "We can't take your application this time." },
+  },
+};
+
 /** The start in Yerevan time as DD.MM.YYYY and HH:MM; empty for "as soon as possible". */
 export function yerevanDateTime(iso: string | null): { date: string; time: string } {
   if (!iso) return { date: '', time: '' };
@@ -246,54 +310,122 @@ export async function pushIdle(db: DB) {
   while (entry?.pending.size) await Promise.all(entry.pending);
 }
 
-type OrderInfo = { client_id: number; cleaner_name: string | null; payment_status: string; scheduled_at: string | null };
+type OrderInfo = {
+  client_id: number;
+  cleaner_name: string | null;
+  cleaner_user_id: number | null;
+  payment_status: string;
+  scheduled_at: string | null;
+};
+
+/** What a change to the order means for the cleaner on it, if she uses the app. */
+const CLEANER_EVENTS: Partial<Record<PushEvent, StaffEvent>> = {
+  assigned: 'job_assigned',
+  cancelled: 'job_cancelled',
+  rescheduled: 'job_moved',
+};
 
 /**
- * Tells the order's client what happened, on every device signed in to the account, each in its own language.
- * Call after the change is committed. Never throws and never waits for the network: sending runs in the
- * background, and a failed push is only logged (the app still shows the status when opened).
+ * Sends to every device signed in to the account, each in its own language. Never throws and never waits for the
+ * network: sending runs in the background, and a failed push is only logged.
  */
-export function notifyOrder(db: DB, orderId: number, event: PushEvent) {
+function sendToUser(
+  db: DB,
+  userId: number,
+  text: (language: PushLanguage) => { title: string; body: string },
+  data: PushMessage['data'],
+) {
   const entry = transports.get(db);
   if (!entry) return;
+  const cutoff = new Date(Date.now() - SESSION_DAYS * 86_400_000).toISOString();
+  const tokens = db
+    .prepare(
+      `SELECT push_tokens.token, push_tokens.language FROM push_tokens
+       JOIN sessions ON sessions.token_hash = push_tokens.session_hash
+       WHERE push_tokens.user_id = ? AND sessions.created_at >= ?`,
+    )
+    .all(userId, cutoff) as { token: string; language: PushLanguage }[];
+  if (!tokens.length) return;
+  const messages = tokens.map(({ token, language }): PushMessage => ({
+    to: token,
+    ...text(PUSH_LANGUAGES.includes(language) ? language : 'hy'),
+    data,
+    sound: 'default',
+    channelId: ANDROID_CHANNEL,
+    priority: 'high',
+  }));
+  const job = sendMessages(db, entry.transport, messages)
+    .catch((err) => console.error('Push failed', err))
+    .finally(() => entry.pending.delete(job));
+  entry.pending.add(job);
+}
+
+/**
+ * Tells the order's client what happened, on every device signed in to the account, each in its own language;
+ * when the job is given to, moved for or taken from a cleaner who uses the app, she hears too. Call after the
+ * change is committed. Never throws and never waits for the network (a failed push is only logged; the app still
+ * shows the status when opened).
+ */
+export function notifyOrder(db: DB, orderId: number, event: PushEvent) {
+  if (!transports.get(db)) return;
   try {
     const order = db
       .prepare(
-        `SELECT orders.client_id, orders.payment_status, orders.scheduled_at, cleaners.name AS cleaner_name FROM orders
-         LEFT JOIN cleaners ON cleaners.id = orders.cleaner_id WHERE orders.id = ?`,
+        `SELECT orders.client_id, orders.payment_status, orders.scheduled_at, cleaners.name AS cleaner_name,
+           cleaners.user_id AS cleaner_user_id
+         FROM orders LEFT JOIN cleaners ON cleaners.id = orders.cleaner_id WHERE orders.id = ?`,
       )
       .get(orderId) as OrderInfo | undefined;
     if (!order) return;
-    const cutoff = new Date(Date.now() - SESSION_DAYS * 86_400_000).toISOString();
-    const tokens = db
-      .prepare(
-        `SELECT push_tokens.token, push_tokens.language FROM push_tokens
-         JOIN sessions ON sessions.token_hash = push_tokens.session_hash
-         WHERE push_tokens.user_id = ? AND sessions.created_at >= ?`,
-      )
-      .all(order.client_id, cutoff) as { token: string; language: PushLanguage }[];
-    if (!tokens.length) return;
     const args = {
       id: orderId,
       cleaner: order.cleaner_name,
       refund: order.payment_status === 'refund_due',
       ...yerevanDateTime(order.scheduled_at),
     };
-    const messages = tokens.map(({ token, language }): PushMessage => {
-      const lang = PUSH_LANGUAGES.includes(language) ? language : 'hy';
-      return {
-        to: token,
-        ...pushText(lang, event, args),
-        data: { url: `/order/${orderId}`, orderId },
-        sound: 'default',
-        channelId: ANDROID_CHANNEL,
-        priority: 'high',
-      };
-    });
-    const job = sendMessages(db, entry.transport, messages)
-      .catch((err) => console.error('Push failed', err))
-      .finally(() => entry.pending.delete(job));
-    entry.pending.add(job);
+    sendToUser(db, order.client_id, (lang) => pushText(lang, event, args), { url: `/order/${orderId}`, orderId });
+    const staffEvent = CLEANER_EVENTS[event];
+    if (staffEvent && order.cleaner_user_id !== null) {
+      sendToUser(db, order.cleaner_user_id, staffText(staffEvent, args), { url: '/cleaner' });
+    }
+  } catch (err) {
+    console.error('Push failed', err);
+  }
+}
+
+const staffText = (event: StaffEvent, args: TextArgs) => (lang: PushLanguage) => ({
+  title: STAFF_TEXTS[lang][event].title,
+  body: STAFF_TEXTS[lang][event].body(args),
+});
+
+/**
+ * Tells a cleaner who uses the app about a job she is no longer on (the client cancelled it, a move or the
+ * dispatcher gave it to someone else). The order's own changes reach her through notifyOrder. Never throws.
+ */
+export function notifyCleaner(db: DB, cleanerId: number, orderId: number, event: 'job_cancelled' | 'job_removed') {
+  if (!transports.get(db)) return;
+  try {
+    const row = db.prepare('SELECT user_id FROM cleaners WHERE id = ?').get(cleanerId) as
+      | { user_id: number | null }
+      | undefined;
+    if (!row?.user_id) return;
+    const args = { id: orderId, cleaner: null, refund: false, date: '', time: '' };
+    sendToUser(db, row.user_id, staffText(event, args), { url: '/cleaner' });
+  } catch (err) {
+    console.error('Push failed', err);
+  }
+}
+
+/** Tells an applicant that her application was approved or rejected. Never throws. */
+export function notifyApplicant(db: DB, cleanerId: number, event: 'application_approved' | 'application_rejected') {
+  if (!transports.get(db)) return;
+  try {
+    const row = db.prepare('SELECT user_id FROM cleaners WHERE id = ?').get(cleanerId) as
+      | { user_id: number | null }
+      | undefined;
+    if (!row?.user_id) return;
+    const args = { id: 0, cleaner: null, refund: false, date: '', time: '' };
+    sendToUser(db, row.user_id, staffText(event, args), { url: '/cleaner' });
   } catch (err) {
     console.error('Push failed', err);
   }

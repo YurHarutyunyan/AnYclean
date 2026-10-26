@@ -65,6 +65,36 @@ export type CleanerSelf = {
   kitItems: KitItem[];
 };
 
+/** Her answer to an assigned job: `pending` until she confirms or says she can't come (app or SMS 1/2). */
+export type JobConfirmation = 'pending' | 'confirmed' | 'declined';
+
+/**
+ * A job as the cleaner sees it (GET /cleaner/jobs): where, when and what, but not the client's name, phone or notes
+ * (the dispatcher passes those on when needed, as the privacy policy says).
+ */
+export type CleanerJob = {
+  id: number;
+  status: OrderStatus;
+  /** null: as soon as possible. */
+  scheduledAt: string | null;
+  hours: number;
+  address: string;
+  district: District | null;
+  location: Location | null;
+  apartmentSize: ApartmentSize;
+  deep: boolean;
+  windows: boolean;
+  confirmation: JobConfirmation | null;
+  /** Cash to take from the client at the end; 0 when paid by card. */
+  cashToCollect: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+
+/** What the cleaner can move her job to, in order. */
+export const CLEANER_JOB_STEPS = ['on_the_way', 'in_progress', 'done'] as const;
+export type CleanerJobStep = (typeof CLEANER_JOB_STEPS)[number];
+
 /** POST /cleaner/apply */
 export type CleanerApplication = { districts: District[]; about: string };
 /** POST /cleaner/periods: the same hours on each of the dates (YYYY-MM-DD, Yerevan time). */
@@ -85,9 +115,10 @@ export type OrderSummary = {
 /**
  * What else happened besides a status change: `rescheduled` (moved by the client; `detail` is the old start,
  * or null for "as soon as possible"), `late_cancel` (cancelled less than FREE_CANCEL_HOURS before the start),
- * `repeat` (created by a repeat booking), `repeat_no_capacity` (created by a repeat although no cleaner was free).
+ * `repeat` (created by a repeat booking), `repeat_no_capacity` (created by a repeat although no cleaner was free),
+ * `by_cleaner` (the cleaner moved her job along in the app: on the way, started, finished).
  */
-export const EVENT_KINDS = ['rescheduled', 'late_cancel', 'repeat', 'repeat_no_capacity'] as const;
+export const EVENT_KINDS = ['rescheduled', 'late_cancel', 'repeat', 'repeat_no_capacity', 'by_cleaner'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 /** `status` is the order's status after the event. */

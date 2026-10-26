@@ -15,6 +15,7 @@ import {
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { getCleaner } from './orders';
+import { notifyApplicant } from './push';
 
 const HOUR_MS = 3_600_000;
 /** Free periods kept per cleaner from today on, so one account can't fill the table. */
@@ -253,6 +254,7 @@ export function approveApplication(db: DB, id: number, dispatcherId: number | nu
        WHERE id = ?`,
     ).run(dispatcherId, id);
   })();
+  notifyApplicant(db, id, 'application_approved');
 }
 
 /**
@@ -260,7 +262,7 @@ export function approveApplication(db: DB, id: number, dispatcherId: number | nu
  * caller to delete the files.
  */
 export function rejectApplication(db: DB, id: number, dispatcherId: number | null = null): string[] {
-  return db.transaction(() => {
+  const keys = db.transaction(() => {
     const { changes } = db
       .prepare(
         `UPDATE cleaners SET status = 'rejected', active = 0, decided_by = ?,
@@ -271,4 +273,6 @@ export function rejectApplication(db: DB, id: number, dispatcherId: number | nul
     if (!changes) throw new HttpError(409, 'not_pending');
     return dropDocuments(db, id);
   })();
+  notifyApplicant(db, id, 'application_rejected');
+  return keys;
 }

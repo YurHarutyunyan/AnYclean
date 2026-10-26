@@ -5,10 +5,11 @@ import { z } from 'zod';
 
 import { DISTRICTS } from '../../../shared/districts';
 import { KIT_ITEMS } from '../../../shared/kit';
-import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
+import { CLEANER_DOCUMENTS, CLEANER_JOB_STEPS, type CleanerDocument } from '../../../shared/types';
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
 import { PHOTO_TYPES } from '../services/photoStorage';
+import { advanceOwnJob, answerOwnJob, listOwnJobs } from '../services/cleanerJobs';
 import { deletePhotoFiles } from '../services/photos';
 import { MAX_PHOTO_BYTES } from './orders';
 import {
@@ -22,6 +23,12 @@ import {
   setOwnDuty,
   setOwnKit,
 } from '../services/cleanerSelf';
+
+const jobId = (raw: string) => {
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'not_found');
+  return id;
+};
 
 const districts = z
   .array(z.enum(DISTRICTS))
@@ -81,6 +88,15 @@ export const cleanerRoutes = () =>
         .object({ items: z.array(z.enum(KIT_ITEMS)).transform((i) => [...new Set(i)]) })
         .parse(await c.req.json());
       return c.json({ cleaner: setOwnKit(c.var.db, c.var.user.id, items) });
+    })
+    .get('/jobs', (c) => c.json({ jobs: listOwnJobs(c.var.db, c.var.user.id) }))
+    .post('/jobs/:id/answer', async (c) => {
+      const { answer } = z.object({ answer: z.enum(['confirmed', 'declined']) }).parse(await c.req.json());
+      return c.json({ job: answerOwnJob(c.var.db, c.var.user.id, jobId(c.req.param('id')), answer) });
+    })
+    .post('/jobs/:id/status', async (c) => {
+      const { to } = z.object({ to: z.enum(CLEANER_JOB_STEPS) }).parse(await c.req.json());
+      return c.json({ job: advanceOwnJob(c.var.db, c.var.user.id, jobId(c.req.param('id')), to) });
     })
     .put('/duty', async (c) => {
       const { onDuty } = z.object({ onDuty: z.boolean() }).parse(await c.req.json());

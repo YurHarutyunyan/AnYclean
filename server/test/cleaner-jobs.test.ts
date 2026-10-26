@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { beforeEach, describe, it } from 'node:test';
+
+import { createApp } from '../src/app';
+import { openDb, type DB } from '../src/db';
+import { approveApplication, rejectApplication } from '../src/services/cleanerSelf';
+import { assignCleaner, listApplications } from '../src/services/orders';
+import { memoryPhotoStorage } from '../src/services/photoStorage';
+import { type PushMessage, type PushTicket, type PushTransport, pushIdle } from '../src/services/push';
+
+/** Records what was sent; every ticket is ok. */
+class FakePush implements PushTransport {
+  sent: PushMessage[] = [];
+  send = async (messages: PushMessage[]): Promise<PushTicket[]> => {
+    this.sent.push(...messages);
+    return messages.map((_, i) => ({ status: 'ok', id: `t${this.sent.length}-${i}` }));
+  };
+  receipts = async () => ({});
+}
+
+let db: DB;
+let app: ReturnType<typeof createApp>;
+let push: FakePush;
+
+async function call(method: string, path: string, token: string | null, body?: unknown) {
+  const res = await app.request(path, {
+    method,
+    headers: {
+      ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  return { status: res.status, json: text ? JSON.parse(text) : null };
+}
+
+async function signUp(phone: string, name: string, pushToken?: string) {
+  const res = await call('POST', '/auth/password/login', null, { phone, password: 'secret-pass', name });
+  const token = res.json.token as string;
+  if (pushToken) await call('POST', '/push/tokens', token, { token: pushToken, language: 'en' });
+  return token;
+}
+
+/** Signs up, applies, sends the verification photos and gets approved; returns her token and cleaner id. */
+async function cleaner(phone: string, name: string, pushToken?: string) {
+  const token = await signUp(phone, name, pushToken);
+  await call('POST', '/cleaner/apply', token, { districts: ['kentron'], about: '' });
+  for (const kind of ['selfie', 'id_front', 'kit']) {
+    const form = new FormData();
+    form.append('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
+    await call('PUT', `/cleaner/documents/${kind}`, token, form);
+  }
+  const id = listApplications(db).find((a) => a.name === name)!.id;
+  approveApplication(db, id);
+  return { token, id };
+}
+
+const order = { address: 'Abovyan 1, apt 5', scheduledAt: null, apartmentSize: '2', deep: false, windows: false, notes: 'Door 412' };
+
+const titles = (to: string) => push.sent.filter((m) => m.to === to).map((m) => m.title);
+
+const CLIENT_PHONE = 'ExpoPushToken[client]';
+const CLEANER_PHONE = 'ExpoPushToken[cleaner]';
+
+beforeEach(() => {
+  db = openDb(':memory:');
+  push = new FakePush();
+  app = createApp(db, { push, photos: memoryPhotoStorage() });
+});
+
+describe("a cleaner's jobs in the app", () => {
+  it('confirms, goes, starts and finishes a job; the client hears each step', async () => {
+    const client = await signUp('091000001', 'Lilit', CLIENT_PHONE);
+    const anna = await cleaner('091000002', 'Anna', CLEANER_PHONE);
+    const created = await call('POST', '/orders', client, order);
+    const orderId = created.json.id as number;
+    assignCleaner(db, orderId, anna.id);
+
+    const [job] = (await call('GET', '/cleaner/jobs', anna.token)).json.jobs;
+    assert.equal(job.id, orderId);
+    assert.equal(job.confirmation, 'pending');
+    assert.equal(job.cashToCollect, created.json.total);
+    // Not the client's name, phone or notes.
+    assert.equal(JSON.stringify(job).includes('Lilit'), false);
+    assert.equal(JSON.stringify(job).includes('Door'), false);
+
+    const confirmed = await call('POST', `/cleaner/jobs/${orderId}/answer`, anna.token, { answer: 'confirmed' });
+    assert.equal(confirmed.json.job.confirmation, 'confirmed');
+    for (const to of ['on_the_way', 'in_progress', 'done']) {
+      const res = await call('POST', `/cleaner/jobs/${orderId}/status`, anna.token, { to });
+      assert.equal(res.json.job.status, to);
+    }
+    const done = (await call('GET', '/cleaner/jobs', anna.token)).json.jobs[0];
+    assert.ok(done.startedAt && done.finishedAt);
+    const again = await call('POST', `/cleaner/jobs/${orderId}/status`, anna.token, { to: 'done' });
+    assert.deepEqual([again.status, again.json.error], [409, 'invalid_transition']);
+
+    // The client's order follows, and the panel history says the cleaner did it.
+    assert.equal((await call('GET', `/orders/${orderId}`, client)).json.status, 'done');
+    const kinds = db.prepare('SELECT kind FROM order_events WHERE order_id = ? AND status = ?').all(orderId, 'done');
+    assert.deepEqual(kinds, [{ kind: 'by_cleaner' }]);
+
+    await pushIdle(db);
+    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Havaqarar', 'New job']);
+    assert.deepEqual(titles(CLIENT_PHONE), ['Cleaner assigned', 'Your cleaner is on the way', 'Cleaning has started', 'All clean!']);
+    assert.equal(push.sent.find((m) => m.to === CLEANER_PHONE && m.title === 'New job')!.data.url, '/cleaner');
+  });
+
+  it("hears when her job is cancelled, and can't move a job she declined", async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna', CLEANER_PHONE);
+    const first = (await call('POST', '/orders', client, order)).json.id as number;
+    assignCleaner(db, first, anna.id);
+    await call('POST', `/cleaner/jobs/${first}/answer`, anna.token, { answer: 'declined' });
+    const moved = await call('POST', `/cleaner/jobs/${first}/status`, anna.token, { to: 'on_the_way' });
+    assert.deepEqual([moved.status, moved.json.error], [409, 'job_declined']);
+    await call('POST', `/orders/${first}/cancel`, client);
+    await pushIdle(db);
+    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Havaqarar', 'New job', 'Job cancelled']);
+  });
+
+  it('hears when the dispatcher gives her job to someone else', async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna', CLEANER_PHONE);
+    const mariam = await cleaner('091000003', 'Mariam');
+    const id = (await call('POST', '/orders', client, order)).json.id as number;
+    assignCleaner(db, id, anna.id);
+    assignCleaner(db, id, mariam.id);
+    await pushIdle(db);
+    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Havaqarar', 'New job', 'Job taken off your list']);
+  });
+
+  it("going on the way confirms the job", async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna');
+    const id = (await call('POST', '/orders', client, order)).json.id as number;
+    assignCleaner(db, id, anna.id);
+    const res = await call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'on_the_way' });
+    assert.equal(res.json.job.confirmation, 'confirmed');
+  });
+
+  it("keeps other cleaners' jobs and non-cleaners out", async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna');
+    const mariam = await cleaner('091000003', 'Mariam');
+    const id = (await call('POST', '/orders', client, order)).json.id as number;
+    assignCleaner(db, id, anna.id);
+    assert.deepEqual((await call('GET', '/cleaner/jobs', mariam.token)).json.jobs, []);
+    const theirs = await call('POST', `/cleaner/jobs/${id}/status`, mariam.token, { to: 'on_the_way' });
+    assert.equal(theirs.status, 404);
+    assert.equal((await call('GET', '/cleaner/jobs', client)).json.error, 'not_cleaner');
+  });
+
+  it('tells an applicant about a rejection', async () => {
+    const token = await signUp('091000002', 'Anna', CLEANER_PHONE);
+    await call('POST', '/cleaner/apply', token, { districts: ['kentron'], about: '' });
+    rejectApplication(db, listApplications(db)[0].id);
+    await pushIdle(db);
+    assert.deepEqual(titles(CLEANER_PHONE), ['About your application']);
+  });
+});

@@ -103,8 +103,17 @@ same private photo storage as order photos (the daily cleanup and the bucket cop
 them at `/admin/cleaners/:id/documents/:kind`. Approve is refused (`verification_incomplete`) until the selfie,
 ID front and kit photo are in; the dispatcher compares the selfie with the ID. Who decided and when is kept
 (`decided_by`, `decided_at`). Photos are kept while she works with us; rejecting the application or deleting
-the account deletes them. Still to come (phase 2): the cleaner's job list in the app,
-accepting jobs, and the Start/Finish timer.
+the account deletes them.
+
+**Her jobs.** An approved cleaner sees her jobs in the app (`GET /cleaner/jobs`: open ones soonest first, then
+those finished in the last 3 days): time, address, district, pin, job and the cash to collect, never the client's
+name, phone or notes. She answers like the SMS 1/2 (`POST /cleaner/jobs/:id/answer` with `confirmed` or
+`declined`) and moves the job along (`POST /cleaner/jobs/:id/status` with `on_the_way`, `in_progress`, `done`):
+the same status changes as the panel's, so the client's screen and pushes follow, and the history marks them
+"by the cleaner". Going on the way confirms the job; a declined job can't move. Pushes reach a cleaner with the
+app when a job is assigned, moved, cancelled or given to someone else, and an applicant when she is approved or
+rejected (`notifyOrder`, `notifyCleaner`, `notifyApplicant` in `services/push.ts`). Still to come: pay by the
+timer and automatic dispatch (BACKLOG.md H10, H11).
 
 From 19:00 Yerevan time the server texts each cleaner about tomorrow's assigned jobs (address, district, job,
 map link) and asks her to reply 1 (confirm) or 2 (can't come). A job today starting within 18 hours, or an

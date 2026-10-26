@@ -1,0 +1,121 @@
+// A cleaner's own jobs in the app: what's assigned to her, confirming or declining, and moving a job along
+// (on the way, started, finished). The client's order screen and push notifications follow these changes.
+import {
+  ALLOWED_TRANSITIONS,
+  type CleanerJob,
+  type CleanerJobStep,
+  type JobConfirmation,
+  type OrderStatus,
+} from '../../../shared/types';
+import type { District } from '../../../shared/districts';
+import type { ApartmentSize } from '../../../shared/pricing';
+import type { DB } from '../db';
+import { HttpError } from '../errors';
+import { setConfirmation, setStatus } from './orders';
+
+/** Finished jobs stay in her list this long, so she can see what she did lately. */
+export const DONE_JOBS_DAYS = 3;
+
+type JobRow = {
+  id: number;
+  status: OrderStatus;
+  scheduled_at: string | null;
+  created_at: string;
+  hours: number;
+  address: string;
+  district: District | null;
+  latitude: number | null;
+  longitude: number | null;
+  apartment_size: ApartmentSize;
+  deep: number;
+  windows: number;
+  cleaner_confirmation: JobConfirmation | null;
+  payment_method: 'cash' | 'card';
+  total: number;
+  started_at: string | null;
+  finished_at: string | null;
+};
+
+/** The approved cleaner of this account (`not_cleaner` otherwise). */
+function cleanerId(db: DB, userId: number): number {
+  const row = db.prepare("SELECT id FROM cleaners WHERE user_id = ? AND status = 'approved'").get(userId) as
+    | { id: number }
+    | undefined;
+  if (!row) throw new HttpError(404, 'not_cleaner');
+  return row.id;
+}
+
+const JOB_COLUMNS = `orders.id, orders.status, orders.scheduled_at, orders.created_at, orders.hours, orders.address,
+  orders.district, orders.latitude, orders.longitude, orders.apartment_size, orders.deep, orders.windows,
+  orders.cleaner_confirmation, orders.payment_method, orders.total,
+  (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'in_progress') AS started_at,
+  (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'done') AS finished_at`;
+
+const toJob = (r: JobRow): CleanerJob => ({
+  id: r.id,
+  status: r.status,
+  scheduledAt: r.scheduled_at,
+  hours: r.hours,
+  address: r.address,
+  district: r.district,
+  location: r.latitude !== null && r.longitude !== null ? { lat: r.latitude, lng: r.longitude } : null,
+  apartmentSize: r.apartment_size,
+  deep: r.deep === 1,
+  windows: r.windows === 1,
+  confirmation: r.cleaner_confirmation,
+  cashToCollect: r.payment_method === 'cash' ? r.total : 0,
+  startedAt: r.started_at,
+  finishedAt: r.finished_at,
+});
+
+/** Her open jobs, soonest first, then the ones she finished in the last DONE_JOBS_DAYS days, latest first. */
+export function listOwnJobs(db: DB, userId: number, now = new Date()): CleanerJob[] {
+  const id = cleanerId(db, userId);
+  const open = db
+    .prepare(
+      `SELECT ${JOB_COLUMNS} FROM orders WHERE cleaner_id = ? AND status IN ('assigned', 'on_the_way', 'in_progress')
+       ORDER BY COALESCE(scheduled_at, created_at)`,
+    )
+    .all(id) as JobRow[];
+  const since = new Date(now.getTime() - DONE_JOBS_DAYS * 86_400_000).toISOString();
+  const done = (
+    db
+      .prepare(`SELECT ${JOB_COLUMNS} FROM orders WHERE cleaner_id = ? AND status = 'done' ORDER BY id DESC LIMIT 50`)
+      .all(id) as JobRow[]
+  ).filter((r) => r.finished_at && new Date(r.finished_at).toISOString() >= since);
+  return [...open, ...done].map(toJob);
+}
+
+/** One of her jobs (any other order looks missing). */
+function ownJob(db: DB, userId: number, orderId: number): JobRow {
+  const row = db.prepare(`SELECT ${JOB_COLUMNS}, orders.cleaner_id FROM orders WHERE orders.id = ?`).get(orderId) as
+    | (JobRow & { cleaner_id: number | null })
+    | undefined;
+  if (!row || row.cleaner_id !== cleanerId(db, userId)) throw new HttpError(404, 'not_found');
+  return row;
+}
+
+const jobOf = (db: DB, userId: number, orderId: number) => toJob(ownJob(db, userId, orderId));
+
+/**
+ * Her answer to an assigned job, as with the SMS reply 1/2. Declining leaves the job with her until the dispatcher
+ * reassigns it (the panel shows the answer).
+ */
+export function answerOwnJob(db: DB, userId: number, orderId: number, answer: Exclude<JobConfirmation, 'pending'>) {
+  ownJob(db, userId, orderId);
+  setConfirmation(db, orderId, answer);
+  return jobOf(db, userId, orderId);
+}
+
+/**
+ * Moves her job one step: on the way, started, finished. The client is told by push, as when the dispatcher does
+ * it. Going on the way confirms the job; a job she declined can't move (`job_declined`).
+ */
+export function advanceOwnJob(db: DB, userId: number, orderId: number, to: CleanerJobStep): CleanerJob {
+  const job = ownJob(db, userId, orderId);
+  if (!ALLOWED_TRANSITIONS[job.status].includes(to)) throw new HttpError(409, 'invalid_transition');
+  if (job.cleaner_confirmation === 'declined') throw new HttpError(409, 'job_declined');
+  if (to === 'on_the_way' && job.cleaner_confirmation === 'pending') setConfirmation(db, orderId, 'confirmed');
+  setStatus(db, orderId, to, null, 'by_cleaner');
+  return jobOf(db, userId, orderId);
+}

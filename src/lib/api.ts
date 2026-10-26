@@ -6,6 +6,8 @@ import type {
   AuthResponse,
   CleanerApplication,
   CleanerDocument,
+  CleanerJob,
+  CleanerJobStep,
   CleanerSelf,
   CreateOrderBody,
   NewFreePeriods,
@@ -132,6 +134,13 @@ export const api = {
   uploadCleanerDocument,
   /** The kit items she has (while the application waits). */
   setKit: (items: KitItem[]) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/kit', { items }),
+  /** Her open jobs, then the ones she finished lately. Approved cleaners only (`not_cleaner`). */
+  cleanerJobs: () => request<{ jobs: CleanerJob[] }>('GET', '/cleaner/jobs'),
+  answerJob: (id: number, answer: 'confirmed' | 'declined') =>
+    request<{ job: CleanerJob }>('POST', `/cleaner/jobs/${id}/answer`, { answer }),
+  /** One step along: on the way, started, finished. */
+  advanceJob: (id: number, to: CleanerJobStep) =>
+    request<{ job: CleanerJob }>('POST', `/cleaner/jobs/${id}/status`, { to }),
   setOnDuty: (onDuty: boolean) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/duty', { onDuty }),
 
   /** The day's start times and which ones have a free cleaner for this job. */

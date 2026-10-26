@@ -302,5 +302,10 @@
     "repeatNote": "Only this cleaning moves. The repeat keeps its day and time.",
     "lateNote_one": "Less than {{count}} hour before the cleaning. You can still move it at no cost; we note it as a late change.",
     "lateNote_other": "Less than {{count}} hours before the cleaning. You can still move it at no cost; we note it as a late change."
+  },
+  "crash": {
+    "title": "Something went wrong",
+    "text": "The app ran into an unexpected problem. Your orders are safe. Restart to carry on.",
+    "restart": "Restart"
   }
 }

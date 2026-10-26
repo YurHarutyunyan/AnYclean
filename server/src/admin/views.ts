@@ -4,8 +4,15 @@ import type { HtmlEscapedString } from 'hono/utils/html';
 
 import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
 import { formatAMD } from '../../../shared/pricing';
-import { ALLOWED_TRANSITIONS, type Cleaner, type OrderStatus, type OrderSummary } from '../../../shared/types';
-import type { CleanerOption, CleanerProfile, DispatchOrder, WeekSchedule } from '../services/orders';
+import { FREE_CANCEL_HOURS } from '../../../shared/policy';
+import {
+  ALLOWED_TRANSITIONS,
+  type Cleaner,
+  type OrderEvent,
+  type OrderStatus,
+  type OrderSummary,
+} from '../../../shared/types';
+import type { CleanerOption, CleanerProfile, DispatchOrder, LateChange, WeekSchedule } from '../services/orders';
 
 type Html = HtmlEscapedString | Promise<HtmlEscapedString>;
 
@@ -61,6 +68,23 @@ const confirmationBlock = (o: DispatchOrder) =>
           </form> `,
       )}
     </div>`;
+
+const LATE_LABELS: Record<LateChange, string> = {
+  cancelled: `Late cancellation (less than ${FREE_CANCEL_HOURS} h before)`,
+  moved: `Moved late (less than ${FREE_CANCEL_HOURS} h before)`,
+};
+
+/** One line of the order's history: the status, and what the client or a repeat did. */
+const eventLabel = (e: OrderEvent) => {
+  if (e.kind === 'rescheduled') {
+    const result = e.status === 'assigned' ? 'cleaner kept, asked to confirm again' : 'needs a cleaner again';
+    return `Moved by the client from ${when(e.detail)}: ${result}`;
+  }
+  if (e.kind === 'late_cancel') return `Cancelled by the client less than ${FREE_CANCEL_HOURS} h before`;
+  if (e.kind === 'repeat') return 'Created by a repeat booking';
+  if (e.kind === 'repeat_no_capacity') return 'Created by a repeat booking: no cleaner was free at that time';
+  return STATUS_LABELS[e.status];
+};
 
 const districtName = (d: District | null) => (d ? DISTRICT_NAMES[d].en : '');
 const yandexMapsUrl = (l: Location) => `https://yandex.com/maps/?pt=${l.lng},${l.lat}&z=17&l=map`;
@@ -143,6 +167,9 @@ type OrderRow = OrderSummary & {
   cleanerName: string | null;
   confirmation: string | null;
   paymentStatus: string;
+  lateChange: LateChange | null;
+  repeatId: number | null;
+  repeatNoCapacity: boolean;
 };
 
 export function ordersPage(orders: OrderRow[], filter: 'open' | 'all'): Html {
@@ -181,6 +208,10 @@ export function ordersPage(orders: OrderRow[], filter: 'open' | 'all'): Html {
                       ${o.status === 'assigned' && o.confirmation === 'confirmed' ? html`<div class="ok">Confirmed</div>` : ''}
                       ${o.paymentStatus === 'pending' || o.paymentStatus === 'failed' ? html`<div class="busy">Card not paid</div>` : ''}
                       ${o.paymentStatus === 'refund_due' ? html`<div class="busy">Refund needed</div>` : ''}
+                      ${o.lateChange === 'cancelled' ? html`<div class="busy">Late cancellation</div>` : ''}
+                      ${o.lateChange === 'moved' ? html`<div class="busy">Moved late</div>` : ''}
+                      ${o.repeatNoCapacity && o.status === 'searching' ? html`<div class="busy">Repeat: no free cleaner</div>` : ''}
+                      ${o.repeatId !== null ? html`<div class="muted">Repeat booking</div>` : ''}
                     </td>
                     <td class="hide-sm">${o.cleanerName ?? html`<span class="muted">—</span>`}</td>
                     <td class="hide-sm">${formatAMD(o.total)}</td>
@@ -224,6 +255,21 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
             </dd>
             <dt>Payment</dt>
             <dd>${paymentLabel(o)}</dd>
+            ${
+              o.repeat
+                ? html`<dt>Repeat</dt>
+                    <dd>
+                      Every ${o.repeat.everyDays === 7 ? 'week' : '2 weeks'}${o.repeat.active ? html`, next ${when(o.repeat.nextAt)}` : html` <span class="muted">· stopped by the client</span>`}
+                      ${o.repeatNoCapacity ? html`<div class="busy">Created when no cleaner was free: find one</div>` : ''}
+                    </dd>`
+                : ''
+            }
+            ${
+              o.lateChange
+                ? html`<dt>Client change</dt>
+                    <dd><span class="busy">${LATE_LABELS[o.lateChange]}</span></dd>`
+                : ''
+            }
             <dt>Client</dt>
             <dd>${o.clientName} · <a href="tel:${o.clientPhone}">${o.clientPhone}</a></dd>
             <dt>Cleaner</dt>
@@ -246,7 +292,7 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
         </div>
         <div class="card">
           <h2 style="margin-top:0">History</h2>
-          ${o.events.map((e) => html`<div>${STATUS_LABELS[e.status]} <span class="muted">· ${when(e.at)}</span></div>`)}
+          ${o.events.map((e) => html`<div>${eventLabel(e)} <span class="muted">· ${when(e.at)}</span></div>`)}
           ${
             next.some((s) => s in NEXT_STEP_LABELS || s === 'cancelled')
               ? html`<h2>Actions</h2>

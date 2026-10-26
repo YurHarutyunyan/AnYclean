@@ -29,7 +29,7 @@ function deletedUserId(db: DB): number {
  * Deletes the account: sessions, sign-in codes, photos and the user row. Orders are kept for accounting but
  * stripped of the address, map pin, notes, rating comment and payment return addresses, and moved to the
  * placeholder user. Orders still waiting for a cleaner are cancelled first (a card payment already taken becomes
- * `refund_due`; the provider refunds it to the card by its payment id).
+ * `refund_due`; the provider refunds it to the card by its payment id). Repeat bookings are deleted.
  * Refuses with `active_order` while a cleaner is assigned or working.
  */
 export async function deleteAccount(db: DB, userId: number) {
@@ -55,6 +55,8 @@ export async function deleteAccount(db: DB, userId: number) {
       )
       .all(userId) as { path: string }[];
     db.prepare('DELETE FROM order_photos WHERE order_id IN (SELECT id FROM orders WHERE client_id = ?)').run(userId);
+    // Repeat bookings hold the address; their orders keep existing without the link.
+    db.prepare('DELETE FROM repeat_schedules WHERE client_id = ?').run(userId);
 
     db.prepare(
       `UPDATE orders SET client_id = ?, address = '', notes = '', latitude = NULL, longitude = NULL,

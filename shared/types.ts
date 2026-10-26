@@ -1,4 +1,5 @@
 import type { District, Location } from './districts';
+import type { RepeatEvery } from './policy';
 import type { ApartmentSize } from './pricing';
 
 export const ORDER_STATUSES = ['searching', 'assigned', 'on_the_way', 'in_progress', 'done', 'cancelled'] as const;
@@ -16,6 +17,7 @@ export const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   cancelled: [],
 };
 
+/** Orders the client can still cancel or move to another time (see shared/policy.ts). */
 export const CANCELLABLE: OrderStatus[] = ['searching', 'assigned'];
 
 export function isFinal(status: OrderStatus): boolean {
@@ -39,7 +41,25 @@ export type OrderSummary = {
   createdAt: string;
 };
 
-export type OrderEvent = { status: OrderStatus; at: string };
+/**
+ * What else happened besides a status change: `rescheduled` (moved by the client; `detail` is the old start,
+ * or null for "as soon as possible"), `late_cancel` (cancelled less than FREE_CANCEL_HOURS before the start),
+ * `repeat` (created by a repeat booking), `repeat_no_capacity` (created by a repeat although no cleaner was free).
+ */
+export const EVENT_KINDS = ['rescheduled', 'late_cancel', 'repeat', 'repeat_no_capacity'] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+
+/** `status` is the order's status after the event. */
+export type OrderEvent = { status: OrderStatus; at: string; kind: EventKind | null; detail: string | null };
+
+/** A repeat booking: a new order is created automatically, REPEAT_CREATE_DAYS_AHEAD days before each cleaning. */
+export type Repeat = {
+  id: number;
+  everyDays: RepeatEvery;
+  /** Start of the next cleaning to be created. */
+  nextAt: string;
+  active: boolean;
+};
 
 export type OrderDetail = OrderSummary & {
   apartmentSize: ApartmentSize;
@@ -59,6 +79,8 @@ export type OrderDetail = OrderSummary & {
   photos: string[];
   rating: number | null;
   ratingComment: string | null;
+  /** The repeat booking this order belongs to, if any. */
+  repeat: Repeat | null;
 };
 
 /** Cash to the cleaner after the job, or card in the app before it. */
@@ -78,7 +100,12 @@ export type CreateOrderBody = {
   windows: boolean;
   notes: string;
   paymentMethod: PaymentMethod;
+  /** Book the same cleaning again every 7 or 14 days (needs a scheduled time). */
+  repeatEvery?: RepeatEvery | null;
 };
+
+/** POST /orders/:id/reschedule */
+export type RescheduleBody = { scheduledAt: string };
 
 /** What the app needs to know about the server's setup. */
 export type AppConfig = { cardPayments: boolean };

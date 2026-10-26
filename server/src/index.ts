@@ -4,6 +4,7 @@ import { createApp } from './app';
 import { openDb } from './db';
 import { testProvider } from './services/payments';
 import { consoleNotifier, sendReminders } from './services/reminders';
+import { createRepeatOrders } from './services/repeats';
 import { devSender, telegramSender } from './services/verification';
 import { checkStartup } from './startup';
 
@@ -53,21 +54,28 @@ const app = createApp(db, {
 
 // Reminders to cleaners. Printed in the log until an SMS provider is connected.
 const notifier = consoleNotifier;
+// Every 5 minutes: create the next orders of repeat bookings, then remind cleaners (including about those).
 // A slow run (SMS provider timing out) must not overlap the next one and text the same cleaner twice.
-let reminding = false;
-const remind = async () => {
-  if (reminding) return;
-  reminding = true;
+let running = false;
+const tick = async () => {
+  if (running) return;
+  running = true;
+  try {
+    const created = createRepeatOrders(db);
+    if (created.length) console.log(`Repeat bookings: created orders ${created.map((id) => `#${id}`).join(', ')}`);
+  } catch (err) {
+    console.error('Repeat bookings failed', err);
+  }
   try {
     await sendReminders(db, notifier);
   } catch (err) {
     console.error('Reminders failed', err);
   } finally {
-    reminding = false;
+    running = false;
   }
 };
-setInterval(remind, 5 * 60_000);
-remind();
+setInterval(tick, 5 * 60_000);
+tick();
 
 // 0.0.0.0 so phones on the same Wi-Fi can reach it.
 serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {

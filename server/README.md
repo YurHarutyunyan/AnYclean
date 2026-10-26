@@ -79,6 +79,26 @@ Creating a scheduled order for a time without a free cleaner fails with `409 slo
 **While there are no cleaners in the database at all, every slot is open** and nothing is refused, so the app
 works before the owner adds cleaners. Once any cleaner exists (even an inactive one), the rules above apply.
 
+## Moving, cancelling and repeating orders
+
+The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`, `REPEAT_CREATE_DAYS_AHEAD`).
+
+- `POST /orders/:id/reschedule { scheduledAt }` moves an order that is still waiting for a cleaner or assigned, with
+  the same capacity rules as booking (`GET /slots?...&exclude=<orderId>` leaves the order itself out, so it doesn't
+  hold a cleaner against itself). An assigned order keeps its cleaner if she is free at the new time (she is asked
+  to confirm again and gets a new reminder); otherwise it goes back to "needs a cleaner", which needs another free
+  cleaner or the answer is `409 slot_unavailable`. The price follows the new time (weekend surcharge); a card payment
+  already paid or opened can't change amount: `409 card_price_change`. Not movable any more: `409 invalid_transition`.
+- `POST /orders/:id/cancel` is free until 24 h before the start. Later it is still allowed, with no fee, but the
+  panel shows "Late cancellation". Moving an order less than 24 h before its start shows "Moved late". An "as soon as
+  possible" order counts as late once a cleaner is assigned.
+- `POST /orders` with `repeatEvery: 7 | 14` (needs `scheduledAt`, else `400 repeat_needs_time`) saves a repeat.
+  The 5-minute scheduler creates each next order 7 days before its cleaning, with the same capacity check; when no
+  cleaner is free it creates it anyway and the panel shows "Repeat: no free cleaner". Cleanings missed while the
+  server was down are skipped. Repeat orders don't count against the 5-open-orders limit.
+  `POST /orders/:id/repeat/stop` stops the repeat (orders already created stay). Deleting the account deletes repeats.
+- Cleaners are not texted when a client moves or cancels a job: the dispatcher sees it in the order history.
+
 ## Payments
 
 `PAYMENTS=test` (on in `npm run dev`) enables card payment with a test page that charges nothing. A real provider

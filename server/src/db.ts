@@ -125,6 +125,36 @@ ALTER TABLE verification_codes ADD COLUMN sends_in_day INTEGER NOT NULL DEFAULT 
     const update = db.prepare('UPDATE sessions SET token_hash = ? WHERE token_hash = ?');
     for (const { token } of rows) update.run(hashToken(token), token);
   },
+  // Rescheduling, late changes and repeat bookings (weekly / every 2 weeks).
+  // order_events.kind says what happened besides a status change (see EventKind in shared/types.ts).
+  // orders.late_change: the client moved ('moved') or cancelled ('cancelled') less than 24 h before the start.
+  // orders.repeat_no_capacity: a repeat created the order although no cleaner was free then.
+  `
+ALTER TABLE order_events ADD COLUMN kind TEXT;
+ALTER TABLE order_events ADD COLUMN detail TEXT;
+ALTER TABLE orders ADD COLUMN late_change TEXT;
+CREATE TABLE repeat_schedules (
+  id INTEGER PRIMARY KEY,
+  client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  every_days INTEGER NOT NULL,
+  next_at TEXT NOT NULL,
+  address TEXT NOT NULL,
+  latitude REAL,
+  longitude REAL,
+  district TEXT,
+  apartment_size TEXT NOT NULL,
+  deep INTEGER NOT NULL,
+  windows INTEGER NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  payment_method TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  stopped_at TEXT
+);
+CREATE INDEX repeat_schedules_due ON repeat_schedules(active, next_at);
+ALTER TABLE orders ADD COLUMN repeat_id INTEGER REFERENCES repeat_schedules(id) ON DELETE SET NULL;
+ALTER TABLE orders ADD COLUMN repeat_no_capacity INTEGER NOT NULL DEFAULT 0;
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

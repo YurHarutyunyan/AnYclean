@@ -16,7 +16,8 @@ Country: Armenia (cannot be changed). Both products are on the **Free** plan:
 | Havaqarar geocoder | Geocoder API | 1 000 lookups | `EXPO_PUBLIC_YANDEX_GEOCODER_KEY` |
 
 Both keys are restricted by HTTP Referer to `havaqarar.am` and `localhost` (Key → Actions → Configure). JS API v3
-only accepts keys with a referer restriction. Changes take up to 15 minutes to apply.
+only accepts keys with a referer restriction. Yandex says changes apply within 15 minutes; the new keys took
+about 50 minutes, with "Invalid api key" now and then for a while after.
 
 **The Free plan is for testing only.** Its terms (https://yandex.ru/legal/maps_api/en/) allow free use only in
 projects that are free and open to everyone (4.1.1), forbid keeping Geocoder results longer than 30 days (5.1.5;

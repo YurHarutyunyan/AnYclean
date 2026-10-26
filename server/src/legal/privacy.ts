@@ -73,7 +73,7 @@ export const privacy: Record<'en' | 'hy' | 'ru', LegalDoc> = {
       [
         'ul',
         [
-          'Sign-in codes: 5 minutes; deleted once used.',
+          'Sign-in codes: valid for 5 minutes and made unusable once used; the phone number and send counts are kept for abuse limits.',
           'Sign-in sessions: until you sign out, and never longer than 180 days.',
           'Push token: until you sign out, the session ends, the app is removed from your phone or you delete your account.',
           'Your account, orders, order history and photos: while you have an account.',
@@ -179,7 +179,7 @@ export const privacy: Record<'en' | 'hy' | 'ru', LegalDoc> = {
       [
         'ul',
         [
-          'Մուտքի կոդերը՝ 5 րոպե, օգտագործելուց հետո ջնջվում են։',
+          'Մուտքի կոդերը՝ գործում են 5 րոպե և օգտագործելուց հետո դառնում են անվավեր, իսկ հեռախոսահամարը և ուղարկումների քանակը պահվում են չարաշահումները սահմանափակելու համար։',
           'Մուտքի նիստերը՝ մինչև դուրս գալը, բայց ոչ ավելի, քան 180 օր։',
           'Push տոկենը՝ մինչև դուրս գալը, նիստի ավարտը, հավելվածը հեռախոսից հեռացնելը կամ հաշիվը ջնջելը։',
           'Ձեր հաշիվը, պատվերները, պատվերների պատմությունը և լուսանկարները՝ քանի դեռ հաշիվն ակտիվ է։',
@@ -285,7 +285,7 @@ export const privacy: Record<'en' | 'hy' | 'ru', LegalDoc> = {
       [
         'ul',
         [
-          'Коды входа: 5 минут, после использования удаляются.',
+          'Коды входа: действуют 5 минут и после использования становятся недействительными; номер телефона и число отправок сохраняются для ограничения злоупотреблений.',
           'Сеансы входа: до выхода из аккаунта, но не дольше 180 дней.',
           'Push-токен: до выхода из аккаунта, окончания сеанса, удаления приложения с телефона или удаления аккаунта.',
           'Аккаунт, заказы, история заказов и фото: пока у вас есть аккаунт.',

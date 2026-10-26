@@ -71,4 +71,17 @@ describe('verification codes', () => {
     consumeCode(db, PHONE);
     assert.throws(() => checkCode(db, sender, PHONE, code, at(92)), { code: 'code_expired' });
   });
+
+  it('clears a used code but keeps the send limits', async () => {
+    const { code } = await requestCode(db, sender, PHONE, at(0));
+    for (let i = 1; i <= 4; i++) await requestCode(db, sender, PHONE, at(i * 60));
+    consumeCode(db, PHONE);
+    const row = db.prepare('SELECT code_hash, request_id, sends_in_hour, sends_in_day FROM verification_codes').get();
+    assert.deepEqual({ ...(row as object) }, { code_hash: '', request_id: null, sends_in_hour: 5, sends_in_day: 5 });
+    assert.throws(() => checkCode(db, sender, PHONE, code, at(250)), { code: 'code_expired' });
+    // The hour's 5 sends are still counted, and the resend wait still applies.
+    await assert.rejects(requestCode(db, sender, PHONE, at(5 * 60)), { code: 'too_many_codes' });
+    const next = await requestCode(db, sender, PHONE, at(3600));
+    assert.doesNotThrow(() => checkCode(db, sender, PHONE, next.code, at(3601)));
+  });
 });

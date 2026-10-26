@@ -124,7 +124,7 @@ export async function requestCode(
 /** Throws unless the code is right. Does not use the code up: call consumeCode once signed in. */
 export function checkCode(db: DB, sender: CodeSender, phone: string, code: string, now = new Date()) {
   const row = db.prepare('SELECT * FROM verification_codes WHERE phone = ?').get(phone) as CodeRow | undefined;
-  if (!row || seconds(now) > row.expires_at) throw new HttpError(400, 'code_expired');
+  if (!row || !row.code_hash || seconds(now) > row.expires_at) throw new HttpError(400, 'code_expired');
   if (row.attempts >= MAX_ATTEMPTS) throw new HttpError(429, 'too_many_attempts');
   const ok = timingSafeEqual(Buffer.from(hash(phone, code)), Buffer.from(row.code_hash));
   if (!ok) {
@@ -134,7 +134,12 @@ export function checkCode(db: DB, sender: CodeSender, phone: string, code: strin
   if (row.request_id) sender.reportEntered?.(row.request_id, code);
 }
 
+/**
+ * Makes the code unusable once signed in: its hash and delivery id are cleared. The row stays, with the phone and
+ * send counts, so the resend limits still apply.
+ */
 export function consumeCode(db: DB, phone: string) {
-  // Keep the row so the resend limits still apply; just make the code unusable.
-  db.prepare('UPDATE verification_codes SET expires_at = 0 WHERE phone = ?').run(phone);
+  db.prepare("UPDATE verification_codes SET expires_at = 0, code_hash = '', request_id = NULL WHERE phone = ?").run(
+    phone,
+  );
 }

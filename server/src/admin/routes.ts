@@ -1,28 +1,59 @@
-// Dispatcher panel at /admin: plain HTML forms, protected by a password (ADMIN_PASSWORD).
-import { Hono } from 'hono';
-import { basicAuth } from 'hono/basic-auth';
+// Dispatcher panel at /admin: plain HTML forms. Each dispatcher signs in with their own name and password;
+// the session lives in an HttpOnly, SameSite=Strict cookie. ADMIN_PASSWORD switches the panel on and is the
+// first "admin" login while no dispatcher exists.
+import { type Context, Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { csrf } from 'hono/csrf';
 
-import { STATUS_FLOW } from '../../../shared/types';
+import { isDateKey, yerevanDateKey } from '../../../shared/booking';
 import { isDistrict } from '../../../shared/districts';
+import { ORDER_STATUSES, STATUS_FLOW } from '../../../shared/types';
 import { normalizePhone } from '../../../shared/validation';
-import type { AppEnv } from '../auth';
+import { type AppEnv, clientAddress } from '../auth';
 import { HttpError } from '../errors';
+import {
+  addDispatcher,
+  authenticate,
+  createDispatcherSession,
+  type Dispatcher,
+  DISPATCHER_SESSION_DAYS,
+  endDispatcherSession,
+  ensureBootstrapAdmin,
+  findDispatcherSession,
+  listDispatchers,
+  removeDispatcher,
+  setDispatcherPassword,
+} from '../services/dispatchers';
 import {
   addCleaner,
   assignCleaner,
   cleanerOptions,
-  getDispatchOrder,
-  listAllOrders,
-  listCleaners,
   getCleaner,
+  getDispatchOrder,
+  listCleaners,
+  markCashReceived,
+  markRefunded,
+  type OrderFilters,
+  searchOrders,
   setCleanerActive,
   setConfirmation,
   setStatus,
   updateCleaner,
   type WeekSchedule,
 } from '../services/orders';
-import { cleanerPage, cleanersPage, orderPage, ordersPage } from './views';
+import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
+import {
+  cashPage,
+  cleanerPage,
+  cleanersPage,
+  dispatchersPage,
+  earningsPage,
+  loginPage,
+  orderPage,
+  ordersPage,
+  refundsPage,
+  todayPage,
+} from './views';
 
 const ERRORS: Record<string, string> = {
   invalid_transition: 'That change is not possible from the current status (the page may be out of date).',
@@ -30,9 +61,27 @@ const ERRORS: Record<string, string> = {
   invalid_phone: 'Enter an Armenian mobile number, e.g. 091 234567.',
   invalid_input: 'Please fill in all fields.',
   invalid_schedule: 'Each working day needs a start time before its end time.',
+  not_refund_due: 'This order has no refund waiting (it may already be marked refunded).',
+  cash_not_due: 'There is no cash to receive for this order (it may already be marked received).',
+  invalid_period: 'Pick a start date on or before the end date.',
+  invalid_username: 'A login name is 2–32 letters, digits, dots, dashes or underscores.',
+  username_taken: 'That login name is already used (or was used by a removed dispatcher). Pick another.',
+  weak_password: 'Passwords need at least 10 characters.',
+  wrong_password: 'The current password is not right.',
+  cannot_remove_self: "You can't remove yourself. Ask another dispatcher.",
+  login_failed: 'Wrong name or password.',
+  too_many_attempts: 'Too many wrong passwords. Try again in 15 minutes.',
 };
 
 const DISPATCH_STATUSES = ['on_the_way', 'in_progress', 'done', 'cancelled'] as const;
+const COOKIE = 'havaqarar_admin';
+/** Wrong passwords allowed per client address in LOGIN_WINDOW_MS before the login form refuses. */
+export const MAX_LOGIN_FAILURES = 10;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+/** The order list shows at most this many rows; filters narrow it down. */
+const LIST_LIMIT = 300;
+
+type AdminEnv = { Variables: AppEnv['Variables'] & { dispatcher: Dispatcher; adminToken: string } };
 
 const id = (raw: string) => {
   const n = Number(raw);
@@ -51,33 +100,146 @@ async function action(back: string, fn: () => void | Promise<void>) {
   }
 }
 
-export function adminRoutes(password: string) {
+const flash = (c: Context) => ERRORS[c.req.query('error') ?? ''];
+
+/** Where a one-click money action returns to: the list it was pressed on, or the order page. */
+const backTo = (from: unknown, orderId: number) =>
+  from === 'refunds' ? '/admin/refunds' : from === 'cash' ? '/admin/cash' : `/admin/orders/${orderId}`;
+
+/** The order list's filters from the query string; anything unknown is ignored. Open orders by default. */
+export function parseFilters(q: Record<string, string>): OrderFilters & { status: OrderFilters['status'] } {
+  const status = q.status ?? (q.show === 'all' ? 'all' : 'open');
+  const cleaner = q.cleaner === 'none' ? 'none' : Number(q.cleaner);
+  return {
+    status: status === 'all' || status === 'open' || ORDER_STATUSES.some((s) => s === status) ? (status as never) : 'open',
+    from: q.from && isDateKey(q.from) ? q.from : undefined,
+    to: q.to && isDateKey(q.to) ? q.to : undefined,
+    district: q.district && isDistrict(q.district) ? q.district : undefined,
+    cleaner: cleaner === 'none' || (Number.isInteger(cleaner) && cleaner > 0) ? cleaner : undefined,
+    q: q.q?.trim().slice(0, 100) || undefined,
+  };
+}
+
+function originOf(url: string | undefined): string | null {
+  try {
+    return url ? new URL(url).origin : null;
+  } catch {
+    return null;
+  }
+}
+
+export function adminRoutes(
+  password: string,
+  {
+    trustProxy = false,
+    publicUrl,
+    cleanerSharePercent = 50,
+  }: {
+    /** Behind a reverse proxy: trust X-Forwarded-For (login limits) and X-Forwarded-Proto (Secure cookie). */
+    trustProxy?: boolean;
+    /** This server's public address; posts from its origin are accepted, and https there means a Secure cookie. */
+    publicUrl?: string;
+    /** The cleaner's share of an order's total, for the earnings page. */
+    cleanerSharePercent?: number;
+  } = {},
+) {
+  const publicOrigin = originOf(publicUrl);
+  let bootstrap: Promise<void> | undefined;
+  const failures = new Map<string, { start: number; count: number }>();
+
+  /** The browser reached us over HTTPS (directly, through the trusted proxy, or at the https public address). */
+  const isHttps = (c: Context) => {
+    const url = new URL(c.req.url);
+    if (url.protocol === 'https:') return true;
+    if (trustProxy && c.req.header('X-Forwarded-Proto')?.split(',')[0]?.trim() === 'https') return true;
+    return publicUrl?.startsWith('https:') === true && new URL(publicUrl).host === url.host;
+  };
+
   return (
-    new Hono<AppEnv>()
-      .use(basicAuth({ username: 'admin', password }))
-      // Forms post with the browser's saved password, so reject posts coming from other sites.
-      .use(csrf())
+    new Hono<AdminEnv>()
       // One-click actions: don't let another site show the panel in a frame and trick a click.
       .use(async (c, next) => {
         await next();
         c.header('X-Frame-Options', 'DENY');
         c.header('Content-Security-Policy', "frame-ancestors 'none'");
+        c.header('Cache-Control', 'no-store');
+      })
+      // Reject form posts coming from other sites (the login form too). The SameSite=Strict cookie is a second wall.
+      .use(
+        csrf({ origin: (origin, c) => origin === new URL(c.req.url).origin || (!!publicOrigin && origin === publicOrigin) }),
+      )
+      .get('/login', (c) => {
+        const token = getCookie(c, COOKIE);
+        if (token && findDispatcherSession(c.var.db, token)) return c.redirect('/admin', 303);
+        return c.html(loginPage(flash(c)));
+      })
+      .post('/login', async (c) => {
+        const db = c.var.db;
+        await (bootstrap ??= ensureBootstrapAdmin(db, password));
+        const ip = clientAddress(c, trustProxy);
+        const now = Date.now();
+        if (failures.size > 10_000) {
+          for (const [key, v] of failures) if (now - v.start >= LOGIN_WINDOW_MS) failures.delete(key);
+        }
+        const prev = failures.get(ip);
+        const used = prev && now - prev.start < LOGIN_WINDOW_MS ? prev : { start: now, count: 0 };
+        if (used.count >= MAX_LOGIN_FAILURES) return c.html(loginPage(ERRORS.too_many_attempts), 429);
+        const body = await c.req.parseBody();
+        const dispatcher = await authenticate(db, String(body.username ?? ''), String(body.password ?? ''));
+        if (!dispatcher) {
+          used.count++;
+          failures.set(ip, used);
+          return c.html(loginPage(ERRORS.login_failed, String(body.username ?? '')), 401);
+        }
+        failures.delete(ip);
+        setCookie(c, COOKIE, createDispatcherSession(db, dispatcher.id), {
+          path: '/admin',
+          httpOnly: true,
+          secure: isHttps(c),
+          sameSite: 'Strict',
+          maxAge: DISPATCHER_SESSION_DAYS * 86_400,
+        });
+        return c.redirect('/admin', 303);
+      })
+      // Everything below needs a signed-in dispatcher.
+      .use(async (c, next) => {
+        const token = getCookie(c, COOKIE);
+        const dispatcher = token ? findDispatcherSession(c.var.db, token) : null;
+        if (!token || !dispatcher) return c.redirect('/admin/login', 303);
+        c.set('dispatcher', dispatcher);
+        c.set('adminToken', token);
+        await next();
+      })
+      .post('/logout', (c) => {
+        endDispatcherSession(c.var.db, c.var.adminToken);
+        deleteCookie(c, COOKIE, { path: '/admin', secure: isHttps(c) });
+        return c.redirect('/admin/login', 303);
       })
       .get('/', (c) => {
-        const show = c.req.query('show') === 'all' ? 'all' : 'open';
-        return c.html(ordersPage(listAllOrders(c.var.db, { openOnly: show === 'open' }), show));
+        const filters = parseFilters(c.req.query());
+        const orders = searchOrders(c.var.db, { ...filters, limit: LIST_LIMIT + 1 });
+        return c.html(
+          ordersPage(orders.slice(0, LIST_LIMIT), filters, listCleaners(c.var.db), orders.length > LIST_LIMIT),
+        );
+      })
+      .get('/today', (c) => {
+        const date = c.req.query('date');
+        const day = date && isDateKey(date) ? date : yerevanDateKey();
+        return c.html(todayPage(day, daySchedule(c.var.db, day)));
       })
       .get('/orders/:id', (c) => {
         const orderId = id(c.req.param('id'));
         const order = getDispatchOrder(c.var.db, orderId);
         const options = STATUS_FLOW.indexOf(order.status) <= 1 ? cleanerOptions(c.var.db, orderId) : [];
-        return c.html(orderPage(order, options, ERRORS[c.req.query('error') ?? '']));
+        return c.html(orderPage(order, options, flash(c)));
       })
       .post('/orders/:id/assign', async (c) => {
         const orderId = id(c.req.param('id'));
         const { cleanerId } = await c.req.parseBody();
         return c.redirect(
-          await action(`/admin/orders/${orderId}`, () => assignCleaner(c.var.db, orderId, id(String(cleanerId)))),
+          await action(`/admin/orders/${orderId}`, () =>
+            assignCleaner(c.var.db, orderId, id(String(cleanerId)), c.var.dispatcher.id),
+          ),
           303,
         );
       })
@@ -88,7 +250,7 @@ export function adminRoutes(password: string) {
         return c.redirect(
           await action(`/admin/orders/${orderId}`, () => {
             if (!to) throw new HttpError(400, 'invalid_input');
-            setStatus(c.var.db, orderId, to);
+            setStatus(c.var.db, orderId, to, c.var.dispatcher.id);
           }),
           303,
         );
@@ -104,9 +266,35 @@ export function adminRoutes(password: string) {
           303,
         );
       })
-      .get('/cleaners/:id', (c) =>
-        c.html(cleanerPage(getCleaner(c.var.db, id(c.req.param('id'))), ERRORS[c.req.query('error') ?? ''])),
-      )
+      .post('/orders/:id/refunded', async (c) => {
+        const orderId = id(c.req.param('id'));
+        const { from } = await c.req.parseBody();
+        return c.redirect(
+          await action(backTo(from, orderId), () => markRefunded(c.var.db, orderId, c.var.dispatcher.id)),
+          303,
+        );
+      })
+      .post('/orders/:id/cash', async (c) => {
+        const orderId = id(c.req.param('id'));
+        const { from } = await c.req.parseBody();
+        return c.redirect(
+          await action(backTo(from, orderId), () => markCashReceived(c.var.db, orderId, c.var.dispatcher.id)),
+          303,
+        );
+      })
+      .get('/refunds', (c) => c.html(refundsPage(refunds(c.var.db), flash(c))))
+      .get('/cash', (c) => c.html(cashPage(cashHeld(c.var.db), recentCashReceipts(c.var.db), flash(c))))
+      .get('/earnings', (c) => {
+        // Default: this month so far.
+        const today = yerevanDateKey();
+        const qFrom = c.req.query('from');
+        const qTo = c.req.query('to');
+        const from = qFrom && isDateKey(qFrom) ? qFrom : `${today.slice(0, 8)}01`;
+        const to = qTo && isDateKey(qTo) ? qTo : today;
+        if (from > to) return c.html(earningsPage(from, to, [], cleanerSharePercent, ERRORS.invalid_period));
+        return c.html(earningsPage(from, to, earnings(c.var.db, from, to, cleanerSharePercent), cleanerSharePercent));
+      })
+      .get('/cleaners/:id', (c) => c.html(cleanerPage(getCleaner(c.var.db, id(c.req.param('id'))), flash(c))))
       .post('/cleaners/:id', async (c) => {
         const cleanerId = id(c.req.param('id'));
         const body = await c.req.parseBody({ all: true });
@@ -126,7 +314,7 @@ export function adminRoutes(password: string) {
           303,
         );
       })
-      .get('/cleaners', (c) => c.html(cleanersPage(listCleaners(c.var.db), ERRORS[c.req.query('error') ?? ''])))
+      .get('/cleaners', (c) => c.html(cleanersPage(listCleaners(c.var.db), flash(c))))
       .post('/cleaners', async (c) => {
         const body = await c.req.parseBody();
         return c.redirect(
@@ -145,6 +333,34 @@ export function adminRoutes(password: string) {
         const { active } = await c.req.parseBody();
         setCleanerActive(c.var.db, cleanerId, active === '1');
         return c.redirect('/admin/cleaners', 303);
+      })
+      .get('/dispatchers', (c) =>
+        c.html(dispatchersPage(listDispatchers(c.var.db), c.var.dispatcher, flash(c), c.req.query('done'))),
+      )
+      .post('/dispatchers', async (c) => {
+        const body = await c.req.parseBody();
+        const back = await action('/admin/dispatchers', async () => {
+          await addDispatcher(c.var.db, String(body.username ?? ''), String(body.password ?? ''));
+        });
+        return c.redirect(back.includes('?') ? back : `${back}?done=added`, 303);
+      })
+      .post('/dispatchers/:id/remove', async (c) => {
+        const dispatcherId = id(c.req.param('id'));
+        return c.redirect(
+          await action('/admin/dispatchers', () => removeDispatcher(c.var.db, dispatcherId, c.var.dispatcher.id)),
+          303,
+        );
+      })
+      .post('/password', async (c) => {
+        const body = await c.req.parseBody();
+        const me = c.var.dispatcher;
+        const back = await action('/admin/dispatchers', async () => {
+          if (!(await authenticate(c.var.db, me.username, String(body.current ?? '')))) {
+            throw new HttpError(400, 'wrong_password');
+          }
+          await setDispatcherPassword(c.var.db, me.id, String(body.password ?? ''), c.var.adminToken);
+        });
+        return c.redirect(back.includes('?') ? back : `${back}?done=password`, 303);
       })
   );
 }

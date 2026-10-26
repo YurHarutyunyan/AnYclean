@@ -2,10 +2,20 @@
 import { html, raw } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
 
+import { addDays } from '../../../shared/booking';
 import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
 import { formatAMD } from '../../../shared/pricing';
-import { ALLOWED_TRANSITIONS, type Cleaner, type OrderStatus, type OrderSummary } from '../../../shared/types';
-import type { CleanerOption, CleanerProfile, DispatchOrder, WeekSchedule } from '../services/orders';
+import { ALLOWED_TRANSITIONS, ORDER_STATUSES, type OrderStatus } from '../../../shared/types';
+import type { Dispatcher } from '../services/dispatchers';
+import type {
+  CleanerOption,
+  CleanerProfile,
+  DispatchListOrder,
+  DispatchOrder,
+  OrderFilters,
+  WeekSchedule,
+} from '../services/orders';
+import type { CashHeld, CashReceipt, CleanerDay, CleanerEarnings, RefundRow, ScheduleJob } from '../services/reports';
 
 type Html = HtmlEscapedString | Promise<HtmlEscapedString>;
 
@@ -35,9 +45,58 @@ const timeFormat = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 });
 
-const paymentLabel = (o: { paymentMethod: string; paymentStatus: string; status: OrderStatus }) => {
-  if (o.paymentMethod === 'cash') return 'Cash to the cleaner';
-  if (o.paymentStatus === 'refund_due') return html`<b class="busy">Paid by card: refund needed</b>`;
+const dayFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Yerevan',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+const clockFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Yerevan', hour: '2-digit', minute: '2-digit' });
+
+/** A YYYY-MM-DD Yerevan day as words, e.g. "Monday 26 October 2026". */
+const dayTitle = (dateKey: string) => dayFormat.format(new Date(`${dateKey}T12:00:00+04:00`));
+
+/**
+ * A one-click money action, asking first; `from` says which page to come back to.
+ * The question goes into inline JavaScript, so it is built only from numbers (never names).
+ */
+const moneyButton = (orderId: number, path: 'refunded' | 'cash', label: string, question: string, from: string) =>
+  html`<form class="inline" method="post" action="/admin/orders/${orderId}/${path}" onsubmit="return confirm('${question}')">
+    <input type="hidden" name="from" value="${from}" /><button class="secondary">${label}</button>
+  </form>`;
+
+const refundButton = (orderId: number, total: number, from = '') =>
+  moneyButton(orderId, 'refunded', 'Mark refunded', `Refunded ${formatAMD(total)} for order #${orderId}?`, from);
+
+const cashButton = (orderId: number, total: number, from = '') =>
+  moneyButton(
+    orderId,
+    'cash',
+    'Cash received from cleaner',
+    `Received ${formatAMD(total)} cash for order #${orderId} from the cleaner?`,
+    from,
+  );
+
+const paymentBlock = (o: DispatchOrder) => {
+  if (o.paymentMethod === 'cash') {
+    if (o.status !== 'done' || !o.cleaner) return 'Cash to the cleaner';
+    return o.cashReceivedAt
+      ? html`Cash to the cleaner
+          <div class="ok">
+            Received from ${o.cleaner.name} ${when(o.cashReceivedAt)}${o.cashReceivedBy ? ` by ${o.cashReceivedBy}` : ''}
+          </div>`
+      : html`Cash to the cleaner
+          <div class="busy">${o.cleaner.name} still holds ${formatAMD(o.total)}</div>
+          <div style="margin-top:6px">${cashButton(o.id, o.total)}</div>`;
+  }
+  if (o.paymentStatus === 'refund_due') {
+    return html`<b class="busy">Paid by card: refund needed</b>
+      <div style="margin-top:6px">${refundButton(o.id, o.total)}</div>`;
+  }
+  if (o.paymentStatus === 'refunded') {
+    return html`Paid by card, <span class="ok">refunded ${when(o.refundedAt)}${o.refundedBy ? ` by ${o.refundedBy}` : ''}</span>`;
+  }
   if (o.paymentStatus === 'paid') return 'Paid by card';
   return html`<span class="busy">Card, ${o.paymentStatus === 'failed' ? 'payment failed' : 'not paid yet'}</span>`;
 };
@@ -112,10 +171,23 @@ input, select { font:inherit; padding:7px 10px; border-radius:8px; border:1px so
 .checks { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:6px; }
 .dayrow { display:flex; gap:8px; align-items:center; padding:4px 0; }
 .dayrow label { width:70px; }
+.filters { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; }
+.filters label { display:flex; flex-direction:column; gap:3px; font-size:13px; color:var(--muted); }
+.filters input[type=search] { min-width:220px; }
+td.num, th.num { text-align:right; white-space:nowrap; }
+tr.sum td { font-weight:600; }
+.job { display:grid; grid-template-columns:62px 1fr; gap:4px 12px; padding:10px 0; border-bottom:1px solid var(--line); }
+.job:last-child { border-bottom:0; }
+.job .time { font-weight:600; font-variant-numeric:tabular-nums; }
+.login { max-width:360px; margin:60px auto; }
+.login form { display:flex; flex-direction:column; gap:10px; }
+.stack { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+header { flex-wrap:wrap; row-gap:8px; }
+header form button { padding:0; border:0; background:none; color:var(--accent); }
 @media (max-width:700px) { .hide-sm { display:none; } th, td { padding:8px 6px; } }
 </style>`);
 
-export function layout(title: string, body: Html, flash?: string): Html {
+export function layout(title: string, body: Html, flash?: string, { nav = true } = {}): Html {
   return html`<!doctype html>
     <html lang="en">
       <head>
@@ -127,8 +199,18 @@ export function layout(title: string, body: Html, flash?: string): Html {
       <body>
         <header>
           <b>Havaqarar dispatch</b>
-          <a href="/admin">Orders</a>
-          <a href="/admin/cleaners">Cleaners</a>
+          ${
+            nav
+              ? html`<a href="/admin">Orders</a>
+                  <a href="/admin/today">Today</a>
+                  <a href="/admin/refunds">Refunds</a>
+                  <a href="/admin/cash">Cash</a>
+                  <a href="/admin/earnings">Earnings</a>
+                  <a href="/admin/cleaners">Cleaners</a>
+                  <a href="/admin/dispatchers">Dispatchers</a>
+                  <form class="inline" method="post" action="/admin/logout"><button>Log out</button></form>`
+              : ''
+          }
         </header>
         <main>${flash ? html`<div class="flash">${flash}</div>` : ''}${body}</main>
       </body>
@@ -137,21 +219,79 @@ export function layout(title: string, body: Html, flash?: string): Html {
 
 const statusPill = (s: OrderStatus) => html`<span class="pill ${s}">${STATUS_LABELS[s]}</span>`;
 
-type OrderRow = OrderSummary & {
-  clientName: string;
-  clientPhone: string;
-  cleanerName: string | null;
-  confirmation: string | null;
-  paymentStatus: string;
-};
+const mapLink = (l: Location | null) =>
+  l ? html`<a href="${yandexMapsUrl(l)}" target="_blank" rel="noopener">Map</a>` : html`<span class="muted">no pin</span>`;
 
-export function ordersPage(orders: OrderRow[], filter: 'open' | 'all'): Html {
-  const tab = (f: string, label: string) =>
-    html`<a class="${filter === f ? 'on' : ''}" href="/admin?show=${f}">${label}</a>`;
+export function loginPage(flash?: string, username = ''): Html {
+  return layout(
+    'Sign in',
+    html`<div class="card login">
+      <h1>Sign in</h1>
+      <form method="post" action="/admin/login">
+        <input name="username" placeholder="Name" value="${username}" autocomplete="username" required autofocus />
+        <input name="password" type="password" placeholder="Password" autocomplete="current-password" required />
+        <button>Sign in</button>
+      </form>
+    </div>`,
+    flash,
+    { nav: false },
+  );
+}
+
+const STATUS_FILTERS: [string, string][] = [
+  ['open', 'Open'],
+  ['all', 'All'],
+  ...ORDER_STATUSES.map((s): [string, string] => [s, STATUS_LABELS[s]]),
+];
+
+export function ordersPage(
+  orders: DispatchListOrder[],
+  f: OrderFilters,
+  cleaners: CleanerProfile[],
+  truncated = false,
+): Html {
+  const status = f.status ?? 'open';
+  const tab = (s: string, label: string) =>
+    html`<a class="${status === s && !f.from && !f.to && !f.district && !f.cleaner && !f.q ? 'on' : ''}" href="/admin?status=${s}"
+      >${label}</a
+    >`;
+  const selected = (on: boolean) => (on ? 'selected' : '');
   return layout(
     'Orders',
     html`<h1>Orders</h1>
       <div class="tabs">${tab('open', 'Open')}${tab('all', 'All')}</div>
+      <form class="card filters" method="get" action="/admin">
+        <label
+          >Search
+          <input type="search" name="q" value="${f.q ?? ''}" placeholder="Address or phone" />
+        </label>
+        <label
+          >Status
+          <select name="status">
+            ${STATUS_FILTERS.map(([v, label]) => html`<option value="${v}" ${selected(status === v)}>${label}</option>`)}
+          </select>
+        </label>
+        <label>From <input type="date" name="from" value="${f.from ?? ''}" /></label>
+        <label>To <input type="date" name="to" value="${f.to ?? ''}" /></label>
+        <label
+          >District
+          <select name="district">
+            <option value="">Any</option>
+            ${DISTRICTS.map((d) => html`<option value="${d}" ${selected(f.district === d)}>${districtName(d)}</option>`)}
+          </select>
+        </label>
+        <label
+          >Cleaner
+          <select name="cleaner">
+            <option value="">Any</option>
+            <option value="none" ${selected(f.cleaner === 'none')}>No cleaner</option>
+            ${cleaners.map((c) => html`<option value="${c.id}" ${selected(f.cleaner === c.id)}>${c.name}</option>`)}
+          </select>
+        </label>
+        <button>Show</button>
+        <a href="/admin" style="align-self:center">Clear</a>
+      </form>
+      ${truncated ? html`<p class="busy">Showing the first ${orders.length} orders. Narrow the filters to see the rest.</p>` : ''}
       ${
         orders.length === 0
           ? html`<p class="muted">No orders.</p>`
@@ -181,6 +321,7 @@ export function ordersPage(orders: OrderRow[], filter: 'open' | 'all'): Html {
                       ${o.status === 'assigned' && o.confirmation === 'confirmed' ? html`<div class="ok">Confirmed</div>` : ''}
                       ${o.paymentStatus === 'pending' || o.paymentStatus === 'failed' ? html`<div class="busy">Card not paid</div>` : ''}
                       ${o.paymentStatus === 'refund_due' ? html`<div class="busy">Refund needed</div>` : ''}
+                      ${o.paymentStatus === 'refunded' ? html`<div class="muted">Refunded</div>` : ''}
                     </td>
                     <td class="hide-sm">${o.cleanerName ?? html`<span class="muted">—</span>`}</td>
                     <td class="hide-sm">${formatAMD(o.total)}</td>
@@ -223,7 +364,7 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
               ${formatAMD(o.total)}${o.weekendSurcharge ? html` <span class="muted">(incl. weekend ${formatAMD(o.weekendSurcharge)})</span>` : ''}
             </dd>
             <dt>Payment</dt>
-            <dd>${paymentLabel(o)}</dd>
+            <dd>${paymentBlock(o)}</dd>
             <dt>Client</dt>
             <dd>${o.clientName} · <a href="tel:${o.clientPhone}">${o.clientPhone}</a></dd>
             <dt>Cleaner</dt>
@@ -246,7 +387,12 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
         </div>
         <div class="card">
           <h2 style="margin-top:0">History</h2>
-          ${o.events.map((e) => html`<div>${STATUS_LABELS[e.status]} <span class="muted">· ${when(e.at)}</span></div>`)}
+          ${o.events.map(
+            (e) =>
+              html`<div>
+                ${STATUS_LABELS[e.status]} <span class="muted">· ${when(e.at)}${e.by ? ` · by ${e.by}` : ''}</span>
+              </div>`,
+          )}
           ${
             next.some((s) => s in NEXT_STEP_LABELS || s === 'cancelled')
               ? html`<h2>Actions</h2>
@@ -440,6 +586,321 @@ export function cleanerPage(c: CleanerProfile, flash?: string): Html {
         </div>
         <button>Save</button>
       </form>`,
+    flash,
+  );
+}
+
+const jobTime = (j: ScheduleJob) => (j.scheduledAt ? clockFormat.format(new Date(j.scheduledAt)) : 'ASAP');
+
+const jobLine = (j: ScheduleJob) =>
+  html`<div class="job">
+    <div class="time">${jobTime(j)}<div class="muted" style="font-weight:400">${j.hours} h</div></div>
+    <div>
+      <a href="/admin/orders/${j.id}">#${j.id}</a> ${statusPill(j.status)}
+      <div>
+        ${j.address}${j.district ? html` <span class="muted">· ${districtName(j.district)}</span>` : ''} ·
+        ${mapLink(j.location)}
+      </div>
+      <div>
+        ${j.clientName} · <a href="tel:${j.clientPhone}">${j.clientPhone}</a>
+        <span class="muted">· ${formatAMD(j.total)} ${j.paymentMethod === 'cash' ? 'cash' : 'card'}</span>
+      </div>
+      ${j.notes ? html`<div class="muted">${j.notes}</div>` : ''}
+    </div>
+  </div>`;
+
+export function todayPage(day: string, s: { cleaners: CleanerDay[]; unassigned: ScheduleJob[] }): Html {
+  return layout(
+    'Today',
+    html`<h1>${dayTitle(day)}</h1>
+      <div class="tabs">
+        <a href="/admin/today?date=${addDays(day, -1)}">← Previous day</a>
+        <a href="/admin/today">Today</a>
+        <a href="/admin/today?date=${addDays(day, 1)}">Next day →</a>
+      </div>
+      ${
+        s.unassigned.length
+          ? html`<div class="card" style="border-color:var(--warn)">
+              <h2 style="margin-top:0">Still need a cleaner</h2>
+              ${s.unassigned.map(jobLine)}
+            </div>`
+          : ''
+      }
+      ${s.cleaners.length === 0 ? html`<p class="muted">No cleaners yet.</p>` : ''}
+      <div class="grid">
+        ${s.cleaners.map(
+          (c) =>
+            html`<div class="card">
+              <h2 style="margin-top:0">
+                <a href="/admin?cleaner=${c.id}&status=all&from=${day}&to=${day}">${c.name}</a>
+                <span class="muted" style="font-weight:400"
+                  >· <a href="tel:${c.phone}">${c.phone}</a>${c.active ? '' : ' · inactive'}</span
+                >
+              </h2>
+              ${c.jobs.length ? c.jobs.map(jobLine) : html`<p class="muted">No jobs.</p>`}
+            </div>`,
+        )}
+      </div>`,
+  );
+}
+
+export function refundsPage(r: { due: RefundRow[]; done: RefundRow[] }, flash?: string): Html {
+  const total = r.due.reduce((sum, o) => sum + o.total, 0);
+  return layout(
+    'Refunds',
+    html`<h1>Refunds</h1>
+      <p class="muted">
+        Card payments for cancelled orders. Send the money back through the payment provider (by its payment id),
+        then mark it refunded here: the client sees it in the app.
+      </p>
+      ${
+        r.due.length === 0
+          ? html`<p class="ok">No refunds waiting.</p>`
+          : html`<table>
+              <tr>
+                <th>#</th>
+                <th>Client</th>
+                <th class="hide-sm">Cancelled</th>
+                <th class="hide-sm">Payment id</th>
+                <th class="num">Amount</th>
+                <th></th>
+              </tr>
+              ${r.due.map(
+                (o) =>
+                  html`<tr>
+                    <td><a href="/admin/orders/${o.id}">${o.id}</a></td>
+                    <td>${o.clientName}<br /><a href="tel:${o.clientPhone}">${o.clientPhone}</a></td>
+                    <td class="hide-sm">${o.cancelledAt ? when(o.cancelledAt) : ''}</td>
+                    <td class="hide-sm"><code>${o.paymentId ?? ''}</code></td>
+                    <td class="num">${formatAMD(o.total)}</td>
+                    <td>${refundButton(o.id, o.total, 'refunds')}</td>
+                  </tr>`,
+              )}
+              <tr class="sum">
+                <td colspan="2">To refund</td>
+                <td class="hide-sm"></td>
+                <td class="hide-sm"></td>
+                <td class="num">${formatAMD(total)}</td>
+                <td></td>
+              </tr>
+            </table>`
+      }
+      ${
+        r.done.length
+          ? html`<h2>Last refunds</h2>
+              <table>
+                <tr>
+                  <th>#</th>
+                  <th>Client</th>
+                  <th>Refunded</th>
+                  <th class="num">Amount</th>
+                </tr>
+                ${r.done.map(
+                  (o) =>
+                    html`<tr>
+                      <td><a href="/admin/orders/${o.id}">${o.id}</a></td>
+                      <td>${o.clientName}</td>
+                      <td>
+                        ${when(o.refundedAt)}${o.refundedBy ? html` <span class="muted">by ${o.refundedBy}</span>` : ''}
+                      </td>
+                      <td class="num">${formatAMD(o.total)}</td>
+                    </tr>`,
+                )}
+              </table>`
+          : ''
+      }`,
+    flash,
+  );
+}
+
+export function cashPage(held: CashHeld[], recent: CashReceipt[], flash?: string): Html {
+  const total = held.reduce((sum, c) => sum + c.total, 0);
+  return layout(
+    'Cash',
+    html`<h1>Cash held by cleaners</h1>
+      <p class="muted">Done cash orders whose money the cleaner hasn't handed over yet. Press the button when you get it.</p>
+      ${
+        held.length === 0
+          ? html`<p class="ok">Nobody is holding cash.</p>`
+          : html`<p><b>${formatAMD(total)}</b> in total.</p>
+              ${held.map(
+                (c) =>
+                  html`<div class="card">
+                    <h2 style="margin-top:0; display:flex; justify-content:space-between; gap:10px">
+                      <span
+                        >${c.name}
+                        <span class="muted" style="font-weight:400">· <a href="tel:${c.phone}">${c.phone}</a></span></span
+                      >
+                      <span>${formatAMD(c.total)}</span>
+                    </h2>
+                    ${c.jobs.map(
+                      (j) =>
+                        html`<div class="option">
+                          <div>
+                            <a href="/admin/orders/${j.id}">#${j.id}</a> ${when(j.scheduledAt ?? j.createdAt)}
+                            <span class="muted">· ${j.address}</span>
+                          </div>
+                          <div class="stack"><b>${formatAMD(j.total)}</b> ${cashButton(j.id, j.total, 'cash')}</div>
+                        </div>`,
+                    )}
+                  </div>`,
+              )}`
+      }
+      ${
+        recent.length
+          ? html`<h2>Last received</h2>
+              <table>
+                <tr>
+                  <th>#</th>
+                  <th>Cleaner</th>
+                  <th>Received</th>
+                  <th class="num">Amount</th>
+                </tr>
+                ${recent.map(
+                  (r) =>
+                    html`<tr>
+                      <td><a href="/admin/orders/${r.id}">${r.id}</a></td>
+                      <td>${r.cleanerName}</td>
+                      <td>
+                        ${when(r.receivedAt)}${r.receivedBy ? html` <span class="muted">by ${r.receivedBy}</span>` : ''}
+                      </td>
+                      <td class="num">${formatAMD(r.total)}</td>
+                    </tr>`,
+                )}
+              </table>`
+          : ''
+      }`,
+    flash,
+  );
+}
+
+export function earningsPage(
+  from: string,
+  to: string,
+  rows: CleanerEarnings[],
+  sharePercent: number,
+  flash?: string,
+): Html {
+  const sum = (k: 'jobs' | 'total' | 'share') => rows.reduce((s, r) => s + r[k], 0);
+  return layout(
+    'Earnings',
+    html`<h1>Cleaner earnings</h1>
+      <form class="card filters" method="get" action="/admin/earnings">
+        <label>From <input type="date" name="from" value="${from}" required /></label>
+        <label>To <input type="date" name="to" value="${to}" required /></label>
+        <button>Show</button>
+      </form>
+      <p class="muted">
+        Done jobs by the day of the job, ${dayTitle(from)} to ${dayTitle(to)}. The cleaner's share is
+        ${sharePercent}% of the order total.
+      </p>
+      ${
+        rows.length === 0
+          ? html`<p class="muted">No done jobs in this period.</p>`
+          : html`<table>
+              <tr>
+                <th>Cleaner</th>
+                <th class="num">Jobs</th>
+                <th class="num">Orders total</th>
+                <th class="num">Cleaner's share (${sharePercent}%)</th>
+              </tr>
+              ${rows.map(
+                (r) =>
+                  html`<tr>
+                    <td><a href="/admin?cleaner=${r.id}&status=done&from=${from}&to=${to}">${r.name}</a></td>
+                    <td class="num">${r.jobs}</td>
+                    <td class="num">${formatAMD(r.total)}</td>
+                    <td class="num">${formatAMD(r.share)}</td>
+                  </tr>`,
+              )}
+              <tr class="sum">
+                <td>All cleaners</td>
+                <td class="num">${sum('jobs')}</td>
+                <td class="num">${formatAMD(sum('total'))}</td>
+                <td class="num">${formatAMD(sum('share'))}</td>
+              </tr>
+            </table>`
+      }`,
+    flash,
+  );
+}
+
+const DONE_MESSAGES: Record<string, string> = { added: 'Dispatcher added.', password: 'Password changed.' };
+
+export function dispatchersPage(
+  dispatchers: (Dispatcher & { createdAt: string })[],
+  me: Dispatcher,
+  flash?: string,
+  done?: string,
+): Html {
+  return layout(
+    'Dispatchers',
+    html`<h1>Dispatchers</h1>
+      ${done && DONE_MESSAGES[done] ? html`<p class="ok">${DONE_MESSAGES[done]}</p>` : ''}
+      <p class="muted">
+        Signed in as <b>${me.username}</b>. Everyone who dispatches gets their own login, so the order history shows
+        who did what.
+      </p>
+      <table>
+        <tr>
+          <th>Name</th>
+          <th class="hide-sm">Added</th>
+          <th></th>
+        </tr>
+        ${dispatchers.map(
+          (d) =>
+            html`<tr>
+              <td>${d.username}${d.id === me.id ? html` <span class="muted">(you)</span>` : ''}</td>
+              <td class="hide-sm">${when(d.createdAt)}</td>
+              <td>
+                ${
+                  d.id === me.id
+                    ? ''
+                    : html`<form
+                        class="inline"
+                        method="post"
+                        action="/admin/dispatchers/${d.id}/remove"
+                        onsubmit="return confirm('Remove this dispatcher? They are signed out at once.')"
+                      >
+                        <button class="danger">Remove</button>
+                      </form>`
+                }
+              </td>
+            </tr>`,
+        )}
+      </table>
+      <div class="grid" style="margin-top:14px">
+        <div class="card">
+          <h2 style="margin-top:0">Add a dispatcher</h2>
+          <form method="post" action="/admin/dispatchers" class="login" style="margin:0; max-width:none">
+            <input name="username" placeholder="Login name, e.g. lilit" autocomplete="off" required />
+            <input
+              name="password"
+              type="password"
+              placeholder="Password, 10+ characters"
+              autocomplete="new-password"
+              minlength="10"
+              required
+            />
+            <button>Add</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0">Change my password</h2>
+          <form method="post" action="/admin/password" class="login" style="margin:0; max-width:none">
+            <input name="current" type="password" placeholder="Current password" autocomplete="current-password" required />
+            <input
+              name="password"
+              type="password"
+              placeholder="New password, 10+ characters"
+              autocomplete="new-password"
+              minlength="10"
+              required
+            />
+            <button>Change</button>
+          </form>
+        </div>
+      </div>`,
     flash,
   );
 }

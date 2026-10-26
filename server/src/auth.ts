@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 
 import type { User } from '../../shared/types';
@@ -25,7 +26,16 @@ export function endSession(db: DB, token: string) {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
 }
 
-export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
+/** The client's address for rate limits: behind a reverse proxy (`trustProxy`), the last X-Forwarded-For entry. */
+export function clientAddress(c: Context, trustProxy: boolean): string {
+  return (
+    (trustProxy && c.req.header('X-Forwarded-For')?.split(',').pop()?.trim()) ||
+    (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ||
+    'unknown'
+  );
+}
+
+export const requireUser =createMiddleware<AppEnv>(async (c, next) => {
   const token = c.req.header('Authorization')?.match(/^Bearer (\w+)$/)?.[1];
   const user = token
     ? (c.var.db

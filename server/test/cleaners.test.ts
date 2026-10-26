@@ -15,6 +15,7 @@ import {
   type WeekSchedule,
 } from '../src/services/orders';
 import { type CleanerNotifier, handleReply, sendReminders } from '../src/services/reminders';
+import { signedIn } from './panel';
 
 let db: DB;
 // Monday 2026-11-02, times in Yerevan (UTC+4).
@@ -222,15 +223,7 @@ describe('panel: cleaner profile', () => {
       ['from2', '9'],
       ['to2', '17'],
     ]);
-    const res = await app.request(`http://localhost/admin/cleaners/${id}`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${Buffer.from('admin:pw').toString('base64')}`,
-        Origin: 'http://localhost',
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: form.toString(),
-    });
+    const res = await (await signedIn(app)).post(`/admin/cleaners/${id}`, form);
     assert.equal(res.headers.get('Location'), '/admin/cleaners');
     const c = getCleaner(db, id);
     assert.deepEqual([c.name, c.districts, c.schedule], ['Mariam H.', ['kentron', 'arabkir'], { 1: [9, 17] }]);

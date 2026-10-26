@@ -5,7 +5,7 @@ import { openDb } from './db';
 import { testProvider } from './services/payments';
 import { consoleNotifier, sendReminders } from './services/reminders';
 import { devSender, telegramSender } from './services/verification';
-import { checkStartup } from './startup';
+import { checkStartup, parseSharePercent } from './startup';
 
 const port = Number(process.env.PORT ?? 3000);
 const adminPassword = process.env.ADMIN_PASSWORD || undefined;
@@ -32,6 +32,9 @@ const startup = checkStartup({
   showCodes,
   publicUrl,
 });
+// The cleaner's share of each order's total, for the panel's earnings page.
+const cleanerSharePercent = parseSharePercent(process.env.CLEANER_SHARE_PERCENT);
+if (cleanerSharePercent === null) startup.errors.push('CLEANER_SHARE_PERCENT must be a number from 0 to 100');
 for (const warning of startup.warnings) console.warn(`\n  !!! WARNING: ${warning}\n`);
 if (startup.errors.length) {
   for (const error of startup.errors) console.error(`Not starting: ${error}`);
@@ -49,6 +52,7 @@ const app = createApp(db, {
   trustProxy,
   publicUrl,
   webOrigins,
+  cleanerSharePercent: cleanerSharePercent ?? 50,
 });
 
 // Reminders to cleaners. Printed in the log until an SMS provider is connected.
@@ -74,7 +78,7 @@ serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
   console.log(`Havaqarar API on http://localhost:${info.port}`);
   console.log(
     adminPassword
-      ? `Dispatcher panel: http://localhost:${info.port}/admin (user: admin)`
+      ? `Dispatcher panel: http://localhost:${info.port}/admin (first login: admin + ADMIN_PASSWORD)`
       : 'Dispatcher panel off: set ADMIN_PASSWORD to enable it',
   );
   console.log(payments ? `Card payments: ${payments.name} provider (no real money)` : 'Card payments off (cash only)');

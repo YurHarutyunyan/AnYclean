@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import type { AuthResponse, User } from '../../../shared/types';
 import { normalizePhone } from '../../../shared/validation';
-import { type AppEnv, createSession, endSession, requireUser } from '../auth';
+import { type AppEnv, clientAddress, createSession, endSession, requireUser } from '../auth';
 import { HttpError } from '../errors';
 import { deleteAccount } from '../services/account';
 import { CODE_LENGTH, checkCode, type CodeSender, consumeCode, requestCode } from '../services/verification';
@@ -37,11 +37,7 @@ export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = 
   return new Hono<AppEnv>()
     .post('/code', async (c) => {
       const body = z.object({ phone }).parse(await c.req.json());
-      const ip =
-        (trustProxy && c.req.header('X-Forwarded-For')?.split(',').pop()?.trim()) ||
-        (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket
-          ?.remoteAddress ||
-        'unknown';
+      const ip = clientAddress(c, trustProxy);
       const now = Date.now();
       if (sendsByIp.size > 10_000) {
         for (const [key, v] of sendsByIp) if (now - v.start >= 3_600_000) sendsByIp.delete(key);

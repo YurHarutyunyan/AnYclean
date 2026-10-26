@@ -43,7 +43,8 @@ In `.env` fill in at least:
 | `DOMAIN` | `api.havaqarar.am` |
 | `ACME_EMAIL` | your email |
 | `PUBLIC_URL` | `https://api.havaqarar.am` |
-| `ADMIN_PASSWORD` | the panel password, 16+ characters: run `openssl rand -hex 16` and paste the result |
+| `ADMIN_PASSWORD` | switches the panel on and is the first login (`admin`), 16+ characters: run `openssl rand -hex 16` and paste the result |
+| `CLEANER_SHARE_PERCENT` | the cleaners' share of each order total on the earnings page (default 50) |
 | `TELEGRAM_GATEWAY_TOKEN` | the token from gateway.telegram.org (without it nobody can sign in) |
 | `LITESTREAM_*` | the bucket, endpoint and keys from step 1 |
 
@@ -63,7 +64,10 @@ curl https://api.havaqarar.am/health             # {"ok":true}
 docker compose logs litestream | tail            # "snapshot written" means the backup works
 ```
 
-Open `https://api.havaqarar.am/admin` (user `admin`, your password). Add cleaners there, or:
+Open `https://api.havaqarar.am/admin` and sign in as `admin` with `ADMIN_PASSWORD`. Under Dispatchers give every
+dispatcher their own login (then you can change or stop using `admin`; changing `ADMIN_PASSWORD` later does not change
+the `admin` password). A forgotten password is reset with
+`docker compose exec api node dist/scripts/dispatch.js set-password <login> <new password>`. Add cleaners in the panel, or:
 
 ```bash
 docker compose exec api node dist/scripts/dispatch.js add-cleaner "Name" +37491000000

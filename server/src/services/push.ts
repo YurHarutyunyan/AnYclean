@@ -1,13 +1,17 @@
 // Push notifications to the client's phone when an order changes, through the Expo push service.
 // The app registers its Expo push token (with its language) per session; signing out or an expired session
 // drops it. The transport is injectable: tests use a fake, production talks to exp.host.
+import { YEREVAN_OFFSET_MS } from '../../../shared/booking';
 import { SESSION_DAYS } from '../auth';
 import type { DB } from '../db';
 
 export const PUSH_LANGUAGES = ['hy', 'ru', 'en'] as const;
 export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
 
-/** What happened to the order. Status changes made by the dispatcher, and the card payment's outcome. */
+/**
+ * What happened to the order. Status changes made by the dispatcher, the card payment's outcome, and
+ * `repeat_pay`: a repeat booking created the next card-paid order, which the client still has to pay.
+ */
 export type PushEvent =
   | 'assigned'
   | 'on_the_way'
@@ -16,7 +20,8 @@ export type PushEvent =
   | 'cancelled'
   | 'rescheduled'
   | 'paid'
-  | 'payment_failed';
+  | 'payment_failed'
+  | 'repeat_pay';
 
 /** The app's Android notification channel (created in src/lib/push.ts). */
 export const ANDROID_CHANNEL = 'orders';
@@ -90,7 +95,8 @@ export function expoTransport({
 
 // ---- Texts ----
 
-type TextArgs = { id: number; cleaner: string | null; refund: boolean };
+/** `date` and `time` are the order's start in Yerevan (DD.MM.YYYY and HH:MM), empty for "as soon as possible". */
+type TextArgs = { id: number; cleaner: string | null; refund: boolean; date: string; time: string };
 type Text = { title: string; body: (a: TextArgs) => string };
 
 const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
@@ -123,6 +129,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Վճարումը չանցավ',
       body: (a) => `Պատվեր #${a.id}՝ քարտային վճարումը չանցավ։ Բացեք պատվերը՝ կրկին փորձելու համար։`,
     },
+    repeat_pay: {
+      title: 'Հաջորդ մաքրումն ամրագրված է',
+      body: (a) => `Պատվեր #${a.id}՝ ${a.date}, ժամը ${a.time}։ Խնդրում ենք վճարել քարտով հավելվածում։`,
+    },
   },
   ru: {
     assigned: {
@@ -149,6 +159,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
     payment_failed: {
       title: 'Оплата не прошла',
       body: (a) => `Заказ №${a.id}: оплата картой не прошла. Откройте заказ, чтобы попробовать снова.`,
+    },
+    repeat_pay: {
+      title: 'Следующая уборка забронирована',
+      body: (a) => `Заказ №${a.id} на ${a.date} в ${a.time}. Пожалуйста, оплатите картой в приложении.`,
     },
   },
   en: {
@@ -177,8 +191,19 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: "Payment didn't go through",
       body: (a) => `Order #${a.id}: the card payment failed. Open the order to try again.`,
     },
+    repeat_pay: {
+      title: 'Next cleaning booked',
+      body: (a) => `Order #${a.id} on ${a.date} ${a.time}. Please pay by card in the app.`,
+    },
   },
 };
+
+/** The start in Yerevan time as DD.MM.YYYY and HH:MM; empty for "as soon as possible". */
+export function yerevanDateTime(iso: string | null): { date: string; time: string } {
+  if (!iso) return { date: '', time: '' };
+  const local = new Date(Date.parse(iso) + YEREVAN_OFFSET_MS).toISOString();
+  return { date: `${local.slice(8, 10)}.${local.slice(5, 7)}.${local.slice(0, 4)}`, time: local.slice(11, 16) };
+}
 
 export function pushText(language: PushLanguage, event: PushEvent, args: TextArgs) {
   const text = TEXTS[language][event];
@@ -221,7 +246,7 @@ export async function pushIdle(db: DB) {
   while (entry?.pending.size) await Promise.all(entry.pending);
 }
 
-type OrderInfo = { client_id: number; cleaner_name: string | null; payment_status: string };
+type OrderInfo = { client_id: number; cleaner_name: string | null; payment_status: string; scheduled_at: string | null };
 
 /**
  * Tells the order's client what happened, on every device signed in to the account, each in its own language.
@@ -234,7 +259,7 @@ export function notifyOrder(db: DB, orderId: number, event: PushEvent) {
   try {
     const order = db
       .prepare(
-        `SELECT orders.client_id, orders.payment_status, cleaners.name AS cleaner_name FROM orders
+        `SELECT orders.client_id, orders.payment_status, orders.scheduled_at, cleaners.name AS cleaner_name FROM orders
          LEFT JOIN cleaners ON cleaners.id = orders.cleaner_id WHERE orders.id = ?`,
       )
       .get(orderId) as OrderInfo | undefined;
@@ -248,7 +273,12 @@ export function notifyOrder(db: DB, orderId: number, event: PushEvent) {
       )
       .all(order.client_id, cutoff) as { token: string; language: PushLanguage }[];
     if (!tokens.length) return;
-    const args = { id: orderId, cleaner: order.cleaner_name, refund: order.payment_status === 'refund_due' };
+    const args = {
+      id: orderId,
+      cleaner: order.cleaner_name,
+      refund: order.payment_status === 'refund_due',
+      ...yerevanDateTime(order.scheduled_at),
+    };
     const messages = tokens.map(({ token, language }): PushMessage => {
       const lang = PUSH_LANGUAGES.includes(language) ? language : 'hy';
       return {

@@ -19,11 +19,14 @@ export function scheduler({
   notifier,
   photos,
   reportError,
+  cardPayments = false,
 }: {
   db: DB;
   notifier: CleanerNotifier;
   photos: PhotoStorage;
   reportError?: ErrorReporter;
+  /** A card payment provider is set up; without one, card repeats create cash orders. */
+  cardPayments?: boolean;
 }) {
   // A slow run (SMS provider timing out) must not overlap the next one and text the same cleaner twice.
   let running = false;
@@ -40,7 +43,7 @@ export function scheduler({
     running = true;
     try {
       await guarded('repeat-orders', async () => {
-        const created = createRepeatOrders(db, new Date(now));
+        const created = createRepeatOrders(db, new Date(now), { cardPayments });
         if (created.length) console.log(`Repeat bookings: created orders ${created.map((id) => `#${id}`).join(', ')}`);
       });
       await guarded('reminders', () => sendReminders(db, notifier, new Date(now)));

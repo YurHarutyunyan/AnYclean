@@ -7,9 +7,11 @@ import type { PaymentMethod } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { getClientRow, insertOrder, type NewOrder } from './orders';
+import { notifyOrder } from './push';
 import { slotAvailable } from './slots';
 
 const DAY_MS = 86_400_000;
+const CASH_NOTE = 'Card payments are off, so this card repeat was created as cash';
 const HOUR_MS = 3_600_000;
 
 type ScheduleRow = {
@@ -33,15 +35,22 @@ type ScheduleRow = {
  * then moves the repeat on by its interval. Cleanings missed while the server was down (in the past or too soon
  * to dispatch) are skipped, not created late. The order is created even when no cleaner is free then, flagged
  * `repeat_no_capacity` for the dispatcher. Repeat orders don't count against the client's open-order limit.
+ * A card-paid order needs paying in the app, so the client gets a push saying so. Without a card provider
+ * (`cardPayments` false) a card repeat's order is created as cash instead, noted in its event for the dispatcher.
  * Returns the new order ids. Run it every few minutes.
  */
-export function createRepeatOrders(db: DB, now = new Date()): number[] {
+export function createRepeatOrders(
+  db: DB,
+  now = new Date(),
+  { cardPayments = false }: { cardPayments?: boolean } = {},
+): number[] {
   const horizon = now.getTime() + REPEAT_CREATE_DAYS_AHEAD * DAY_MS;
   const earliest = now.getTime() + MIN_LEAD_HOURS * HOUR_MS;
   const due = db
     .prepare('SELECT * FROM repeat_schedules WHERE active = 1 AND next_at <= ? ORDER BY next_at')
     .all(new Date(horizon).toISOString()) as ScheduleRow[];
   const created: number[] = [];
+  const toPay: number[] = [];
   for (const s of due) {
     db.transaction(() => {
       const step = s.every_days * DAY_MS;
@@ -62,8 +71,9 @@ export function createRepeatOrders(db: DB, now = new Date()): number[] {
           deep: s.deep === 1,
           windows: s.windows === 1,
           notes: s.notes,
-          paymentMethod: s.payment_method,
+          paymentMethod: s.payment_method === 'card' && !cardPayments ? 'cash' : s.payment_method,
         };
+        const note = input.paymentMethod !== s.payment_method ? CASH_NOTE : null;
         const price = calculatePrice({
           size: input.apartmentSize,
           addons: { deep: input.deep, windows: input.windows },
@@ -71,10 +81,14 @@ export function createRepeatOrders(db: DB, now = new Date()): number[] {
           now,
         });
         const free = slotAvailable(db, input);
-        created.push(insertOrder(db, s.client_id, input, price, { repeatId: s.id, noCapacity: !free }));
+        const id = insertOrder(db, s.client_id, input, price, { repeatId: s.id, noCapacity: !free, note });
+        created.push(id);
+        if (input.paymentMethod === 'card') toPay.push(id);
       }
     })();
   }
+  // After the commits, so the push never mentions an order that was rolled back.
+  for (const id of toPay) notifyOrder(db, id, 'repeat_pay');
   return created;
 }
 

@@ -135,8 +135,13 @@ const eventLabel = (e: OrderEvent) => {
     return `Moved by the client from ${when(e.detail)}: ${result}`;
   }
   if (e.kind === 'late_cancel') return `Cancelled by the client less than ${FREE_CANCEL_HOURS} h before`;
-  if (e.kind === 'repeat') return 'Created by a repeat booking';
-  if (e.kind === 'repeat_no_capacity') return 'Created by a repeat booking: no cleaner was free at that time';
+  if (e.kind === 'repeat' || e.kind === 'repeat_no_capacity') {
+    // The detail is "<repeat id>" or "<repeat id>: <note>".
+    const note = e.detail?.split(': ').slice(1).join(': ');
+    const label =
+      e.kind === 'repeat' ? 'Created by a repeat booking' : 'Created by a repeat booking: no cleaner was free at that time';
+    return note ? `${label}. ${note}` : label;
+  }
   return STATUS_LABELS[e.status];
 };
 

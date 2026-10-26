@@ -8,6 +8,7 @@ import { deleteAccount } from '../src/services/account';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
 import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
 import { testProvider, type TestProvider } from '../src/services/payments';
+import { createRepeatOrders } from '../src/services/repeats';
 import { rescheduleOrder } from '../src/services/reschedule';
 import {
   checkReceipts,
@@ -256,6 +257,22 @@ describe('notifications on order changes', () => {
         ['Time changed', `Order #${kept}: Mariam will come at the new time.`],
         ['Time changed', `Order #${moving}: we're finding a cleaner for the new time.`],
       ],
+    );
+  });
+
+  it('asks the client to pay when a repeat creates the next card order, not for cash', async () => {
+    const first = slotToISO(addDays(yerevanDateKey(), 3), '10:00');
+    await newOrder(anna, { scheduledAt: first, paymentMethod: 'card', repeatEvery: 7 });
+    const cash = slotToISO(addDays(yerevanDateKey(), 3), '15:00');
+    await newOrder(anna, { scheduledAt: cash, repeatEvery: 7 });
+    await delivered();
+    // A week before the next cleanings (10 days from now) the scheduler creates them.
+    const created = createRepeatOrders(db, new Date(cash), { cardPayments: true });
+    assert.equal(created.length, 2);
+    const [y, m, d] = addDays(yerevanDateKey(), 10).split('-');
+    assert.deepEqual(
+      (await delivered()).map((msg) => [msg.title, msg.body, msg.data.orderId]),
+      [['Next cleaning booked', `Order #${created[0]} on ${d}.${m}.${y} 10:00. Please pay by card in the app.`, created[0]]],
     );
   });
 

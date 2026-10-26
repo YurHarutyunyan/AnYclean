@@ -321,6 +321,20 @@ describe('repeat bookings', () => {
     assert.deepEqual(created.at(-1), { scheduled_at: iso(at('2026-11-10', 10)) });
   });
 
+  it('creates a card repeat as card when payments are on, as cash with a note when they are off', () => {
+    order(at(TUE, 10), { repeatEvery: 7, paymentMethod: 'card' });
+    const [card] = createRepeatOrders(db, new Date(at(TUE, 10)), { cardPayments: true });
+    const paid = getClientOrder(db, CLIENT, card);
+    assert.deepEqual([paid.paymentMethod, paid.paymentStatus], ['card', 'pending']);
+    assert.equal(paid.events[0].detail, String(row(card).repeat_id));
+
+    const [cash] = createRepeatOrders(db, new Date(at('2026-11-10', 10)), { cardPayments: false });
+    const unpaid = getClientOrder(db, CLIENT, cash);
+    assert.deepEqual([unpaid.paymentMethod, unpaid.paymentStatus], ['cash', 'not_required']);
+    assert.equal(unpaid.events[0].kind, 'repeat');
+    assert.match(unpaid.events[0].detail ?? '', /^\d+: Card payments are off/);
+  });
+
   it('creates the order even without a free cleaner, flagged for the dispatcher', () => {
     cleaner({ 1: [9, 18] }); // Mondays only
     order(at(TUE, 10), { repeatEvery: 7 });

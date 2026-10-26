@@ -166,7 +166,11 @@ export function insertOrder(
   clientId: number,
   input: NewOrder,
   price: Price,
-  { repeatId = null, noCapacity = false }: { repeatId?: number | null; noCapacity?: boolean } = {},
+  {
+    repeatId = null,
+    noCapacity = false,
+    note = null,
+  }: { repeatId?: number | null; noCapacity?: boolean; note?: string | null } = {},
 ): number {
   const { lastInsertRowid } = db
     .prepare(
@@ -199,7 +203,11 @@ export function insertOrder(
     );
   const id = Number(lastInsertRowid);
   if (repeatId === null) addEvent(db, id, 'searching');
-  else addEvent(db, id, 'searching', { kind: noCapacity ? 'repeat_no_capacity' : 'repeat', detail: String(repeatId) });
+  else {
+    // The detail is the repeat's id, then any note for the dispatcher: "12: Card payments are off…".
+    const detail = note ? `${repeatId}: ${note}` : String(repeatId);
+    addEvent(db, id, 'searching', { kind: noCapacity ? 'repeat_no_capacity' : 'repeat', detail });
+  }
   return id;
 }
 

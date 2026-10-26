@@ -1,5 +1,5 @@
 // The signed-in client's account: who they are, their password, the legal pages, signing out and deleting the account.
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +41,23 @@ export default function Account() {
       </Card>
 
       <PasswordSection />
+
+      <Section title={t('account.work')}>
+        <View style={styles.group}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/cleaner')}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <Icon name="sparkles" size={20} color={colors.textMuted} />
+            <View style={styles.flex}>
+              <Text style={styles.rowText}>{t('account.workAsCleaner')}</Text>
+              <Text style={styles.rowHint}>{t('account.workHint')}</Text>
+            </View>
+            <Icon name="chevronRight" size={20} color={colors.textMuted} />
+          </Pressable>
+        </View>
+      </Section>
 
       <Section title={t('account.documents')}>
         <View style={styles.group}>

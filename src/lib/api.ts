@@ -3,7 +3,10 @@ import type { ApartmentSize } from '@shared/pricing';
 import type {
   AppConfig,
   AuthResponse,
+  CleanerApplication,
+  CleanerSelf,
   CreateOrderBody,
+  NewFreePeriods,
   OrderDetail,
   OrderSummary,
   SlotsResponse,
@@ -102,6 +105,19 @@ export const api = {
   unregisterPushToken: (token: string) => request<void>('DELETE', '/push/tokens', { token }),
 
   config: () => request<AppConfig>('GET', '/config'),
+
+  /** The signed-in user's cleaner record; `cleaner` is null until they apply. */
+  cleaner: () => request<{ cleaner: CleanerSelf | null }>('GET', '/cleaner'),
+  /** Applies to work as a cleaner (again, after a rejection). Fails with `already_applied`. */
+  applyAsCleaner: (body: CleanerApplication) => request<{ cleaner: CleanerSelf }>('POST', '/cleaner/apply', body),
+  /** Where she works (Yerevan districts and provinces); at least one (`areas_required`). */
+  setCleanerDistricts: (districts: District[]) =>
+    request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/districts', { districts }),
+  /** Adds the same free hours on each date (YYYY-MM-DD). Fails with `invalid_period` or `period_over`. */
+  addFreePeriods: (body: NewFreePeriods) => request<{ cleaner: CleanerSelf }>('POST', '/cleaner/periods', body),
+  removeFreePeriod: (id: number) => request<{ cleaner: CleanerSelf }>('DELETE', `/cleaner/periods/${id}`),
+  /** On duty: takes new jobs. Approved cleaners only (`not_cleaner`). */
+  setOnDuty: (onDuty: boolean) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/duty', { onDuty }),
 
   /** The day's start times and which ones have a free cleaner for this job. */
   /** `exclude`: the order being moved, so it doesn't hold a cleaner against itself. */

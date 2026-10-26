@@ -488,6 +488,7 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
                             }
                             ${c.inDistrict === false ? html`<div class="busy">Doesn't work in this district</div>` : ''}
                             ${c.fitsHours === false ? html`<div class="busy">Outside working hours</div>` : ''}
+                            ${c.offDuty ? html`<div class="busy">Off duty (switched off in the app)</div>` : ''}
                             ${c.inDistrict && c.fitsHours ? html`<div class="ok">Works in this district at this time</div>` : ''}
                           </div>
                           ${
@@ -496,7 +497,7 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
                               : html`<form method="post" action="/admin/orders/${o.id}/assign">
                                   <input type="hidden" name="cleanerId" value="${c.id}" />
                                   <button
-                                    class="${c.conflicts.length || c.inDistrict === false || c.fitsHours === false ? 'secondary' : ''}"
+                                    class="${c.conflicts.length || c.inDistrict === false || c.fitsHours === false || c.offDuty ? 'secondary' : ''}"
                                   >
                                     Assign
                                   </button>
@@ -531,10 +532,69 @@ const scheduleSummary = (s: WeekSchedule) =>
     .map((d) => `${DAY_NAMES[d]} ${s[d]![0]}–${s[d]![1]}`)
     .join(', ') || 'not set';
 
-export function cleanersPage(cleaners: CleanerProfile[], flash?: string): Html {
+const periodDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Yerevan', weekday: 'short', day: 'numeric', month: 'short' });
+const periodClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Yerevan', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** "Mon 3 Nov 09:00–18:00"; a period ending at midnight shows 24:00. */
+const periodLabel = ([s, e]: [number, number]) => {
+  const end = periodClock.format(new Date(e));
+  return `${periodDay.format(new Date(s))} ${periodClock.format(new Date(s))}–${end === '00:00' ? '24:00' : end}`;
+};
+const upcoming = (c: CleanerProfile) => c.periods.filter(([, e]) => e > Date.now());
+
+/** When she can work: her free periods if she uses the app, else her weekly hours. */
+const hoursSummary = (c: CleanerProfile) => {
+  if (c.userId === null) return scheduleSummary(c.schedule);
+  const next = upcoming(c);
+  if (next.length === 0) return 'no free time added';
+  return next.length === 1 ? periodLabel(next[0]) : `${periodLabel(next[0])} (+${next.length - 1} more)`;
+};
+
+const appliedFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Yerevan',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** People who applied in the app, waiting to be called and approved or rejected. */
+function applicationsCard(applications: CleanerProfile[]): Html | string {
+  if (applications.length === 0) return '';
+  return html`<div class="card">
+    <h2 style="margin-top:0">Applications (${applications.length})</h2>
+    <p class="muted">Applied in the app. Call them first; approving makes them an active cleaner, on duty.</p>
+    ${applications.map(
+      (a) =>
+        html`<div class="option">
+          <div>
+            <b><a href="/admin/cleaners/${a.id}">${a.name}</a></b>
+            <span class="muted"
+              >· <a href="tel:${a.phone}">${a.phone}</a>
+              ${a.appliedAt ? html`· applied ${appliedFormat.format(new Date(a.appliedAt))}` : ''}</span
+            >
+            <div>
+              ${a.districts.map(districtName).join(', ') || 'Anywhere'} · ${hoursSummary(a)}
+            </div>
+            ${a.about ? html`<div class="muted">${a.about}</div>` : ''}
+          </div>
+          <div style="display:flex; gap:8px">
+            <form class="inline" method="post" action="/admin/cleaners/${a.id}/approve">
+              <button>Approve</button>
+            </form>
+            <form class="inline" method="post" action="/admin/cleaners/${a.id}/reject">
+              <button class="secondary">Reject</button>
+            </form>
+          </div>
+        </div>`,
+    )}
+  </div>`;
+}
+
+export function cleanersPage(cleaners: CleanerProfile[], applications: CleanerProfile[], flash?: string): Html {
   return layout(
     'Cleaners',
     html`<h1>Cleaners</h1>
+      ${applicationsCard(applications)}
       <div class="card">
         <form method="post" action="/admin/cleaners" style="display:flex; gap:8px; flex-wrap:wrap">
           <input name="name" placeholder="Name" required />
@@ -559,13 +619,15 @@ export function cleanersPage(cleaners: CleanerProfile[], flash?: string): Html {
                   html`<tr>
                     <td>
                       <a href="/admin/cleaners/${c.id}">${c.name}</a
-                      >${c.active ? '' : html` <span class="muted">(inactive)</span>`}
+                      >${c.active ? '' : html` <span class="muted">(inactive)</span>`}${c.active && !c.onDuty
+                        ? html` <span class="muted">(off duty)</span>`
+                        : ''}
                     </td>
                     <td><a href="tel:${c.phone}">${c.phone}</a></td>
                     <td class="hide-sm">
                       ${c.districts.map(districtName).join(', ') || html`<span class="muted">all</span>`}
                     </td>
-                    <td class="hide-sm">${scheduleSummary(c.schedule)}</td>
+                    <td class="hide-sm">${hoursSummary(c)}</td>
                     <td>★ ${c.rating}</td>
                     <td>
                       <form class="inline" method="post" action="/admin/cleaners/${c.id}/active">
@@ -592,6 +654,9 @@ export function cleanerPage(c: CleanerProfile, flash?: string): Html {
     c.name,
     html`<p><a href="/admin/cleaners">← Cleaners</a></p>
       <h1>${c.name}</h1>
+      ${c.status !== 'approved' ? html`<p><b>Application ${c.status}.</b></p>` : ''}
+      ${c.about ? html`<div class="card"><h2 style="margin-top:0">About</h2><p>${c.about}</p></div>` : ''}
+      ${c.userId !== null ? html`<p class="muted">Uses the app: she sets her free time and areas there (area changes here show there too).</p>` : ''}
       <form method="post" action="/admin/cleaners/${c.id}">
         <div class="card" style="display:flex; gap:8px; flex-wrap:wrap">
           <input name="name" value="${c.name}" required />
@@ -610,23 +675,37 @@ export function cleanerPage(c: CleanerProfile, flash?: string): Html {
             )}
           </div>
         </div>
-        <div class="card">
-          <h2 style="margin-top:0">Working hours</h2>
-          <p class="muted">Untick the days she doesn't work. Leave every day unticked if the hours are not known.</p>
-          ${WEEK.map((d) => {
-            const h = c.schedule[d];
-            return html`<div class="dayrow">
-              <label><input type="checkbox" name="day${d}" value="1" ${h ? 'checked' : ''} /> ${DAY_NAMES[d]}</label>
-              <select name="from${d}">
-                ${hourOptions(h?.[0] ?? 9)}
-              </select>
-              <span class="muted">to</span>
-              <select name="to${d}">
-                ${hourOptions(h?.[1] ?? 18)}
-              </select>
-            </div>`;
-          })}
-        </div>
+        ${
+          c.userId !== null
+            ? html`<div class="card">
+                <h2 style="margin-top:0">Free time</h2>
+                <p class="muted">She adds the times she is free in the app; she is booked only inside them.</p>
+                ${
+                  upcoming(c).length
+                    ? html`<ul>
+                        ${upcoming(c).map((p) => html`<li>${periodLabel(p)}</li>`)}
+                      </ul>`
+                    : html`<p>No free time added yet.</p>`
+                }
+              </div>`
+            : html`<div class="card">
+                <h2 style="margin-top:0">Working hours</h2>
+                <p class="muted">Untick the days she doesn't work. Leave every day unticked if the hours are not known.</p>
+                ${WEEK.map((d) => {
+                  const h = c.schedule[d];
+                  return html`<div class="dayrow">
+                    <label><input type="checkbox" name="day${d}" value="1" ${h ? 'checked' : ''} /> ${DAY_NAMES[d]}</label>
+                    <select name="from${d}">
+                      ${hourOptions(h?.[0] ?? 9)}
+                    </select>
+                    <span class="muted">to</span>
+                    <select name="to${d}">
+                      ${hourOptions(h?.[1] ?? 18)}
+                    </select>
+                  </div>`;
+                })}
+              </div>`
+        }
         <button>Save</button>
       </form>`,
     flash,

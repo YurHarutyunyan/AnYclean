@@ -83,6 +83,20 @@ npm run dispatch -- set-password <login> <password>   # reset a forgotten panel 
 Each cleaner has the districts she works in and her weekly hours (cleaner page in the panel). Suggestions put
 free cleaners first, then those working in the order's district at that time, then by rating.
 
+**Cleaners in the app.** Any signed-in user can apply under Account → "Work as a cleaner" (`POST /cleaner/apply`
+with the areas they work in, at least one, and a few words about themselves). Areas are Yerevan's 12 districts and
+the 10 provinces (`shared/districts.ts`; the code calls both "district"). An order outside Yerevan gets its province
+from the map's address lookup. The application waits as `pending` at the top of the panel's Cleaners page, where a
+dispatcher approves (active, on duty) or rejects it; a rejected person can apply again, and deleting the account
+removes an application not taken up. Pending and approved cleaners change their areas (`PUT /cleaner/districts`)
+and add the dated times they are free (`POST /cleaner/periods` with `{ dates, from, to }`: the same whole hours
+on each Yerevan date, today to 30 days ahead; periods that touch on a day join; `DELETE /cleaner/periods/:id`).
+**A cleaner with the app is booked only inside her free periods**; cleaners added in the panel keep their weekly
+hours. Approved cleaners have an "On duty" switch (`PUT /cleaner/duty`): off duty, they are not counted for new
+bookings and the panel's suggestions mark them, while jobs already assigned stay theirs. The panel's
+Activate/Deactivate stays the office's own switch. Still to come (phase 2): the cleaner's job list in the app,
+accepting jobs, and the Start/Finish timer.
+
 From 19:00 Yerevan time the server texts each cleaner about tomorrow's assigned jobs (address, district, job,
 map link) and asks her to reply 1 (confirm) or 2 (can't come). A job today starting within 18 hours, or an
 "as soon as possible" one, that she hasn't been told about (assigned late, or the server was down at 19:00) is

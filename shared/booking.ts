@@ -47,3 +47,11 @@ export function isTooSoon(dateKey: string, time: string, now = new Date()): bool
   const hourStart = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
   return Date.parse(slotToISO(dateKey, time)) < hourStart + MIN_LEAD_HOURS * HOUR_MS;
 }
+
+/** Cleaners can say they are free this many days ahead (today included). */
+export const FREE_TIME_DAYS_AHEAD = 30;
+
+/** Midnight Yerevan time starting the day, in ms. */
+export function dayStartMs(dateKey: string): number {
+  return Date.parse(`${dateKey}T00:00:00+04:00`);
+}

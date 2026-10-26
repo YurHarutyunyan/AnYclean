@@ -13,6 +13,7 @@ import type { AppConfig } from '../../shared/types';
 import { HttpError } from './errors';
 import { legalRoutes } from './legal/render';
 import { authRoutes } from './routes/auth';
+import { cleanerRoutes } from './routes/cleaner';
 import { MAX_PHOTO_BYTES, orderRoutes } from './routes/orders';
 import { paymentRoutes } from './routes/payments';
 import { pushRoutes } from './routes/push';
@@ -111,6 +112,7 @@ export function createApp(
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));
   app.route('/slots', slotRoutes());
+  app.route('/cleaner', cleanerRoutes());
   app.route('/push', pushRoutes());
   app.route('/photos', photoRoutes());
   if (payments) app.route('/payments', paymentRoutes(payments));

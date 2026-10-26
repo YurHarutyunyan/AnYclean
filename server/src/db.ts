@@ -213,6 +213,26 @@ ALTER TABLE orders ADD COLUMN repeat_no_capacity INTEGER NOT NULL DEFAULT 0;
   `
 ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 1;
 `,
+  // People apply in the app to work as cleaners (status 'pending' until a dispatcher approves or rejects them).
+  // user_id links a cleaner to the app account she manages her hours from; cleaners added in the panel have none.
+  // on_duty: the cleaner takes new jobs (she switches it in the app); off duty, she isn't counted for new bookings.
+  // cleaner_periods: the dated times a cleaner with the app is free (ms since epoch, each within one Yerevan day).
+  // A cleaner with the app is bookable only inside them; cleaners added in the panel keep their weekly hours.
+  `
+ALTER TABLE cleaners ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE cleaners ADD COLUMN status TEXT NOT NULL DEFAULT 'approved';
+ALTER TABLE cleaners ADD COLUMN on_duty INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE cleaners ADD COLUMN about TEXT NOT NULL DEFAULT '';
+ALTER TABLE cleaners ADD COLUMN applied_at TEXT;
+CREATE UNIQUE INDEX cleaners_user ON cleaners(user_id);
+CREATE TABLE cleaner_periods (
+  id INTEGER PRIMARY KEY,
+  cleaner_id INTEGER NOT NULL REFERENCES cleaners(id) ON DELETE CASCADE,
+  start_at INTEGER NOT NULL,
+  end_at INTEGER NOT NULL
+);
+CREATE INDEX cleaner_periods_cleaner ON cleaner_periods(cleaner_id, start_at);
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

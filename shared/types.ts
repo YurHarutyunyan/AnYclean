@@ -30,6 +30,36 @@ export type AuthResponse = { token: string; user: User };
 
 export type Cleaner = { id: number; name: string; phone: string; rating: number };
 
+/** Working hours per weekday (0 = Sunday), as [from, to] in whole hours, Yerevan time. Missing day = day off. */
+export type WeekSchedule = Partial<Record<number, [number, number]>>;
+
+/** `pending`: applied in the app, waiting for a dispatcher; `rejected` can apply again. */
+export const CLEANER_STATUSES = ['pending', 'approved', 'rejected'] as const;
+export type CleanerStatus = (typeof CLEANER_STATUSES)[number];
+
+/** A time a cleaner is free: one Yerevan day (YYYY-MM-DD), from–to in whole hours (to 24 = midnight). */
+export type FreePeriod = { id: number; date: string; from: number; to: number };
+
+/**
+ * The signed-in user's own cleaner record (GET /cleaner). `active` is the office's switch (false while pending or
+ * paused by a dispatcher); `onDuty` is hers: whether she takes new jobs. `periods`: her free times from today on;
+ * she is booked only inside them.
+ */
+export type CleanerSelf = {
+  status: CleanerStatus;
+  active: boolean;
+  onDuty: boolean;
+  /** Yerevan districts and provinces she works in. */
+  districts: District[];
+  periods: FreePeriod[];
+  about: string;
+};
+
+/** POST /cleaner/apply */
+export type CleanerApplication = { districts: District[]; about: string };
+/** POST /cleaner/periods: the same hours on each of the dates (YYYY-MM-DD, Yerevan time). */
+export type NewFreePeriods = { dates: string[]; from: number; to: number };
+
 export type OrderSummary = {
   id: number;
   status: OrderStatus;

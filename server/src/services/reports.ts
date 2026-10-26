@@ -71,7 +71,7 @@ export function daySchedule(db: DB, dateKey: string): { cleaners: CleanerDay[]; 
        ORDER BY ${JOB_TIME}, orders.id`,
     )
     .all(dayStartISO(dateKey), dayStartISO(addDays(dateKey, 1))) as JobRow[];
-  const cleaners = db.prepare('SELECT id, name, phone, active FROM cleaners ORDER BY name').all() as {
+  const cleaners = db.prepare("SELECT id, name, phone, active FROM cleaners WHERE status = 'approved' ORDER BY name").all() as {
     id: number;
     name: string;
     phone: string;

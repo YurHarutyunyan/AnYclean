@@ -4,14 +4,17 @@ import type { District } from '../../../shared/districts';
 import { type Addons, type ApartmentSize, estimatedHours } from '../../../shared/pricing';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
-import { type CleanerProfile, fitsSchedule, jobWindow, listCleaners } from './orders';
+import { type CleanerProfile, fitsHours, jobWindow, listCleaners } from './orders';
 
 type OpenJob = { cleaner_id: number | null; district: District | null; scheduled_at: string | null; created_at: string; hours: number };
 
-/** She works in the district (no districts set = everywhere; no district on the order = any) and at those hours. */
+/**
+ * She works in the district (no districts set = everywhere; no district on the order = any) and is free then
+ * (inside one of her periods if she uses the app, else her weekly hours).
+ */
 const canWork = (c: CleanerProfile, start: number, end: number, district: District | null) =>
   (!district || c.districts.length === 0 || c.districts.includes(district)) &&
-  fitsSchedule(c.schedule, start, end) !== false;
+  fitsHours(c, start, end) !== false;
 
 /** Open orders with their job windows; `exclude` leaves one order out (the one being moved). */
 function openJobs(db: DB, exclude?: number) {
@@ -26,7 +29,7 @@ function openJobs(db: DB, exclude?: number) {
 
 /**
  * Answers "is a cleaner free for [start, end) in this district?" from one read of the cleaners and open orders.
- * A cleaner counts when she is active, works in the district (no districts set = everywhere; no district on the
+ * A cleaner counts when she is active and on duty, works in the district (no districts set = everywhere; no district on the
  * order = any cleaner), works those hours that weekday (no hours set = always) and has no overlapping job.
  * Orders still waiting for a cleaner hold one such cleaner each, so a slot isn't sold twice before dispatching.
  * `exclude` leaves out one order, so an order being moved doesn't compete with itself.
@@ -39,7 +42,8 @@ export function capacityChecker(
 ): ((start: number, end: number, district: District | null) => boolean) | null {
   const cleaners = listCleaners(db);
   if (cleaners.length === 0) return null;
-  const active = cleaners.filter((c) => c.active);
+  // Off duty: she isn't taking new jobs (her switch in the app).
+  const active = cleaners.filter((c) => c.active && c.onDuty);
   const windows = openJobs(db, exclude);
 
   return (start, end, district) => {

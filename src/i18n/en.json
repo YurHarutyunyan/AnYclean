@@ -223,7 +223,14 @@
     "wrong_password": "Wrong password. Try again, or sign in with a Telegram code.",
     "password_not_set": "This number signs in with a Telegram code. After that you can set a password in Account.",
     "too_many_password_tries": "Too many wrong passwords. Try again in an hour, or sign in with a Telegram code.",
-    "phone_taken": "This number already has an account. Sign in instead."
+    "phone_taken": "This number already has an account. Sign in instead.",
+    "already_applied": "You have already applied.",
+    "not_cleaner": "You're not a cleaner with us yet.",
+    "invalid_schedule": "Each working day needs a start time before its end time.",
+    "areas_required": "Pick at least one district or province.",
+    "invalid_period": "Pick days from today on and an end time after the start.",
+    "period_over": "Today's hours you picked are already over.",
+    "too_many_periods": "Too many free times. Remove some first."
   },
   "account": {
     "title": "Account",
@@ -245,7 +252,10 @@
     "passwordFormHint_one": "At least {{count}} character. Other devices will be signed out.",
     "passwordFormHint_other": "At least {{count}} characters. Other devices will be signed out.",
     "savePassword": "Save",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "work": "Work",
+    "workAsCleaner": "Work as a cleaner",
+    "workHint": "Apply, set your free time, go on duty"
   },
   "a11y": {
     "increase": "Increase {{item}}",
@@ -330,5 +340,39 @@
     "title": "Something went wrong",
     "text": "The app ran into an unexpected problem. Your orders are safe. Restart to carry on.",
     "restart": "Restart"
+  },
+  "cleaner": {
+    "title": "Work as a cleaner",
+    "applyTitle": "Clean with Havaqarar",
+    "applyText": "Tell us where you can work. We'll call you to get to know you. Then add the days and hours you're free; once approved, you get jobs in those times.",
+    "about": "About you (optional)",
+    "aboutHint": "Experience, languages, anything we should know.",
+    "apply": "Send application",
+    "rejected": "We couldn't take your last application. You can send a new one.",
+    "pendingTitle": "Application sent",
+    "pendingText": "We'll call you at {{phone}}. Meanwhile, add the days and hours you're free below.",
+    "onDuty": "On duty",
+    "offDuty": "Off duty",
+    "onDutyHint": "You get new jobs in your free times.",
+    "offDutyHint": "You don't get new jobs. Jobs you already have stay yours.",
+    "readyForDuty": "Ready for duty",
+    "paused": "The office has paused your work for now. Call us if this is a surprise.",
+    "saved": "Saved",
+    "yerevanTitle": "Yerevan",
+    "yerevanHint": "The whole city, or only some districts.",
+    "wholeYerevan": "Whole Yerevan",
+    "provincesTitle": "Provinces",
+    "provincesHint": "Outside Yerevan, if you can work there.",
+    "freeTimeTitle": "When are you free?",
+    "freeTimeHint": "You only get jobs inside these times.",
+    "noFreeTime": "No free time yet. Add the days you're ready to work.",
+    "addFreeTime": "Add free time",
+    "pickDays": "Pick one or more days, then the hours.",
+    "fromHour": "From",
+    "toHour": "Until",
+    "addDays_one": "Add {{count}} day",
+    "addDays_other": "Add {{count}} days",
+    "removePeriod": "Remove {{day}}, {{from}}–{{to}}",
+    "saveAreas": "Save areas"
   }
 }

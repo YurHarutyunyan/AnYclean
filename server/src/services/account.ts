@@ -62,6 +62,8 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
        WHERE client_id = ?`,
     ).run(deletedUserId(db), userId);
     db.prepare('DELETE FROM verification_codes WHERE phone = ?').run(user.phone);
+    // An application not taken up goes with the account; an approved cleaner stays on the books, unlinked.
+    db.prepare("DELETE FROM cleaners WHERE user_id = ? AND status != 'approved'").run(userId);
     db.prepare('DELETE FROM push_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);

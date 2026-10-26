@@ -32,6 +32,7 @@ import {
   cleanerOptions,
   getCleaner,
   getDispatchOrder,
+  listApplications,
   listCleaners,
   markCashReceived,
   markRefunded,
@@ -43,6 +44,7 @@ import {
   updateCleaner,
   type WeekSchedule,
 } from '../services/orders';
+import { approveApplication, rejectApplication } from '../services/cleanerSelf';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
   cashPage,
@@ -63,6 +65,7 @@ const ERRORS: Record<string, string> = {
   invalid_phone: 'Enter an Armenian mobile number, e.g. 091 234567.',
   invalid_input: 'Please fill in all fields.',
   invalid_schedule: 'Each working day needs a start time before its end time.',
+  not_pending: 'That application was already approved or rejected (the page may be out of date).',
   not_refund_due: 'This order has no refund waiting (it may already be marked refunded).',
   cash_not_due: 'There is no cash to receive for this order (it may already be marked received).',
   invalid_period: 'Pick a start date on or before the end date.',
@@ -313,12 +316,29 @@ export function adminRoutes(
             for (let d = 0; d < 7; d++) {
               if (body[`day${d}`]) schedule[d] = [Number(body[`from${d}`]), Number(body[`to${d}`])];
             }
-            updateCleaner(c.var.db, cleanerId, { name, phone, districts, schedule });
+            // A cleaner with the app has no weekly hours on the page (her free time is set in the app): keep them.
+            const current = getCleaner(c.var.db, cleanerId);
+            updateCleaner(c.var.db, cleanerId, {
+              name,
+              phone,
+              districts,
+              schedule: current.userId !== null ? current.schedule : schedule,
+            });
           }).then((to) => (to.includes('?') ? to : '/admin/cleaners')),
           303,
         );
       })
-      .get('/cleaners', (c) => c.html(cleanersPage(listCleaners(c.var.db), flash(c))))
+      .get('/cleaners', (c) =>
+        c.html(cleanersPage(listCleaners(c.var.db), listApplications(c.var.db), flash(c))),
+      )
+      .post('/cleaners/:id/approve', async (c) => {
+        const cleanerId = id(c.req.param('id'));
+        return c.redirect(await action('/admin/cleaners', () => approveApplication(c.var.db, cleanerId)), 303);
+      })
+      .post('/cleaners/:id/reject', async (c) => {
+        const cleanerId = id(c.req.param('id'));
+        return c.redirect(await action('/admin/cleaners', () => rejectApplication(c.var.db, cleanerId)), 303);
+      })
       .post('/cleaners', async (c) => {
         const body = await c.req.parseBody();
         return c.redirect(

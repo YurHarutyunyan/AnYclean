@@ -11,11 +11,13 @@ import {
   type Repeat,
   type PaymentStatus,
   type Cleaner,
+  type CleanerStatus,
   type CreateOrderBody,
   type OrderDetail,
   type OrderEvent,
   type OrderStatus,
   type OrderSummary,
+  type WeekSchedule,
 } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
@@ -586,14 +588,36 @@ export function markCashReceived(db: DB, orderId: number, dispatcherId: number) 
   if (!changes) throw new HttpError(409, 'cash_not_due');
 }
 
-/** Working hours per weekday (0 = Sunday), as [from, to] in whole hours, Yerevan time. Missing day = day off. */
-export type WeekSchedule = Partial<Record<number, [number, number]>>;
+export type { WeekSchedule };
 
-export type CleanerProfile = Cleaner & { active: boolean; districts: District[]; schedule: WeekSchedule };
+export type CleanerProfile = Cleaner & {
+  active: boolean;
+  /** Her own switch in the app: off, she isn't counted for new bookings. */
+  onDuty: boolean;
+  status: CleanerStatus;
+  districts: District[];
+  schedule: WeekSchedule;
+  /** What she wrote when applying in the app. */
+  about: string;
+  appliedAt: string | null;
+  /** The app account she signs in with; null for cleaners added in the panel. */
+  userId: number | null;
+  /** With the app: the times she said she is free, [start, end) in ms, by start. Unused without the app. */
+  periods: [number, number][];
+};
 
-type CleanerRow = Cleaner & { active: number; districts: string; schedule: string };
+type CleanerRow = Cleaner & {
+  active: number;
+  on_duty: number;
+  status: CleanerStatus;
+  districts: string;
+  schedule: string;
+  about: string;
+  applied_at: string | null;
+  user_id: number | null;
+};
 
-function toProfile(r: CleanerRow): CleanerProfile {
+function toProfile(r: CleanerRow, periods: [number, number][] = []): CleanerProfile {
   const districts = (JSON.parse(r.districts) as unknown[]).filter(isDistrict);
   return {
     id: r.id,
@@ -601,19 +625,76 @@ function toProfile(r: CleanerRow): CleanerProfile {
     phone: r.phone,
     rating: r.rating,
     active: r.active === 1,
+    onDuty: r.on_duty === 1,
+    status: r.status,
     districts,
     schedule: JSON.parse(r.schedule) as WeekSchedule,
+    about: r.about,
+    appliedAt: r.applied_at,
+    userId: r.user_id,
+    periods,
   };
 }
 
+/**
+ * Free periods of the given cleaners (all, if none given), by cleaner, each list by start time. Periods that ended
+ * more than a day ago are left out: nothing can be booked in them any more.
+ */
+function periodsOf(db: DB, cleanerIds?: number[]): Map<number, [number, number][]> {
+  const since = Date.now() - 86_400_000;
+  const rows = (
+    cleanerIds
+      ? db
+          .prepare(
+            `SELECT cleaner_id, start_at, end_at FROM cleaner_periods
+             WHERE end_at > ? AND cleaner_id IN (${cleanerIds.map(() => '?').join(', ')}) ORDER BY start_at`,
+          )
+          .all(since, ...cleanerIds)
+      : db
+          .prepare('SELECT cleaner_id, start_at, end_at FROM cleaner_periods WHERE end_at > ? ORDER BY start_at')
+          .all(since)
+  ) as { cleaner_id: number; start_at: number; end_at: number }[];
+  const map = new Map<number, [number, number][]>();
+  for (const r of rows) {
+    const list = map.get(r.cleaner_id) ?? [];
+    list.push([r.start_at, r.end_at]);
+    map.set(r.cleaner_id, list);
+  }
+  return map;
+}
+
+const withPeriods = (db: DB, rows: CleanerRow[]): CleanerProfile[] => {
+  if (rows.length === 0) return [];
+  const periods = periodsOf(db, rows.length > 50 ? undefined : rows.map((r) => r.id));
+  return rows.map((r) => toProfile(r, periods.get(r.id)));
+};
+
+/** The office's cleaners (approved); applications waiting or rejected are not among them. */
 export function listCleaners(db: DB): CleanerProfile[] {
-  return (db.prepare('SELECT * FROM cleaners ORDER BY id').all() as CleanerRow[]).map(toProfile);
+  return withPeriods(db, db.prepare("SELECT * FROM cleaners WHERE status = 'approved' ORDER BY id").all() as CleanerRow[]);
+}
+
+/** Applications from the app waiting for a dispatcher, oldest first. */
+export function listApplications(db: DB): CleanerProfile[] {
+  return withPeriods(
+    db,
+    db.prepare("SELECT * FROM cleaners WHERE status = 'pending' ORDER BY applied_at, id").all() as CleanerRow[],
+  );
+}
+
+/** Throws `invalid_schedule` unless every day is 0–6 with whole hours from < to within 0–24. */
+export function checkSchedule(schedule: WeekSchedule) {
+  for (const [day, hours] of Object.entries(schedule)) {
+    const [from = -1, to = -1] = hours ?? [];
+    const valid = /^[0-6]$/.test(day) && Number.isInteger(from) && Number.isInteger(to);
+    if (!valid || from < 0 || to > 24 || from >= to) throw new HttpError(400, 'invalid_schedule');
+  }
 }
 
 export function getCleaner(db: DB, id: number): CleanerProfile {
   const r = db.prepare('SELECT * FROM cleaners WHERE id = ?').get(id) as CleanerRow | undefined;
   if (!r) throw new HttpError(404, 'not_found');
-  return toProfile(r);
+  return withPeriods(db, [r])[0];
 }
 
 export function updateCleaner(
@@ -621,11 +702,7 @@ export function updateCleaner(
   id: number,
   p: { name: string; phone: string; districts: District[]; schedule: WeekSchedule },
 ) {
-  for (const [day, hours] of Object.entries(p.schedule)) {
-    const [from = -1, to = -1] = hours ?? [];
-    const valid = Number(day) >= 0 && Number(day) <= 6 && Number.isInteger(from) && Number.isInteger(to);
-    if (!valid || from < 0 || to > 24 || from >= to) throw new HttpError(400, 'invalid_schedule');
-  }
+  checkSchedule(p.schedule);
   const { changes } = db
     .prepare('UPDATE cleaners SET name = ?, phone = ?, districts = ?, schedule = ? WHERE id = ?')
     .run(p.name, p.phone, JSON.stringify(p.districts), JSON.stringify(p.schedule), id);
@@ -637,7 +714,10 @@ export function addCleaner(db: DB, name: string, phone: string): number {
 }
 
 export function setCleanerActive(db: DB, id: number, active: boolean) {
-  const { changes } = db.prepare('UPDATE cleaners SET active = ? WHERE id = ?').run(active ? 1 : 0, id);
+  // Applicants are taken on by approving them (services/cleanerSelf.ts), not by switching them on here.
+  const { changes } = db
+    .prepare("UPDATE cleaners SET active = ? WHERE id = ? AND status = 'approved'")
+    .run(active ? 1 : 0, id);
   if (!changes) throw new HttpError(404, 'not_found');
 }
 
@@ -647,7 +727,20 @@ export function jobWindow(r: Pick<OrderRow, 'scheduled_at' | 'created_at' | 'hou
   return [start, start + r.hours * 3_600_000];
 }
 
-/** Whether the job fits the cleaner's hours that day; null if the cleaner has no hours set. */
+/**
+ * Whether the job fits the cleaner's free time. With the app, only inside a period she added (none = never);
+ * otherwise her weekly hours (null when none are set: she works any time).
+ */
+export function fitsHours(
+  c: Pick<CleanerProfile, 'userId' | 'schedule' | 'periods'>,
+  start: number,
+  end: number,
+): boolean | null {
+  if (c.userId !== null) return c.periods.some(([s, e]) => s <= start && end <= e);
+  return fitsSchedule(c.schedule, start, end);
+}
+
+/** Whether the job fits the cleaner's weekly hours that day; null if the cleaner has no hours set. */
 export function fitsSchedule(schedule: WeekSchedule, start: number, end: number): boolean | null {
   if (Object.keys(schedule).length === 0) return null;
   const local = new Date(start + YEREVAN_OFFSET_MS);
@@ -662,8 +755,10 @@ export type CleanerOption = Cleaner & {
   conflicts: number[];
   /** Works in the order's district; null when either side has no district set. */
   inDistrict: boolean | null;
-  /** The job fits the cleaner's working hours; null when no hours are set. */
+  /** The job fits the cleaner's free time (her periods, or weekly hours); null when no hours are set. */
   fitsHours: boolean | null;
+  /** She has switched herself off duty in the app (not taking new jobs). */
+  offDuty: boolean;
 };
 
 /**
@@ -679,7 +774,8 @@ export function cleanerOptions(db: DB, orderId: number): CleanerOption[] {
        WHERE cleaner_id IS NOT NULL AND id != ? AND status IN ('assigned', 'on_the_way', 'in_progress')`,
     )
     .all(orderId) as (Pick<OrderRow, 'id' | 'scheduled_at' | 'created_at' | 'hours'> & { cleaner_id: number })[];
-  const mismatches = (c: CleanerOption) => Number(c.inDistrict === false) + Number(c.fitsHours === false);
+  const mismatches = (c: CleanerOption) =>
+    Number(c.inDistrict === false) + Number(c.fitsHours === false) + Number(c.offDuty);
   return listCleaners(db)
     .filter((c) => c.active)
     .map((c) => ({
@@ -695,7 +791,8 @@ export function cleanerOptions(db: DB, orderId: number): CleanerOption[] {
         })
         .map((o) => o.id),
       inDistrict: order.district && c.districts.length ? c.districts.includes(order.district) : null,
-      fitsHours: fitsSchedule(c.schedule, start, end),
+      fitsHours: fitsHours(c, start, end),
+      offDuty: !c.onDuty,
     }))
     .sort(
       (a, b) => a.conflicts.length - b.conflicts.length || mismatches(a) - mismatches(b) || b.rating - a.rating,

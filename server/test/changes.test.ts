@@ -94,6 +94,25 @@ beforeEach(() => {
   db.prepare("INSERT INTO users (phone, name, password_hash) VALUES ('+37491654321', 'Aram', '')").run();
 });
 
+describe('bookable times', () => {
+  it('accepts only the booking slots, in Yerevan time, at least MIN_LEAD_HOURS ahead', () => {
+    order(at(TUE, 9));
+    order('2026-11-03T14:00:00Z'); // 18:00 in Yerevan, written in UTC
+    order(at('2026-11-01', 14)); // two hours from now
+    order(null); // "as soon as possible"
+    const bad = [
+      at(TUE, 8), // before the first slot
+      at(TUE, 19), // after the last
+      '2026-11-03T15:00:00Z', // 19:00 in Yerevan
+      `${TUE}T10:30:00+04:00`,
+      `${TUE}T10:00:30+04:00`,
+      at('2026-11-01', 13), // too soon
+      at('2026-11-01', 10), // past
+    ];
+    for (const time of bad) throwsCode(() => order(time), 'invalid_time');
+  });
+});
+
 describe('rescheduling', () => {
   it('moves an order waiting for a cleaner and records where it was', () => {
     const id = order(at(TUE, 10));
@@ -198,6 +217,10 @@ describe('rescheduling', () => {
     throwsCode(() => rescheduleOrder(db, 2, id, at(TUE, 12), NOW), 'not_found');
     throwsCode(() => rescheduleOrder(db, CLIENT, id, at('2026-10-31', 12), NOW), 'invalid_time');
     throwsCode(() => rescheduleOrder(db, CLIENT, id, at('2026-12-01', 12), NOW), 'invalid_time');
+    // Not one of the form's slots (Yerevan time), or too soon.
+    throwsCode(() => rescheduleOrder(db, CLIENT, id, `${TUE}T10:30:00+04:00`, NOW), 'invalid_time');
+    throwsCode(() => rescheduleOrder(db, CLIENT, id, at(TUE, 19), NOW), 'invalid_time');
+    throwsCode(() => rescheduleOrder(db, CLIENT, id, at('2026-11-01', 13), NOW), 'invalid_time');
     assignCleaner(db, id, cleaner());
     setStatus(db, id, 'on_the_way');
     throwsCode(() => rescheduleOrder(db, CLIENT, id, at(TUE, 12), NOW), 'invalid_transition');

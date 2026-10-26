@@ -168,8 +168,10 @@ describe('reminders and replies', () => {
 
   it('leaves jobs more than 18 hours away until the evening before', async () => {
     const cleaner = addCleaner(db, 'Mariam', '+37491000002');
-    // Monday 01:00: a job at 23:00 the same day is 22 hours away.
-    const late = order(yerevan(2, 23), 'kentron', yerevan(2, 0));
+    // Monday 01:00: a job at 23:00 the same day is 22 hours away. Clients can't book 23:00 (not a slot), so the
+    // time is set directly, as for an order booked before the slots were enforced.
+    const late = order(yerevan(2, 18), 'kentron', yerevan(2, 0));
+    db.prepare('UPDATE orders SET scheduled_at = ? WHERE id = ?').run(yerevan(2, 23).toISOString(), late);
     assignCleaner(db, late, cleaner);
     assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 1)), []);
     assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 6)), [late]);

@@ -1,5 +1,5 @@
 // Order logic shared by the client API, the dispatcher panel and the dispatcher CLI.
-import { addDays, slotToISO } from '../../../shared/booking';
+import { addDays, isTooSoon, slotToISO, TIME_SLOTS, YEREVAN_OFFSET_MS } from '../../../shared/booking';
 import { type District, isDistrict } from '../../../shared/districts';
 import { isLateChange, type RepeatEvery } from '../../../shared/policy';
 import { calculatePrice, type ApartmentSize, type Price } from '../../../shared/pricing';
@@ -142,10 +142,17 @@ export function markCancelled(
   })();
 }
 
-/** Refuses a start time in the past or further ahead than orders may be booked. */
+/**
+ * Refuses a start time that isn't one of the booking form's slots (TIME_SLOTS, Yerevan time), is too soon
+ * (within MIN_LEAD_HOURS, or past), or is further ahead than orders may be booked.
+ */
 export function assertBookableTime(scheduledAt: string, now: Date) {
   const at = new Date(scheduledAt).getTime();
-  if (Number.isNaN(at) || at < now.getTime() || at > now.getTime() + MAX_DAYS_AHEAD * 86_400_000) {
+  if (Number.isNaN(at) || at > now.getTime() + MAX_DAYS_AHEAD * 86_400_000) throw new HttpError(400, 'invalid_time');
+  const local = new Date(at + YEREVAN_OFFSET_MS).toISOString(); // YYYY-MM-DDTHH:MM:SS.sssZ, Yerevan wall clock
+  const date = local.slice(0, 10);
+  const time = local.slice(11, 16);
+  if (Date.parse(slotToISO(date, time)) !== at || !TIME_SLOTS.includes(time) || isTooSoon(date, time, now)) {
     throw new HttpError(400, 'invalid_time');
   }
 }
@@ -631,9 +638,6 @@ export function jobWindow(r: Pick<OrderRow, 'scheduled_at' | 'created_at' | 'hou
   const start = new Date(r.scheduled_at ?? r.created_at).getTime();
   return [start, start + r.hours * 3_600_000];
 }
-
-// Armenia has no daylight saving time.
-const YEREVAN_OFFSET_MS = 4 * 3_600_000;
 
 /** Whether the job fits the cleaner's hours that day; null if the cleaner has no hours set. */
 export function fitsSchedule(schedule: WeekSchedule, start: number, end: number): boolean | null {

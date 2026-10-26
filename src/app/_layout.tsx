@@ -1,4 +1,5 @@
 import { restoreLanguage } from '@/i18n';
+import { initErrorTracking, setErrorTrackingLanguage } from '@/lib/errorTracking';
 
 import {
   NotoSansArmenian_400Regular,
@@ -15,7 +16,7 @@ import {
 } from '@expo-google-fonts/noto-sans';
 import { NotoSerif_600SemiBold, NotoSerif_700Bold } from '@expo-google-fonts/noto-serif';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
@@ -24,10 +25,14 @@ import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { CrashScreen } from '@/components/CrashScreen';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { enablePush, useNotificationTaps } from '@/lib/push';
 import { useAuth } from '@/store/authStore';
 import { colors, cyrillicFonts, fonts, MAX_CONTENT_WIDTH } from '@/theme';
+
+// Optional crash reporting (EXPO_PUBLIC_SENTRY_DSN); started first so errors while loading are caught too.
+initErrorTracking();
 
 // On the web, if this page was opened as an in-app browser popup and has just been redirected back to the app,
 // this hands the result to the opener and closes the popup. Otherwise it does nothing.
@@ -37,6 +42,11 @@ if (Platform.OS === 'web') WebBrowser.maybeCompleteAuthSession();
 // so the launch doesn't flash a blank loading screen in between.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 SplashScreen.setOptions({ duration: 250, fade: true });
+
+/** A screen that throws while rendering shows a friendly "Something went wrong — Restart" instead of a blank app. */
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <CrashScreen {...props} />;
+}
 
 export default function RootLayout() {
   const { t, i18n } = useTranslation();
@@ -79,6 +89,10 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready) SplashScreen.hide();
   }, [ready]);
+
+  useEffect(() => {
+    setErrorTrackingLanguage(i18n.language);
+  }, [i18n.language]);
 
   // Signed in on a phone that already allows notifications: (re)register its push token, in the current language.
   // The permission itself is asked after the first order (order screens), not here.

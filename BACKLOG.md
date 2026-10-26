@@ -25,7 +25,7 @@ Status: `todo` · `doing` · `done` · `blocked (owner)`
 | B1 | Deploy kit: Dockerfile, Caddy (HTTPS), Litestream backups, `.env.example`, DEPLOY.md, health checks | developer | done |
 | B2 | Photo storage outside the server disk (S3-compatible), with cleanup of orphaned files | developer | done |
 | B3 | Error tracking and uptime monitoring hooks (Sentry DSN optional via env) | developer | done |
-| B9 | App-side error tracking (Sentry React Native SDK; needs a native package and a development build) | developer | todo |
+| B9 | App-side error tracking (Sentry React Native SDK; needs a native package and a development build) | developer | done |
 | B4 | Store-ready app config: bundle ids, `eas.json` build profiles, version numbers | developer | done |
 | B5 | App icon and splash screen in the tuff/ink identity | designer | done |
 | B6 | Store listings: descriptions and screenshots in hy/ru/en | ui-ux, designer | done |
@@ -75,6 +75,22 @@ screenshots too, so recapture if they change); card payment lines only once A3 i
 cleaners are vetted and whether they bring supplies; support, contact and account-deletion URLs (Google needs a
 web page); whether cleaners are staff/contractors (decides "shared" on Google's form); a review account
 that can sign in without Telegram for Apple review (needs a small server switch).
+
+**B9 notes.** Optional Sentry in the app (`@sentry/react-native`, config plugin in `app.json`, Debug IDs through
+`metro.config.js`): off unless the build has `EXPO_PUBLIC_SENTRY_DSN`, and never in Expo Go. `src/lib/errorTracking.ts`
+loads the SDK lazily and starts it from the root layout; Sentry's handlers catch unhandled errors and promise
+rejections, and the root layout's `ErrorBoundary` shows "Something went wrong — Restart" (`CrashScreen`, hy/ru/en)
+and reports the render error. Reports carry the app version and language tags. `src/lib/errorScrub.ts` (same rules
+as the server's, plus coordinates, 6-digit codes, push tokens) cleans every report: no user, device name, request
+body, headers or query strings; tap breadcrumbs are dropped, request breadcrumbs keep only method, path and status.
+No performance tracing, screenshots, view hierarchy or replay. Native crashes are caught by the native SDK and
+carry no app data. Owner steps (DEPLOY.md, "App crash reports"):
+1. Create a Sentry project of platform React Native and turn on "Prevent storing of IP addresses".
+2. Add `EXPO_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN` (secret), `SENTRY_ORG`, `SENTRY_PROJECT` to the EAS
+   `preview` and `production` environments.
+3. Remove the `SENTRY_DISABLE_AUTO_UPLOAD` lines from `eas.json` so release builds upload source maps.
+4. When it is on in store builds: declare crash data in the store privacy forms (`store/listing.md`) and add a
+   line about crash reports (Sentry, scrubbed) to the privacy policy (`server/src/legal/privacy.ts`).
 
 ## C. Legal and store requirements
 

@@ -83,7 +83,25 @@ that can sign in without Telegram for Apple review (needs a small server switch)
 | C1 | Delete account in the app (Apple and Google require it): removes personal data, keeps anonymised order totals | developer, security | done |
 | C2 | Privacy policy and terms pages (hy/ru/en), served by the server and linked from the app; drafts for a lawyer to check | ui-ux | done |
 | C3 | Consent text at sign-up linking to the terms and privacy policy | ui-ux | done |
-| C4 | Privacy policy update: photo backups keep a copy up to a day; name processors (photo bucket e.g. Cloudflare R2, Sentry, Expo push) | ui-ux | todo |
+| C4 | Privacy policy update: photo backups keep a copy up to a day; name processors (photo bucket e.g. Cloudflare R2, Sentry, Expo push) | ui-ux | done |
+
+**C4 notes.** Privacy policy and terms (hy/ru/en, still drafts) now match the code: private photos (client and
+dispatchers only, links expire within 12 h), every recipient (SMS provider, Telegram, payment provider, Expo push via
+Apple/Google, maps, hosting and backup storage, Sentry with scrubbed reports), repeat bookings, order history with
+late-change flags and the dispatcher who made each change, refunds, cash handed in, and honest retention (database
+backups keep 7 days of history; disk photos are copied nightly, so a deleted photo lasts about a day in the backup).
+Terms have new sections: Repeat bookings, Changing the time and cancelling, Refunds. The free-change hours and the
+repeat lead time are read from `shared/policy.ts` (`src/legal/numbers.ts`), so the pages follow the constants.
+Note: a stopped repeat schedule stays with the account (inactive) until the account is deleted; the policy says so.
+Placeholders for the owner/lawyer (highlighted on the pages):
+- Operator: legal name, tax ID, address, email, phone; "last updated" date; server location.
+- Providers: payment provider (A3), SMS provider (A4), hosting provider (B7), backup storage provider, photo storage
+  (server disk or bucket, e.g. Cloudflare R2), maps (OpenStreetMap or Yandex, A5).
+- Retention: accounting period for anonymised orders; Sentry retention (e.g. 90 days).
+- Basis for transferring data outside Armenia (Telegram, Expo, Apple/Google, Sentry, storage).
+- Terms: late-change fee (none today, only a flag); rule for cancelling once the cleaner is on the way; what happens
+  if a repeat card cleaning is not paid before it starts; refund time [N] working days; cleaner can't get in;
+  fiscal receipt details (A6); complaint/damage windows [24 hours] and liability limits.
 
 ## D. Booking that matches real capacity
 

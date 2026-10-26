@@ -13,6 +13,7 @@ import { Card, Field, IconBadge, SectionTitle } from '@/components/ui';
 import { api, photoUrl } from '@/lib/api';
 import { errorMessage } from '@/lib/errorMessage';
 import { payForOrder } from '@/lib/payments';
+import { enablePush } from '@/lib/push';
 import { selectionFeedback, successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
 import { colors, continuous, font, fonts, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
@@ -215,7 +216,8 @@ function PaymentCard({
     if (!autoPay || autoPayStarted.current) return;
     autoPayStarted.current = true;
     onAutoPay?.();
-    pay();
+    // Right after placing the order: once back from the payment page, offer notifications (see order/new.tsx).
+    pay().then(() => enablePush({ ask: true }));
   }, [autoPay, onAutoPay, pay]);
 
   const lines = (

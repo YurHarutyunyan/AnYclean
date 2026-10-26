@@ -25,6 +25,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { enablePush, useNotificationTaps } from '@/lib/push';
 import { useAuth } from '@/store/authStore';
 import { colors, cyrillicFonts, fonts, MAX_CONTENT_WIDTH } from '@/theme';
 
@@ -78,6 +79,14 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready) SplashScreen.hide();
   }, [ready]);
+
+  // Signed in on a phone that already allows notifications: (re)register its push token, in the current language.
+  // The permission itself is asked after the first order (order screens), not here.
+  const signedIn = ready && !!user;
+  useEffect(() => {
+    if (signedIn) enablePush();
+  }, [signedIn, user?.id, i18n.language]);
+  useNotificationTaps(signedIn);
 
   if (!ready) {
     return (

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import type { AuthResponse, User } from '@shared/types';
 import { ApiError, api, setApiToken, setUnauthorizedHandler } from '@/lib/api';
+import { disablePush, forgetPush } from '@/lib/push';
 import { loadToken, saveToken } from '@/lib/tokenStorage';
 
 type AuthState = {
@@ -24,6 +25,8 @@ export const useAuth = create<AuthState>()((set, get) => {
   };
 
   const clear = async () => {
+    // Ending the session on the server also dropped this phone's push token there.
+    forgetPush();
     setApiToken(null);
     set({ user: null });
     await saveToken(null);
@@ -58,11 +61,13 @@ export const useAuth = create<AuthState>()((set, get) => {
     signOut: async () => {
       if (!get().user) return;
       // Sign out locally even if the server can't be reached.
+      await disablePush();
       await api.logout().catch(() => {});
       await clear();
     },
 
     deleteAccount: async () => {
+      // The server deletes the account's push tokens with it.
       await api.deleteAccount();
       await clear();
     },

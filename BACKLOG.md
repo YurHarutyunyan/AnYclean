@@ -72,8 +72,23 @@ language and session are loaded. Test the splash on a preview build: Expo Go and
 
 | # | Item | Agent | Status |
 |---|------|-------|--------|
-| E1 | Push notifications on status changes (expo-notifications; needs an Expo project id for production) | developer | todo |
+| E1 | Push notifications on status changes (expo-notifications; needs an Expo project id for production) | developer | done |
 | E2 | Clear loading and error states everywhere (home list, retry buttons) | ui-ux | todo |
+
+**E1 notes.** The client is notified (hy/ru/en, the app's language on that phone) when a cleaner is assigned (with
+her name), is on the way, starts, finishes (asks for a rating), when we cancel, and when a card payment goes
+through or fails; tapping opens the order. The app asks for permission once, after the first order (cash: right
+away; card: after the payment page). Repeat orders (D4) don't exist yet, so there's no "repeat order created" push.
+Details in `server/README.md` ("Push notifications").
+Owner steps:
+1. `npx eas-cli@latest init` (B4 step 2) writes `extra.eas.projectId` into `app.json`. Until then the app skips
+   push registration (logs once) and nothing is sent.
+2. Push works only in a development, preview or production build (Expo Go on Android has no remote push since
+   SDK 53). Android needs FCM V1 credentials uploaded with `eas credentials`; iOS push keys are made by EAS on the
+   first build with the Apple Developer account.
+3. Optional: turn on "enhanced push security" in the Expo dashboard and set `EXPO_ACCESS_TOKEN` on the server.
+Follow-up (designer): a 96x96 all-white Android notification icon (`icon` in the expo-notifications plugin);
+until then Android uses the app icon.
 
 ## F. Dispatcher panel for daily operations
 

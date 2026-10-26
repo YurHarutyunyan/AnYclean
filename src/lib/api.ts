@@ -88,6 +88,11 @@ export const api = {
   /** Deletes the account and its personal data. Fails with `active_order` while a cleaner is on an order. */
   deleteAccount: () => request<void>('DELETE', '/auth/account'),
 
+  /** Push notifications about orders go to this phone, in `language`. Registering again updates it. */
+  registerPushToken: (token: string, language: string) =>
+    request<void>('POST', '/push/tokens', { token, language }),
+  unregisterPushToken: (token: string) => request<void>('DELETE', '/push/tokens', { token }),
+
   config: () => request<AppConfig>('GET', '/config'),
 
   /** The day's start times and which ones have a free cleaner for this job. */

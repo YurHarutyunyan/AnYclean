@@ -28,6 +28,7 @@ import { isWeekend, slotsFor, slotToISO, upcomingDates } from '@/lib/dates';
 import { useSlots } from '@/lib/useSlots';
 import { errorMessage } from '@/lib/errorMessage';
 import { selectionFeedback } from '@/lib/haptics';
+import { enablePush } from '@/lib/push';
 import { useDayLabel } from '@/lib/useDayLabel';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
@@ -142,6 +143,8 @@ export default function NewOrder() {
           ...(photosFailed ? { photos: 'failed' } : {}),
         },
       });
+      // A good moment to offer notifications: the client now waits for a cleaner. Card orders ask after paying.
+      if (payment === 'cash') enablePush({ ask: true });
     } catch (err) {
       // Someone took the time meanwhile: show what is free now.
       if (err instanceof ApiError && err.code === 'slot_unavailable') {

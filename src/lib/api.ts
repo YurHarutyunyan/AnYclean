@@ -1,9 +1,11 @@
 import type { District } from '@shared/districts';
+import type { KitItem } from '@shared/kit';
 import type { ApartmentSize } from '@shared/pricing';
 import type {
   AppConfig,
   AuthResponse,
   CleanerApplication,
+  CleanerDocument,
   CleanerSelf,
   CreateOrderBody,
   NewFreePeriods,
@@ -64,7 +66,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
-async function uploadPhoto(orderId: number, photo: PhotoFile) {
+/** A multipart form with the photo as `photo`. */
+async function photoForm(photo: PhotoFile) {
   const form = new FormData();
   const type = photo.mimeType ?? 'image/jpeg';
   const name = photo.fileName ?? `photo.${type.split('/')[1] ?? 'jpg'}`;
@@ -76,7 +79,16 @@ async function uploadPhoto(orderId: number, photo: PhotoFile) {
     // React Native's FormData reads the file from the uri itself.
     form.append('photo', { uri: photo.uri, name, type } as unknown as Blob);
   }
-  return request<{ path: string }>('POST', `/orders/${orderId}/photos`, form);
+  return form;
+}
+
+async function uploadPhoto(orderId: number, photo: PhotoFile) {
+  return request<{ path: string }>('POST', `/orders/${orderId}/photos`, await photoForm(photo));
+}
+
+/** A verification photo while the application waits; sending a kind again replaces it. */
+async function uploadCleanerDocument(kind: CleanerDocument, photo: PhotoFile) {
+  return request<{ cleaner: CleanerSelf }>('PUT', `/cleaner/documents/${kind}`, await photoForm(photo));
 }
 
 export const api = {
@@ -117,6 +129,9 @@ export const api = {
   addFreePeriods: (body: NewFreePeriods) => request<{ cleaner: CleanerSelf }>('POST', '/cleaner/periods', body),
   removeFreePeriod: (id: number) => request<{ cleaner: CleanerSelf }>('DELETE', `/cleaner/periods/${id}`),
   /** On duty: takes new jobs. Approved cleaners only (`not_cleaner`). */
+  uploadCleanerDocument,
+  /** The kit items she has (while the application waits). */
+  setKit: (items: KitItem[]) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/kit', { items }),
   setOnDuty: (onDuty: boolean) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/duty', { onDuty }),
 
   /** The day's start times and which ones have a free cleaner for this job. */

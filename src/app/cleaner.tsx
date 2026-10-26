@@ -9,6 +9,7 @@ import type { District } from '@shared/districts';
 import type { CleanerSelf } from '@shared/types';
 import { AreaPicker } from '@/components/AreaPicker';
 import { Button } from '@/components/Button';
+import { CleanerVerification } from '@/components/CleanerVerification';
 import { FreeTimeEditor } from '@/components/FreeTimeEditor';
 import { DetailSkeleton, ErrorNotice, ErrorState, Notice } from '@/components/states';
 import { Text } from '@/components/Text';
@@ -183,6 +184,8 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
         </Card>
       )}
       {approved && !cleaner.active ? <Notice tone="quiet" icon="info" text={t('cleaner.paused')} /> : null}
+
+      {cleaner.status === 'pending' ? <CleanerVerification cleaner={cleaner} onChange={onChange} /> : null}
 
       <FreeTimeEditor
         periods={cleaner.periods}

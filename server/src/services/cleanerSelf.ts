@@ -1,7 +1,17 @@
-// Cleaners in the app: applying to work, choosing where they work and when they are free, going on and off duty.
+// Cleaners in the app: applying to work, verification (selfie, ID, kit), choosing where they work and when they
+// are free, going on and off duty.
 import { addDays, dayStartMs, FREE_TIME_DAYS_AHEAD, isDateKey, yerevanDateKey } from '../../../shared/booking';
 import type { District } from '../../../shared/districts';
-import type { CleanerApplication, CleanerSelf, FreePeriod, NewFreePeriods, User } from '../../../shared/types';
+import type { KitItem } from '../../../shared/kit';
+import {
+  type CleanerApplication,
+  type CleanerDocument,
+  type CleanerSelf,
+  type FreePeriod,
+  type NewFreePeriods,
+  REQUIRED_DOCUMENTS,
+  type User,
+} from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { getCleaner } from './orders';
@@ -36,6 +46,8 @@ function self(db: DB, cleanerId: number): CleanerSelf {
     districts: c.districts,
     periods: upcomingPeriods(db, cleanerId),
     about: c.about,
+    documents: c.documents,
+    kitItems: c.kitItems,
   };
 }
 
@@ -166,17 +178,97 @@ export function setOwnDuty(db: DB, userId: number, onDuty: boolean): CleanerSelf
   return getOwnCleaner(db, userId)!;
 }
 
-/** The dispatcher takes a pending applicant on: she becomes an active cleaner, on duty. */
-export function approveApplication(db: DB, id: number) {
-  const { changes } = db
-    .prepare("UPDATE cleaners SET status = 'approved', active = 1, on_duty = 1 WHERE id = ? AND status = 'pending'")
-    .run(id);
-  if (!changes) throw new HttpError(409, 'not_pending');
+/** The cleaner of this account while her application waits (`not_pending` otherwise: verification is closed). */
+function pendingId(db: DB, userId: number): number {
+  const row = db.prepare("SELECT id FROM cleaners WHERE user_id = ? AND status = 'pending'").get(userId) as
+    | { id: number }
+    | undefined;
+  if (!row) throw new HttpError(409, 'not_pending');
+  return row.id;
 }
 
-export function rejectApplication(db: DB, id: number) {
-  const { changes } = db
-    .prepare("UPDATE cleaners SET status = 'rejected', active = 0 WHERE id = ? AND status = 'pending'")
-    .run(id);
-  if (!changes) throw new HttpError(409, 'not_pending');
+/** Throws unless the applicant can still send verification photos. Called before the upload is accepted. */
+export function assertCanVerify(db: DB, userId: number) {
+  pendingId(db, userId);
+}
+
+/**
+ * Saves a verification photo (already in photo storage under `key`), replacing the one of that kind.
+ * Returns the replaced photo's key, for the caller to delete the file.
+ */
+export function saveOwnDocument(db: DB, userId: number, kind: CleanerDocument, key: string): string | null {
+  const id = pendingId(db, userId);
+  return db.transaction(() => {
+    const old = db.prepare('SELECT storage_key FROM cleaner_documents WHERE cleaner_id = ? AND kind = ?').get(id, kind) as
+      | { storage_key: string }
+      | undefined;
+    db.prepare(
+      `INSERT INTO cleaner_documents (cleaner_id, kind, storage_key) VALUES (?, ?, ?)
+       ON CONFLICT (cleaner_id, kind) DO UPDATE SET storage_key = excluded.storage_key,
+         uploaded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+    ).run(id, kind, key);
+    return old?.storage_key ?? null;
+  })();
+}
+
+/** The kit items she says she has (the dispatcher checks them against the kit photo). */
+export function setOwnKit(db: DB, userId: number, items: KitItem[]): CleanerSelf {
+  const id = pendingId(db, userId);
+  db.prepare('UPDATE cleaners SET kit_items = ? WHERE id = ?').run(JSON.stringify(items), id);
+  return self(db, id);
+}
+
+/** The storage key of one of a cleaner's verification photos, for the panel. */
+export function documentKey(db: DB, cleanerId: number, kind: CleanerDocument): string | undefined {
+  const row = db
+    .prepare('SELECT storage_key FROM cleaner_documents WHERE cleaner_id = ? AND kind = ?')
+    .get(cleanerId, kind) as { storage_key: string } | undefined;
+  return row?.storage_key;
+}
+
+/** Deletes a cleaner's verification photo rows; returns their keys, for the caller to delete the files. */
+export function dropDocuments(db: DB, cleanerId: number): string[] {
+  const keys = db.prepare('SELECT storage_key FROM cleaner_documents WHERE cleaner_id = ?').all(cleanerId) as {
+    storage_key: string;
+  }[];
+  db.prepare('DELETE FROM cleaner_documents WHERE cleaner_id = ?').run(cleanerId);
+  return keys.map((k) => k.storage_key);
+}
+
+/**
+ * The dispatcher takes a pending applicant on, after checking her selfie against her ID and her kit: she becomes an
+ * active cleaner, on duty. Refused with `verification_incomplete` until the selfie, ID front and kit photo are in.
+ */
+export function approveApplication(db: DB, id: number, dispatcherId: number | null = null) {
+  db.transaction(() => {
+    const kinds = (db.prepare('SELECT kind FROM cleaner_documents WHERE cleaner_id = ?').all(id) as { kind: string }[]).map(
+      (d) => d.kind,
+    );
+    const pending = db.prepare("SELECT 1 FROM cleaners WHERE id = ? AND status = 'pending'").get(id);
+    if (!pending) throw new HttpError(409, 'not_pending');
+    if (REQUIRED_DOCUMENTS.some((k) => !kinds.includes(k))) throw new HttpError(409, 'verification_incomplete');
+    db.prepare(
+      `UPDATE cleaners SET status = 'approved', active = 1, on_duty = 1, decided_by = ?,
+         decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?`,
+    ).run(dispatcherId, id);
+  })();
+}
+
+/**
+ * Turns the application down. Her ID and selfie are not kept: the photo rows go, and the returned keys are for the
+ * caller to delete the files.
+ */
+export function rejectApplication(db: DB, id: number, dispatcherId: number | null = null): string[] {
+  return db.transaction(() => {
+    const { changes } = db
+      .prepare(
+        `UPDATE cleaners SET status = 'rejected', active = 0, decided_by = ?,
+           decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ? AND status = 'pending'`,
+      )
+      .run(dispatcherId, id);
+    if (!changes) throw new HttpError(409, 'not_pending');
+    return dropDocuments(db, id);
+  })();
 }

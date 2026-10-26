@@ -1,6 +1,7 @@
 // Deleting a client's account (Apple and Google require it in the app).
 import type { DB } from '../db';
 import { HttpError } from '../errors';
+import { dropDocuments } from './cleanerSelf';
 import { markCancelled } from './orders';
 import type { PhotoStorage } from './photoStorage';
 import { deletePhotoFiles } from './photos';
@@ -62,12 +63,15 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
        WHERE client_id = ?`,
     ).run(deletedUserId(db), userId);
     db.prepare('DELETE FROM verification_codes WHERE phone = ?').run(user.phone);
-    // An application not taken up goes with the account; an approved cleaner stays on the books, unlinked.
+    // Her verification photos (ID, selfie, kit) go with the account. An application not taken up goes too; an
+    // approved cleaner stays on the books, unlinked.
+    const cleaner = db.prepare('SELECT id FROM cleaners WHERE user_id = ?').get(userId) as { id: number } | undefined;
+    const documents = cleaner ? dropDocuments(db, cleaner.id) : [];
     db.prepare("DELETE FROM cleaners WHERE user_id = ? AND status != 'approved'").run(userId);
     db.prepare('DELETE FROM push_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);
-    return paths.map((p) => p.storage_key);
+    return [...paths.map((p) => p.storage_key), ...documents];
   })();
 
   // Files go after the rows, so a failed delete never leaves rows pointing at missing files

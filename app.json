@@ -46,7 +46,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Havaqarar needs access to your photos so you can show us your rooms.",
-          "cameraPermission": "Havaqarar needs the camera so you can photograph your rooms."
+          "cameraPermission": "Havaqarar needs the camera so you can photograph your rooms, or take your verification photos if you apply to work with us."
         }
       ],
       "expo-image",

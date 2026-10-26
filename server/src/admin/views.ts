@@ -6,7 +6,16 @@ import { addDays } from '../../../shared/booking';
 import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
 import { formatAMD } from '../../../shared/pricing';
 import { FREE_CANCEL_HOURS } from '../../../shared/policy';
-import { ALLOWED_TRANSITIONS, ORDER_STATUSES, type OrderEvent, type OrderStatus } from '../../../shared/types';
+import { KIT_ITEMS, KIT_NAMES_EN } from '../../../shared/kit';
+import {
+  ALLOWED_TRANSITIONS,
+  CLEANER_DOCUMENTS,
+  type CleanerDocument,
+  ORDER_STATUSES,
+  type OrderEvent,
+  type OrderStatus,
+  REQUIRED_DOCUMENTS,
+} from '../../../shared/types';
 import type { Dispatcher } from '../services/dispatchers';
 import type {
   CleanerOption,
@@ -557,12 +566,53 @@ const appliedFormat = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 });
 
+const DOCUMENT_NAMES: Record<CleanerDocument, string> = {
+  selfie: 'Selfie',
+  id_front: 'ID, front',
+  id_back: 'ID, back',
+  kit: 'Kit',
+};
+
+const missingDocuments = (c: CleanerProfile) => REQUIRED_DOCUMENTS.filter((k) => !c.documents.includes(k));
+
+/** Her verification photos (open full size on click) and the kit list she ticked. */
+function verification(c: CleanerProfile): Html {
+  const missing = missingDocuments(c);
+  const kitMissing = KIT_ITEMS.filter((i) => !c.kitItems.includes(i));
+  return html`<div class="photos" style="margin-top:8px">
+      ${CLEANER_DOCUMENTS.filter((k) => c.documents.includes(k)).map(
+        (k) =>
+          html`<figure style="margin:0; display:inline-block; text-align:center">
+            <a href="/admin/cleaners/${c.id}/documents/${k}" target="_blank"
+              ><img src="/admin/cleaners/${c.id}/documents/${k}" alt="${DOCUMENT_NAMES[k]}"
+            /></a>
+            <figcaption class="muted">${DOCUMENT_NAMES[k]}</figcaption>
+          </figure>`,
+      )}
+    </div>
+    ${
+      missing.length
+        ? html`<div class="busy">Missing: ${missing.map((k) => DOCUMENT_NAMES[k]).join(', ')}</div>`
+        : c.status === 'pending'
+          ? html`<div class="ok">Photos complete: check the selfie is the person on the ID.</div>`
+          : ''
+    }
+    <div class="muted">
+      Kit: ${c.kitItems.length} of ${KIT_ITEMS.length} items${kitMissing.length
+        ? html`; missing ${kitMissing.map((i) => KIT_NAMES_EN[i]).join('; ')}`
+        : ''}
+    </div>`;
+}
+
 /** People who applied in the app, waiting to be called and approved or rejected. */
 function applicationsCard(applications: CleanerProfile[]): Html | string {
   if (applications.length === 0) return '';
   return html`<div class="card">
     <h2 style="margin-top:0">Applications (${applications.length})</h2>
-    <p class="muted">Applied in the app. Call them first; approving makes them an active cleaner, on duty.</p>
+    <p class="muted">
+      Applied in the app. Call them first and compare the selfie with the ID. Approving makes them an active cleaner,
+      on duty; rejecting deletes their photos.
+    </p>
     ${applications.map(
       (a) =>
         html`<div class="option">
@@ -575,11 +625,13 @@ function applicationsCard(applications: CleanerProfile[]): Html | string {
             <div>
               ${a.districts.map(districtName).join(', ') || 'Anywhere'} · ${hoursSummary(a)}
             </div>
-            ${a.about ? html`<div class="muted">${a.about}</div>` : ''}
+            ${a.about ? html`<div class="muted">${a.about}</div>` : ''} ${verification(a)}
           </div>
-          <div style="display:flex; gap:8px">
+          <div style="display:flex; gap:8px; align-items:flex-start">
             <form class="inline" method="post" action="/admin/cleaners/${a.id}/approve">
-              <button>Approve</button>
+              <button ${missingDocuments(a).length ? 'disabled title="Waiting for her verification photos"' : ''}>
+                Approve
+              </button>
             </form>
             <form class="inline" method="post" action="/admin/cleaners/${a.id}/reject">
               <button class="secondary">Reject</button>
@@ -656,6 +708,15 @@ export function cleanerPage(c: CleanerProfile, flash?: string): Html {
       <h1>${c.name}</h1>
       ${c.status !== 'approved' ? html`<p><b>Application ${c.status}.</b></p>` : ''}
       ${c.about ? html`<div class="card"><h2 style="margin-top:0">About</h2><p>${c.about}</p></div>` : ''}
+      ${
+        c.userId !== null || c.documents.length
+          ? html`<div class="card">
+              <h2 style="margin-top:0">Verification</h2>
+              ${verification(c)}
+              ${c.decidedAt ? html`<p class="muted">Decided ${appliedFormat.format(new Date(c.decidedAt))}.</p>` : ''}
+            </div>`
+          : ''
+      }
       ${c.userId !== null ? html`<p class="muted">Uses the app: she sets her free time and areas there (area changes here show there too).</p>` : ''}
       <form method="post" action="/admin/cleaners/${c.id}">
         <div class="card" style="display:flex; gap:8px; flex-wrap:wrap">

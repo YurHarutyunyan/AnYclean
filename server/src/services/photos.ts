@@ -46,6 +46,15 @@ export async function deletePhotoFiles(storage: PhotoStorage, keys: string[]) {
   );
 }
 
+/** Every file a row points at: order photos and cleaners' verification photos share the storage. */
+function storedKeys(db: DB): string[] {
+  return (
+    db
+      .prepare('SELECT storage_key FROM order_photos UNION ALL SELECT storage_key FROM cleaner_documents')
+      .all() as { storage_key: string }[]
+  ).map((r) => r.storage_key);
+}
+
 /** A file this new may be an upload whose row isn't written yet: the cleanup leaves it alone. */
 export const ORPHAN_GRACE_MS = 60 * 60_000;
 
@@ -69,9 +78,7 @@ export async function cleanupPhotos(db: DB, storage: PhotoStorage, now = Date.no
   for await (const { key, modifiedAt } of storage.list()) {
     if (now - modifiedAt.getTime() >= ORPHAN_GRACE_MS) stored.push(key);
   }
-  const known = new Set(
-    (db.prepare('SELECT storage_key FROM order_photos').all() as { storage_key: string }[]).map((r) => r.storage_key),
-  );
+  const known = new Set(storedKeys(db));
   const orphans = stored.filter((key) => !known.has(key));
   await deletePhotoFiles(storage, orphans);
   return { rows: lost.length, files: orphans.length };
@@ -82,9 +89,7 @@ export async function cleanupPhotos(db: DB, storage: PhotoStorage, now = Date.no
  * Photos already in the target are skipped. Returns how many were copied and how many were missing.
  */
 export async function copyPhotos(db: DB, from: PhotoStorage, to: PhotoStorage) {
-  const keys = (db.prepare('SELECT storage_key FROM order_photos').all() as { storage_key: string }[])
-    .map((r) => r.storage_key)
-    .filter(isPhotoKey);
+  const keys = storedKeys(db).filter(isPhotoKey);
   const already = new Set<string>();
   for await (const { key } of to.list()) already.add(key);
   let copied = 0;

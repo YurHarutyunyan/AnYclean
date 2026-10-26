@@ -88,7 +88,8 @@ export function createApp(
     onError: (c) => c.json({ error: 'photo_too_large' }, 413),
   });
   const smallLimit = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) });
-  app.use((c, next) => (/^\/orders\/[^/]+\/photos$/.test(c.req.path) ? photoLimit : smallLimit)(c, next));
+  const isUpload = (path: string) => /^\/orders\/[^/]+\/photos$/.test(path) || /^\/cleaner\/documents\/[^/]+$/.test(path);
+  app.use((c, next) => (isUpload(c.req.path) ? photoLimit : smallLimit)(c, next));
   const signer = photoSigner(photoSecret);
   app.use(async (c, next) => {
     c.set('db', db);

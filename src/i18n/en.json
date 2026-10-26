@@ -230,7 +230,9 @@
     "areas_required": "Pick at least one district or province.",
     "invalid_period": "Pick days from today on and an end time after the start.",
     "period_over": "Today's hours you picked are already over.",
-    "too_many_periods": "Too many free times. Remove some first."
+    "too_many_periods": "Too many free times. Remove some first.",
+    "not_pending": "Your application has already been decided.",
+    "verification_incomplete": "Send all verification photos first."
   },
   "account": {
     "title": "Account",
@@ -350,7 +352,7 @@
     "apply": "Send application",
     "rejected": "We couldn't take your last application. You can send a new one.",
     "pendingTitle": "Application sent",
-    "pendingText": "We'll call you at {{phone}}. Meanwhile, add the days and hours you're free below.",
+    "pendingText": "We'll check your photos and call you at {{phone}}. Meanwhile, add the days and hours you're free below.",
     "onDuty": "On duty",
     "offDuty": "Off duty",
     "onDutyHint": "You get new jobs in your free times.",
@@ -374,5 +376,39 @@
     "addDays_other": "Add {{count}} days",
     "removePeriod": "Remove {{day}}, {{from}}–{{to}}",
     "saveAreas": "Save areas"
+  },
+  "verify": {
+    "title": "Verification",
+    "progress_one": "{{done}} of {{count}} step done",
+    "progress_other": "{{done}} of {{count}} steps done",
+    "complete": "All sent. We'll check your photos and call you.",
+    "cameraDenied": "The camera is needed for these photos. Allow it in your phone settings.",
+    "faceTitle": "Your face",
+    "faceText": "Take a selfie in good light, without sunglasses or a hat. We compare it with your ID.",
+    "takeSelfie": "Selfie",
+    "idTitle": "Your ID",
+    "idText": "Photograph your ID card or passport so every word is readable. ID card: both sides.",
+    "idFront": "ID or passport, photo page",
+    "idBack": "ID card, back (optional)",
+    "kitTitle": "Your kit",
+    "kitText": "Tick what you have, then photograph it all laid out together.",
+    "kitPhoto": "Photo of the kit",
+    "sent": "Sent",
+    "notYet": "Not yet",
+    "take": "Take",
+    "retake": "Retake"
+  },
+  "kit": {
+    "caddy": "Cleaning caddy and shoulder bag",
+    "broom": "Folding broom and dustpan",
+    "floor_mop": "Floor stick and 3 floor cloths",
+    "bucket": "Folding bucket, about 10 L",
+    "microfiber": "12 microfiber cloths in 4 colours",
+    "sponges": "Sponges, scrub brush, grout brush",
+    "window_tools": "Window squeegee and glass scraper",
+    "duster": "Extendable duster",
+    "gloves": "2 pairs of rubber gloves",
+    "trash_bags": "Trash bags",
+    "sprays": "Spray bottles: all-purpose, bathroom, kitchen, glass, floor, toilet gel, polish"
   }
 }

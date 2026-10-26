@@ -1,15 +1,26 @@
+import { randomBytes } from 'node:crypto';
+
 import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { DISTRICTS } from '../../../shared/districts';
+import { KIT_ITEMS } from '../../../shared/kit';
+import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
 import { type AppEnv, requireUser } from '../auth';
+import { HttpError } from '../errors';
+import { PHOTO_TYPES } from '../services/photoStorage';
+import { deletePhotoFiles } from '../services/photos';
+import { MAX_PHOTO_BYTES } from './orders';
 import {
   addFreePeriods,
   applyAsCleaner,
+  assertCanVerify,
   getOwnCleaner,
   removeFreePeriod,
   setOwnDistricts,
+  saveOwnDocument,
   setOwnDuty,
+  setOwnKit,
 } from '../services/cleanerSelf';
 
 const districts = z
@@ -41,6 +52,35 @@ export const cleanerRoutes = () =>
       const id = Number(c.req.param('id'));
       if (!Number.isInteger(id)) return c.json({ error: 'not_found' }, 404);
       return c.json({ cleaner: removeFreePeriod(c.var.db, c.var.user.id, id) });
+    })
+    // Verification photos while the application waits: `photo` (multipart), one per kind; sending again replaces it.
+    .put('/documents/:kind', async (c) => {
+      const kind = c.req.param('kind') as CleanerDocument;
+      if (!CLEANER_DOCUMENTS.includes(kind)) throw new HttpError(404, 'not_found');
+      assertCanVerify(c.var.db, c.var.user.id);
+      const file = (await c.req.parseBody()).photo;
+      if (!(file instanceof File)) throw new HttpError(400, 'invalid_input');
+      const ext = PHOTO_TYPES[file.type];
+      if (!ext) throw new HttpError(400, 'invalid_photo');
+      if (file.size > MAX_PHOTO_BYTES) throw new HttpError(413, 'photo_too_large');
+      const key = `${randomBytes(16).toString('hex')}.${ext}`;
+      // The file first, then the row (as with order photos); the replaced file goes after.
+      await c.var.photos.save(key, new Uint8Array(await file.arrayBuffer()), file.type);
+      let old: string | null;
+      try {
+        old = saveOwnDocument(c.var.db, c.var.user.id, kind, key);
+      } catch (err) {
+        await deletePhotoFiles(c.var.photos, [key]);
+        throw err;
+      }
+      if (old) await deletePhotoFiles(c.var.photos, [old]);
+      return c.json({ cleaner: getOwnCleaner(c.var.db, c.var.user.id) });
+    })
+    .put('/kit', async (c) => {
+      const { items } = z
+        .object({ items: z.array(z.enum(KIT_ITEMS)).transform((i) => [...new Set(i)]) })
+        .parse(await c.req.json());
+      return c.json({ cleaner: setOwnKit(c.var.db, c.var.user.id, items) });
     })
     .put('/duty', async (c) => {
       const { onDuty } = z.object({ onDuty: z.boolean() }).parse(await c.req.json());

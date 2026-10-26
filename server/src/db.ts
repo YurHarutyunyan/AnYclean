@@ -218,6 +218,9 @@ ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 1;
   // on_duty: the cleaner takes new jobs (she switches it in the app); off duty, she isn't counted for new bookings.
   // cleaner_periods: the dated times a cleaner with the app is free (ms since epoch, each within one Yerevan day).
   // A cleaner with the app is bookable only inside them; cleaners added in the panel keep their weekly hours.
+  // cleaner_documents: verification photos (selfie, ID front/back, kit) in photo storage, one per kind; kept while
+  // she works with us, deleted on rejection or with her account. kit_items: the kit she says she has.
+  // decided_at / decided_by: when and by which dispatcher the application was approved or rejected.
   `
 ALTER TABLE cleaners ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE cleaners ADD COLUMN status TEXT NOT NULL DEFAULT 'approved';
@@ -232,6 +235,16 @@ CREATE TABLE cleaner_periods (
   end_at INTEGER NOT NULL
 );
 CREATE INDEX cleaner_periods_cleaner ON cleaner_periods(cleaner_id, start_at);
+CREATE TABLE cleaner_documents (
+  cleaner_id INTEGER NOT NULL REFERENCES cleaners(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  storage_key TEXT NOT NULL,
+  uploaded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (cleaner_id, kind)
+);
+ALTER TABLE cleaners ADD COLUMN kit_items TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE cleaners ADD COLUMN decided_at TEXT;
+ALTER TABLE cleaners ADD COLUMN decided_by INTEGER REFERENCES dispatchers(id);
 `,
 ];
 

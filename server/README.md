@@ -94,7 +94,16 @@ on each Yerevan date, today to 30 days ahead; periods that touch on a day join; 
 **A cleaner with the app is booked only inside her free periods**; cleaners added in the panel keep their weekly
 hours. Approved cleaners have an "On duty" switch (`PUT /cleaner/duty`): off duty, they are not counted for new
 bookings and the panel's suggestions mark them, while jobs already assigned stay theirs. The panel's
-Activate/Deactivate stays the office's own switch. Still to come (phase 2): the cleaner's job list in the app,
+Activate/Deactivate stays the office's own switch.
+
+**Verification.** While pending, the applicant sends photos from the camera (`PUT /cleaner/documents/:kind`,
+multipart `photo`; kinds `selfie`, `id_front`, `id_back` (optional: a passport has one page), `kit`; sending a
+kind again replaces it) and ticks her kit (`PUT /cleaner/kit`, items in `shared/kit.ts`). The photos live in the
+same private photo storage as order photos (the daily cleanup and the bucket copy know them) and the panel shows
+them at `/admin/cleaners/:id/documents/:kind`. Approve is refused (`verification_incomplete`) until the selfie,
+ID front and kit photo are in; the dispatcher compares the selfie with the ID. Who decided and when is kept
+(`decided_by`, `decided_at`). Photos are kept while she works with us; rejecting the application or deleting
+the account deletes them. Still to come (phase 2): the cleaner's job list in the app,
 accepting jobs, and the Start/Finish timer.
 
 From 19:00 Yerevan time the server texts each cleaner about tomorrow's assigned jobs (address, district, job,

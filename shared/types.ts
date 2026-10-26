@@ -1,4 +1,5 @@
 import type { District, Location } from './districts';
+import type { KitItem } from './kit';
 import type { RepeatEvery } from './policy';
 import type { ApartmentSize } from './pricing';
 
@@ -37,6 +38,12 @@ export type WeekSchedule = Partial<Record<number, [number, number]>>;
 export const CLEANER_STATUSES = ['pending', 'approved', 'rejected'] as const;
 export type CleanerStatus = (typeof CLEANER_STATUSES)[number];
 
+/** Photos an applicant takes for verification. The ID's back is optional (a passport has one page). */
+export const CLEANER_DOCUMENTS = ['selfie', 'id_front', 'id_back', 'kit'] as const;
+export type CleanerDocument = (typeof CLEANER_DOCUMENTS)[number];
+/** Needed before a dispatcher can approve the application. */
+export const REQUIRED_DOCUMENTS: readonly CleanerDocument[] = ['selfie', 'id_front', 'kit'];
+
 /** A time a cleaner is free: one Yerevan day (YYYY-MM-DD), from–to in whole hours (to 24 = midnight). */
 export type FreePeriod = { id: number; date: string; from: number; to: number };
 
@@ -53,6 +60,9 @@ export type CleanerSelf = {
   districts: District[];
   periods: FreePeriod[];
   about: string;
+  /** Verification while pending: the photos uploaded so far and the kit items she has. */
+  documents: CleanerDocument[];
+  kitItems: KitItem[];
 };
 
 /** POST /cleaner/apply */

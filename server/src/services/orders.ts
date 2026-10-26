@@ -1,6 +1,7 @@
 // Order logic shared by the client API, the dispatcher panel and the dispatcher CLI.
 import { addDays, isTooSoon, slotToISO, TIME_SLOTS, YEREVAN_OFFSET_MS } from '../../../shared/booking';
 import { type District, isDistrict } from '../../../shared/districts';
+import { isKitItem, type KitItem } from '../../../shared/kit';
 import { isLateChange, type RepeatEvery } from '../../../shared/policy';
 import { calculatePrice, type ApartmentSize, type Price } from '../../../shared/pricing';
 import {
@@ -11,6 +12,7 @@ import {
   type Repeat,
   type PaymentStatus,
   type Cleaner,
+  type CleanerDocument,
   type CleanerStatus,
   type CreateOrderBody,
   type OrderDetail,
@@ -604,6 +606,11 @@ export type CleanerProfile = Cleaner & {
   userId: number | null;
   /** With the app: the times she said she is free, [start, end) in ms, by start. Unused without the app. */
   periods: [number, number][];
+  /** Verification photos she uploaded (see cleaner_documents) and the kit items she ticked. */
+  documents: CleanerDocument[];
+  kitItems: KitItem[];
+  /** When the application was approved or rejected. */
+  decidedAt: string | null;
 };
 
 type CleanerRow = Cleaner & {
@@ -615,9 +622,11 @@ type CleanerRow = Cleaner & {
   about: string;
   applied_at: string | null;
   user_id: number | null;
+  kit_items: string;
+  decided_at: string | null;
 };
 
-function toProfile(r: CleanerRow, periods: [number, number][] = []): CleanerProfile {
+function toProfile(r: CleanerRow, periods: [number, number][] = [], documents: CleanerDocument[] = []): CleanerProfile {
   const districts = (JSON.parse(r.districts) as unknown[]).filter(isDistrict);
   return {
     id: r.id,
@@ -633,6 +642,9 @@ function toProfile(r: CleanerRow, periods: [number, number][] = []): CleanerProf
     appliedAt: r.applied_at,
     userId: r.user_id,
     periods,
+    documents,
+    kitItems: (JSON.parse(r.kit_items) as unknown[]).filter(isKitItem),
+    decidedAt: r.decided_at,
   };
 }
 
@@ -666,7 +678,14 @@ function periodsOf(db: DB, cleanerIds?: number[]): Map<number, [number, number][
 const withPeriods = (db: DB, rows: CleanerRow[]): CleanerProfile[] => {
   if (rows.length === 0) return [];
   const periods = periodsOf(db, rows.length > 50 ? undefined : rows.map((r) => r.id));
-  return rows.map((r) => toProfile(r, periods.get(r.id)));
+  const documents = new Map<number, CleanerDocument[]>();
+  for (const d of db.prepare('SELECT cleaner_id, kind FROM cleaner_documents ORDER BY kind').all() as {
+    cleaner_id: number;
+    kind: CleanerDocument;
+  }[]) {
+    documents.set(d.cleaner_id, [...(documents.get(d.cleaner_id) ?? []), d.kind]);
+  }
+  return rows.map((r) => toProfile(r, periods.get(r.id), documents.get(r.id)));
 };
 
 /** The office's cleaners (approved); applications waiting or rejected are not among them. */

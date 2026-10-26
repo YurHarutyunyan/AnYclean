@@ -12,7 +12,7 @@ import { normalizePhone } from '../../../shared/validation';
 import { type AppEnv, clientAddress } from '../auth';
 import { HttpError } from '../errors';
 import { photoId, photoResponse } from '../routes/photos';
-import { getPhoto } from '../services/photos';
+import { deletePhotoFiles, getPhoto } from '../services/photos';
 import {
   addDispatcher,
   authenticate,
@@ -44,7 +44,8 @@ import {
   updateCleaner,
   type WeekSchedule,
 } from '../services/orders';
-import { approveApplication, rejectApplication } from '../services/cleanerSelf';
+import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
+import { approveApplication, documentKey, rejectApplication } from '../services/cleanerSelf';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
   cashPage,
@@ -66,6 +67,7 @@ const ERRORS: Record<string, string> = {
   invalid_input: 'Please fill in all fields.',
   invalid_schedule: 'Each working day needs a start time before its end time.',
   not_pending: 'That application was already approved or rejected (the page may be out of date).',
+  verification_incomplete: 'She has not sent all verification photos yet (selfie, ID front and kit).',
   not_refund_due: 'This order has no refund waiting (it may already be marked refunded).',
   cash_not_due: 'There is no cash to receive for this order (it may already be marked received).',
   invalid_period: 'Pick a start date on or before the end date.',
@@ -234,6 +236,13 @@ export function adminRoutes(
       })
       // Any order's photos, for the dispatcher (behind the panel password like every page here).
       .get('/photos/:id', (c) => photoResponse(c, getPhoto(c.var.db, photoId(c.req.param('id')))))
+      // A cleaner's verification photo (selfie, ID, kit).
+      .get('/cleaners/:id/documents/:kind', (c) => {
+        const kind = c.req.param('kind') as CleanerDocument;
+        if (!CLEANER_DOCUMENTS.includes(kind)) throw new HttpError(404, 'not_found');
+        const key = documentKey(c.var.db, id(c.req.param('id')), kind);
+        return photoResponse(c, key ? { id: 0, order_id: 0, storage_key: key } : undefined);
+      })
       .get('/orders/:id', (c) => {
         const orderId = id(c.req.param('id'));
         const order = getDispatchOrder(c.var.db, orderId);
@@ -333,11 +342,20 @@ export function adminRoutes(
       )
       .post('/cleaners/:id/approve', async (c) => {
         const cleanerId = id(c.req.param('id'));
-        return c.redirect(await action('/admin/cleaners', () => approveApplication(c.var.db, cleanerId)), 303);
+        return c.redirect(
+          await action('/admin/cleaners', () => approveApplication(c.var.db, cleanerId, c.var.dispatcher.id)),
+          303,
+        );
       })
       .post('/cleaners/:id/reject', async (c) => {
         const cleanerId = id(c.req.param('id'));
-        return c.redirect(await action('/admin/cleaners', () => rejectApplication(c.var.db, cleanerId)), 303);
+        return c.redirect(
+          await action('/admin/cleaners', async () => {
+            // Her ID and selfie aren't kept for someone who doesn't work with us.
+            await deletePhotoFiles(c.var.photos, rejectApplication(c.var.db, cleanerId, c.var.dispatcher.id));
+          }),
+          303,
+        );
       })
       .post('/cleaners', async (c) => {
         const body = await c.req.parseBody();

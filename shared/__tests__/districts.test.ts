@@ -1,4 +1,4 @@
-import { districtFromText, isInArmenia } from '../districts';
+import { districtFromText, isInArmenia, provinceFromText } from '../districts';
 
 describe('districtFromText', () => {
   it('finds the district in geocoder text in any language', () => {
@@ -23,6 +23,23 @@ describe('districtFromText', () => {
 
   it('returns null when no district is named', () => {
     expect(districtFromText('Republic Square')).toBeNull();
+  });
+});
+
+describe('provinceFromText', () => {
+  it('finds the province in any language and grammatical form', () => {
+    expect(provinceFromText('Kotayk Province')).toBe('kotayk');
+    expect(provinceFromText('Армения, Котайкская область')).toBe('kotayk');
+    expect(provinceFromText('Կոտայքի մարզ')).toBe('kotayk');
+    expect(provinceFromText('Լոռու մարզ')).toBe('lori');
+    expect(provinceFromText('Вайоцдзорская область')).toBe('vayots_dzor');
+    expect(provinceFromText('Shirak')).toBe('shirak');
+  });
+
+  it('finds nothing for Yerevan', () => {
+    expect(provinceFromText('Yerevan')).toBeNull();
+    expect(provinceFromText('Армения, Ереван')).toBeNull();
+    expect(provinceFromText('')).toBeNull();
   });
 });
 

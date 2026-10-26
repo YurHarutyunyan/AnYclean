@@ -6,7 +6,14 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
-import { type District, DISTRICT_NAMES, districtFromText, isInArmenia, type Location } from '@shared/districts';
+import {
+  type District,
+  DISTRICT_NAMES,
+  districtFromText,
+  isInArmenia,
+  type Location,
+  provinceFromText,
+} from '@shared/districts';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { MapPicker } from '@/components/MapPicker';
@@ -79,7 +86,8 @@ export default function MapScreen() {
             if (Math.abs(m.lat - latest.lat) > SAME_SPOT || Math.abs(m.lng - latest.lng) > SAME_SPOT) return;
             setAddress(m.address);
             setLookupFailed(!!m.failed);
-            setDistrict(districtFromText(m.area) ?? districtFromText(m.address));
+            // Outside Yerevan the province is the area; inside, the city district.
+            setDistrict(provinceFromText(m.province) ?? districtFromText(m.area) ?? districtFromText(m.address));
             setResolving(false);
           }
         }}

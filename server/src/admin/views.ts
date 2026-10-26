@@ -598,8 +598,8 @@ export function cleanerPage(c: CleanerProfile, flash?: string): Html {
           <input name="phone" value="${c.phone}" required />
         </div>
         <div class="card">
-          <h2 style="margin-top:0">Districts</h2>
-          <p class="muted">Leave all unticked if she works anywhere in Yerevan.</p>
+          <h2 style="margin-top:0">Districts and provinces</h2>
+          <p class="muted">Leave all unticked if she works anywhere.</p>
           <div class="checks">
             ${DISTRICTS.map(
               (d) =>

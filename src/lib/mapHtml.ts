@@ -2,8 +2,10 @@
 // With EXPO_PUBLIC_YANDEX_MAPS_KEY it uses Yandex Maps; without a key it falls back to OpenStreetMap,
 // which is fine for development. The page sends JSON messages:
 //   { type: 'move', lat, lng }                      when the map stops moving
-//   { type: 'address', lat, lng, address, area }    once the place under the pin is looked up
-//                                                   (address and area are empty if nothing is there;
+//   { type: 'address', lat, lng, address, area, province }
+//                                                   once the place under the pin is looked up (area: city
+//                                                   districts; province: the marz, or Yerevan; all empty if
+//                                                   nothing is there;
 //                                                   `failed: true` if the lookup itself failed, e.g. offline)
 // and accepts { type: 'center', lat, lng } to move the map.
 import type { Location } from '@shared/districts';
@@ -16,7 +18,7 @@ export const YEREVAN_CENTER: Location = { lat: 40.1777, lng: 44.5126 };
 
 export type MapMessage =
   | { type: 'move'; lat: number; lng: number }
-  | { type: 'address'; lat: number; lng: number; address: string; area: string; failed?: boolean };
+  | { type: 'address'; lat: number; lng: number; address: string; area: string; province: string; failed?: boolean };
 
 const PIN = `<svg width="40" height="52" viewBox="0 0 40 52" xmlns="http://www.w3.org/2000/svg">
   <path d="M20 51C20 51 38 31.5 38 19A18 18 0 0 0 2 19C2 31.5 20 51 20 51Z" fill="${colors.primary}"/>
@@ -34,7 +36,8 @@ const settle = (lat, lng) => {
   clearTimeout(timer);
   timer = setTimeout(() => lookup(lat, lng), 500);
 };
-const lookupFailed = (lat, lng) => send({ type: 'address', lat, lng, address: '', area: '', failed: true });
+const lookupFailed = (lat, lng) =>
+  send({ type: 'address', lat, lng, address: '', area: '', province: '', failed: true });
 // Drops "Armenia, Yerevan, " so the address starts with the street.
 const shorten = (s) => s.replace(/^(Armenia|Армения|Հայաստան),\\s*/i, '').replace(/^(Yerevan|Ереван|Երևան),\\s*/i, '');
 window.addEventListener('message', (e) => {
@@ -54,11 +57,14 @@ const lookup = (lat, lng) => {
   Promise.all([
     ymaps.geocode([lat, lng], { results: 1 }),
     ymaps.geocode([lat, lng], { kind: 'district', results: 3 }),
-  ]).then(([house, districts]) => {
+    ymaps.geocode([lat, lng], { kind: 'province', results: 2 }),
+  ]).then(([house, districts, provinces]) => {
     const first = house.geoObjects.get(0);
-    const areas = [];
-    districts.geoObjects.each((g) => areas.push(g.getAddressLine()));
-    send({ type: 'address', lat, lng, address: first ? shorten(first.getAddressLine()) : '', area: areas.join('; ') });
+    const lines = (res) => { const out = []; res.geoObjects.each((g) => out.push(g.getAddressLine())); return out.join('; '); };
+    send({
+      type: 'address', lat, lng, address: first ? shorten(first.getAddressLine()) : '',
+      area: lines(districts), province: lines(provinces),
+    });
   }).catch(() => lookupFailed(lat, lng));
 };
 window.setCenter = (lat, lng) => map && map.setCenter([lat, lng], 17, { duration: 300 });
@@ -83,7 +89,8 @@ const lookup = (lat, lng) => {
       const a = d.address || {};
       const street = [a.road || a.pedestrian || a.neighbourhood, a.house_number].filter(Boolean).join(' ');
       const area = [a.city_district, a.suburb, a.quarter].filter(Boolean).join('; ');
-      send({ type: 'address', lat, lng, address: street || shorten(d.display_name || ''), area });
+      const province = [a.state, a.province, a.region].filter(Boolean).join('; ');
+      send({ type: 'address', lat, lng, address: street || shorten(d.display_name || ''), area, province });
     })
     .catch(() => lookupFailed(lat, lng));
 };

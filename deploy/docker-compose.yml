@@ -51,6 +51,26 @@ services:
       - data:/data
       - ./litestream.yml:/etc/litestream.yml:ro
 
+  # Copies the photos on the server disk (/data/uploads) to the backup bucket, under photos/. Not running all the
+  # time: a daily cron job starts it (DEPLOY.md, "Photo backups"). Not needed when photos are in a bucket (PHOTOS_S3_*).
+  photo-backup:
+    image: rclone/rclone:1.69
+    profiles: ["tools"]
+    user: "1000:1000"
+    environment:
+      RCLONE_CONFIG_BACKUP_TYPE: s3
+      RCLONE_CONFIG_BACKUP_PROVIDER: Other
+      RCLONE_CONFIG_BACKUP_ENDPOINT: ${LITESTREAM_ENDPOINT:-}
+      RCLONE_CONFIG_BACKUP_REGION: ${LITESTREAM_REGION:-auto}
+      RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID: ${LITESTREAM_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY: ${LITESTREAM_SECRET_ACCESS_KEY:-}
+      RCLONE_CONFIG_BACKUP_NO_CHECK_BUCKET: "true"
+      RCLONE_CONFIG: /tmp/rclone.conf
+    # "sync": photos deleted on the server (deleted accounts, cleanup) are deleted from the backup too.
+    command: ["sync", "/data/uploads", "backup:${LITESTREAM_BUCKET:-havaqarar-backup}/photos"]
+    volumes:
+      - data:/data
+
 volumes:
   data:
   caddy_data:

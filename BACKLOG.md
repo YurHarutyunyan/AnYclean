@@ -83,6 +83,7 @@ that can sign in without Telegram for Apple review (needs a small server switch)
 | C1 | Delete account in the app (Apple and Google require it): removes personal data, keeps anonymised order totals | developer, security | done |
 | C2 | Privacy policy and terms pages (hy/ru/en), served by the server and linked from the app; drafts for a lawyer to check | ui-ux | done |
 | C3 | Consent text at sign-up linking to the terms and privacy policy | ui-ux | done |
+| C4 | Privacy policy update: photo backups keep a copy up to a day; name processors (photo bucket e.g. Cloudflare R2, Sentry, Expo push) | ui-ux | todo |
 
 ## D. Booking that matches real capacity
 

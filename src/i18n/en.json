@@ -299,7 +299,7 @@
     "sameTime": "That's the current time. Pick another one.",
     "newPrice": "New price",
     "cleanerNote": "If {{name}} is busy at the new time, we'll find another cleaner.",
-    "repeatNote": "Only this cleaning moves. The repeat keeps its day and time.",
+    "repeatNote": "Only this cleaning moves. The next repeat cleanings stay on the original weekday and time.",
     "lateNote_one": "Less than {{count}} hour before the cleaning. You can still move it at no cost; we note it as a late change.",
     "lateNote_other": "Less than {{count}} hours before the cleaning. You can still move it at no cost; we note it as a late change."
   },

@@ -226,6 +226,14 @@ describe('rescheduling', () => {
     throwsCode(() => rescheduleOrder(db, CLIENT, id, at(TUE, 12), NOW), 'invalid_transition');
   });
 
+  it('moves only this cleaning of a repeat: the repeat keeps its weekday and time', () => {
+    const id = order(at(TUE, 10), { repeatEvery: 7 });
+    rescheduleOrder(db, CLIENT, id, at('2026-11-05', 15), NOW);
+    assert.equal(getClientOrder(db, CLIENT, id).repeat?.nextAt, iso(at('2026-11-10', 10)));
+    const [next] = createRepeatOrders(db, new Date(at(TUE, 10)));
+    assert.equal(row(next).scheduled_at, iso(at('2026-11-10', 10)));
+  });
+
   it('moves an "as soon as possible" order to a time', () => {
     const id = order(null);
     rescheduleOrder(db, CLIENT, id, at(TUE, 12), NOW);

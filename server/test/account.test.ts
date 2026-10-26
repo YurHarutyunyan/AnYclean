@@ -6,6 +6,7 @@ import { beforeEach, describe, it } from 'node:test';
 
 import type { CodeSender } from '../src/services/verification';
 
+import { FREE_CANCEL_HOURS, REPEAT_CREATE_DAYS_AHEAD } from '../../shared/policy';
 import { createApp } from '../src/app';
 import { openDb } from '../src/db';
 import { DELETED_USER_PHONE } from '../src/services/account';
@@ -187,6 +188,18 @@ describe('legal pages', () => {
     assert.match(en.text, /Draft/);
     // Placeholders still to be filled in stand out.
     assert.match(en.text, /<mark>\[legal name, tax ID, address\]<\/mark>/);
+    // The cancellation rule and the repeat lead time come from shared/policy.ts.
+    assert.match(en.text, /<h2>Repeat bookings<\/h2>/);
+    assert.match(en.text, new RegExp(`free until ${FREE_CANCEL_HOURS} hours before the start`));
+    assert.match(en.text, new RegExp(`${REPEAT_CREATE_DAYS_AHEAD} days before it`));
+    assert.match(
+      (await call('GET', '/legal/terms?lang=ru')).text,
+      new RegExp(`за ${FREE_CANCEL_HOURS} час(а|ов)? до начала`),
+    );
+    const privacyEn = (await call('GET', '/legal/privacy?lang=en')).text;
+    assert.match(privacyEn, /<h2>Photos<\/h2>/);
+    assert.match(privacyEn, /Expo push service/);
+    assert.match(privacyEn, /up to 7 days/);
     assert.match((await call('GET', '/legal/privacy?lang=xx')).text, /<html lang="hy">/);
     assert.equal((await call('GET', '/legal/cookies')).status, 404);
   });

@@ -1,4 +1,5 @@
 // Terms of service, a draft for a lawyer to review. [Square brackets] mark details still to be decided.
+import { FREE_CANCEL_HOURS as H, REPEAT_CREATE_DAYS_AHEAD as D, en, ru } from './numbers';
 import type { LegalDoc } from './render';
 
 export const terms: Record<'en' | 'hy' | 'ru', LegalDoc> = {
@@ -31,6 +32,16 @@ export const terms: Record<'en' | 'hy' | 'ru', LegalDoc> = {
           'What every cleaning includes is listed in the app. Other work is by agreement with us.',
         ],
       ],
+      ['h', 'Repeat bookings'],
+      [
+        'ul',
+        [
+          'You can set an order to repeat weekly or every 2 weeks, on the same day and time.',
+          `We book each next cleaning ${en(D, 'day', 'days')} before it, at the prices shown in the app then. If no cleaner is free that day, we still book it and look for one; if we cannot find one, we cancel it and tell you.`,
+          'You can stop at any time: open the order and tap "Stop repeating". Cleanings already booked stay; cancel the ones you do not need.',
+          'Deleting your account also stops your repeat bookings.',
+        ],
+      ],
       ['h', 'Your part'],
       [
         'ul',
@@ -47,17 +58,28 @@ export const terms: Record<'en' | 'hy' | 'ru', LegalDoc> = {
         [
           'Cash: you pay the cleaner after the cleaning.',
           'Card: you pay in the app right after placing the order. The payment provider [bank or payment service] processes the payment on its own page; we never see your card number.',
+          'Repeat bookings paid by card: each cleaning is paid separately in the app once it is booked. We do not save your card. [What happens if a repeat cleaning is not paid before it starts: to be decided.]',
           'You receive a receipt [fiscal receipt details to be confirmed].',
         ],
       ],
-      ['h', 'Cancellations and refunds'],
+      ['h', 'Changing the time and cancelling'],
       [
         'ul',
         [
-          'You can cancel free of charge in the app while we are finding a cleaner or after one is assigned, until the cleaner is on the way.',
-          'Once the cleaner is on the way, the order can no longer be cancelled in the app. Call us at [phone]; [late cancellation rule to be decided].',
-          'If an order paid by card is cancelled, we refund the full amount to the same card, usually within [N] working days.',
+          'You can change the time ("Change time") or cancel in the app while we are finding a cleaner or after one is assigned, until the cleaner is on the way.',
+          `It is free until ${en(H, 'hour', 'hours')} before the start. Later changes are still allowed, and we mark them as late. There is no fee for a late change [late-change fee, if any: to be decided].`,
+          'An "as soon as possible" order counts as late once a cleaner is assigned.',
+          'At the new time the price can change (for example the weekend surcharge), and you may get another cleaner if yours is not free then. If you paid by card and the price would change, the time cannot be changed in the app: cancel and book again, or call us.',
+          'Once the cleaner is on the way, the order can no longer be changed or cancelled in the app. Call us at [phone]; [rule for cancelling once the cleaner is on the way: to be decided].',
+        ],
+      ],
+      ['h', 'Refunds'],
+      [
+        'ul',
+        [
+          'If an order paid by card is cancelled, by you or by us, we refund the full amount to the same card through the payment provider, usually within [N] working days. The app shows when the money has been sent back; your bank may take a few more days to show it.',
           'If we cannot find a cleaner, we cancel the order and refund any card payment in full.',
+          'Cash orders have nothing to refund before the cleaning, since you pay after it.',
         ],
       ],
       ['h', 'Quality and complaints'],
@@ -118,6 +140,16 @@ export const terms: Record<'en' | 'hy' | 'ru', LegalDoc> = {
           'Յուրաքանչյուր մաքրման մեջ ներառվածը նշված է հավելվածում։ Այլ աշխատանքները՝ մեզ հետ համաձայնեցնելով։',
         ],
       ],
+      ['h', 'Կրկնվող ամրագրումներ'],
+      [
+        'ul',
+        [
+          'Կարող եք պատվերը դնել կրկնվող՝ ամեն շաբաթ կամ 2 շաբաթը մեկ, նույն օրը և ժամին։',
+          `Յուրաքանչյուր հաջորդ մաքրումն ամրագրում ենք դրանից ${D} օր առաջ՝ այդ պահին հավելվածում նշված գներով։ Եթե այդ օրը ազատ հավաքարար չկա, միևնույն է ամրագրում ենք և փնտրում հավաքարար․ եթե չենք գտնում, չեղարկում ենք և տեղեկացնում ձեզ։`,
+          'Կարող եք դադարեցնել ցանկացած պահի՝ բացեք պատվերը և սեղմեք «Դադարեցնել կրկնությունը»։ Արդեն ամրագրված մաքրումները մնում են, չեղարկեք նրանք, որոնք պետք չեն։',
+          'Հաշիվը ջնջելով՝ դադարեցվում են նաև կրկնվող ամրագրումները։',
+        ],
+      ],
       ['h', 'Ձեր մասը'],
       [
         'ul',
@@ -134,17 +166,28 @@ export const terms: Record<'en' | 'hy' | 'ru', LegalDoc> = {
         [
           'Կանխիկ՝ վճարում եք հավաքարարին մաքրումից հետո։',
           'Քարտով՝ վճարում եք հավելվածում պատվերը տալուց անմիջապես հետո։ Վճարումը կատարվում է վճարային ծառայության [բանկ կամ վճարային համակարգ] էջում, մենք երբեք չենք տեսնում ձեր քարտի համարը։',
+          'Քարտով վճարվող կրկնվող ամրագրումներ՝ յուրաքանչյուր մաքրում վճարվում է առանձին՝ հավելվածում, երբ այն ամրագրվում է։ Մենք չենք պահում ձեր քարտը։ [Ինչ է լինում, եթե կրկնվող մաքրումը չի վճարվել մինչև սկսվելը՝ որոշել։]',
           'Դուք ստանում եք կտրոն [ՀԴՄ կտրոնի մանրամասները ճշտել]։',
         ],
       ],
-      ['h', 'Չեղարկում և գումարի վերադարձ'],
+      ['h', 'Ժամի փոփոխություն և չեղարկում'],
       [
         'ul',
         [
-          'Կարող եք անվճար չեղարկել հավելվածում, քանի դեռ հավաքարար ենք փնտրում կամ այն նշանակված է, մինչև հավաքարարը ճանապարհ ընկնի։',
-          'Երբ հավաքարարն արդեն ճանապարհին է, պատվերը հավելվածում չեղարկել հնարավոր չէ։ Զանգահարեք մեզ [հեռախոս]․ [ուշ չեղարկման կանոնը որոշել]։',
-          'Եթե քարտով վճարված պատվերը չեղարկվում է, ամբողջ գումարը վերադարձնում ենք նույն քարտին, սովորաբար [N] աշխատանքային օրվա ընթացքում։',
+          'Կարող եք փոխել ժամը («Փոխել ժամը») կամ չեղարկել պատվերը հավելվածում, քանի դեռ հավաքարար ենք փնտրում կամ այն նշանակված է, մինչև հավաքարարը ճանապարհ ընկնի։',
+          `Դա անվճար է մինչև սկսվելուց ${H} ժամ առաջ։ Ավելի ուշ փոփոխությունները նույնպես թույլատրվում են, և մենք դրանք նշում ենք որպես ուշ։ Ուշ փոփոխության համար վճար չկա [ուշ փոփոխության վճար, եթե լինի՝ որոշել]։`,
+          '«Հնարավորինս շուտ» պատվերը համարվում է ուշ, երբ հավաքարարն արդեն նշանակված է։',
+          'Նոր ժամին գինը կարող է փոխվել (օրինակ՝ հանգստյան օրերի հավելավճարը), և կարող է նշանակվել այլ հավաքարար, եթե ձերն այդ ժամին ազատ չէ։ Եթե վճարել եք քարտով, և գինը կփոխվի, ժամը հավելվածում փոխել հնարավոր չէ․ չեղարկեք և պատվիրեք նորից կամ զանգահարեք մեզ։',
+          'Երբ հավաքարարն արդեն ճանապարհին է, պատվերը հավելվածում փոխել կամ չեղարկել հնարավոր չէ։ Զանգահարեք մեզ [հեռախոս]․ [չեղարկման կանոնը, երբ հավաքարարը ճանապարհին է՝ որոշել]։',
+        ],
+      ],
+      ['h', 'Գումարի վերադարձ'],
+      [
+        'ul',
+        [
+          'Եթե քարտով վճարված պատվերը չեղարկվում է՝ ձեր կամ մեր կողմից, ամբողջ գումարը վերադարձնում ենք նույն քարտին վճարային ծառայության միջոցով, սովորաբար [N] աշխատանքային օրվա ընթացքում։ Հավելվածը ցույց է տալիս, երբ գումարն ուղարկված է․ բանկը կարող է այն ցույց տալ ևս մի քանի օր անց։',
           'Եթե հավաքարար չենք գտնում, չեղարկում ենք պատվերը և ամբողջությամբ վերադարձնում քարտային վճարումը։',
+          'Կանխիկ պատվերների դեպքում մաքրումից առաջ վերադարձնելու բան չկա, քանի որ վճարում եք դրանից հետո։',
         ],
       ],
       ['h', 'Որակ և բողոքներ'],
@@ -205,6 +248,16 @@ export const terms: Record<'en' | 'hy' | 'ru', LegalDoc> = {
           'Что входит в каждую уборку, указано в приложении. Другие работы — по договорённости с нами.',
         ],
       ],
+      ['h', 'Повторные уборки'],
+      [
+        'ul',
+        [
+          'Заказ можно повторять каждую неделю или раз в 2 недели, в тот же день и время.',
+          `Каждую следующую уборку мы бронируем за ${ru(D, 'день', 'дня', 'дней')} до неё, по ценам, которые в этот момент указаны в приложении. Если в этот день нет свободного клинера, мы всё равно бронируем уборку и ищем клинера; если не находим, отменяем её и сообщаем вам.`,
+          'Остановить можно в любой момент: откройте заказ и нажмите «Остановить повтор». Уже забронированные уборки остаются; отмените те, что не нужны.',
+          'Удаление аккаунта тоже останавливает повторные уборки.',
+        ],
+      ],
       ['h', 'С вашей стороны'],
       [
         'ul',
@@ -221,17 +274,28 @@ export const terms: Record<'en' | 'hy' | 'ru', LegalDoc> = {
         [
           'Наличными: вы платите клинеру после уборки.',
           'Картой: вы платите в приложении сразу после заказа. Оплату проводит платёжный сервис [банк или платёжная система] на своей странице; мы никогда не видим номер вашей карты.',
+          'Повторные уборки с оплатой картой: каждая уборка оплачивается отдельно в приложении, когда она забронирована. Мы не сохраняем вашу карту. [Что происходит, если повторная уборка не оплачена до начала, — определить.]',
           'Вы получаете чек [детали фискального чека уточнить].',
         ],
       ],
-      ['h', 'Отмена и возврат денег'],
+      ['h', 'Перенос и отмена'],
       [
         'ul',
         [
-          'Вы можете бесплатно отменить заказ в приложении, пока мы ищем клинера или после его назначения — до того, как он выехал.',
-          'Когда клинер уже в пути, заказ нельзя отменить в приложении. Позвоните нам: [телефон]; [правило поздней отмены определить].',
-          'Если заказ, оплаченный картой, отменён, мы возвращаем всю сумму на ту же карту, обычно в течение [N] рабочих дней.',
+          'Вы можете перенести заказ («Изменить время») или отменить его в приложении, пока мы ищем клинера или после его назначения — до того, как клинер выехал.',
+          `Это бесплатно не позднее чем за ${ru(H, 'час', 'часа', 'часов')} до начала. Позже изменения тоже возможны, но мы отмечаем их как поздние. Платы за позднее изменение нет [плата за позднее изменение, если будет, — определить].`,
+          'Заказ «как можно скорее» считается поздним, как только назначен клинер.',
+          'При переносе цена может измениться (например, наценка за выходные), а клинер может смениться, если ваш в это время занят. Если вы оплатили картой и цена изменится, время нельзя изменить в приложении: отмените и закажите заново или позвоните нам.',
+          'Когда клинер уже в пути, заказ нельзя изменить или отменить в приложении. Позвоните нам: [телефон]; [правило отмены, когда клинер уже в пути, — определить].',
+        ],
+      ],
+      ['h', 'Возврат денег'],
+      [
+        'ul',
+        [
+          'Если заказ, оплаченный картой, отменён — вами или нами, — мы возвращаем всю сумму на ту же карту через платёжный сервис, обычно в течение [N] рабочих дней. Приложение показывает, когда деньги отправлены; банк может отобразить их ещё через несколько дней.',
           'Если мы не находим клинера, мы отменяем заказ и полностью возвращаем оплату картой.',
+          'По заказам с оплатой наличными до уборки возвращать нечего: вы платите после неё.',
         ],
       ],
       ['h', 'Качество и жалобы'],

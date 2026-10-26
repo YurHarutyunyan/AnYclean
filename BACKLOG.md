@@ -74,7 +74,8 @@ Owner to confirm before submitting (marked [confirm] in the file): the prices (p
 screenshots too, so recapture if they change); card payment lines only once A3 is live; any claim about how
 cleaners are vetted and whether they bring supplies; support, contact and account-deletion URLs (Google needs a
 web page); whether cleaners are staff/contractors (decides "shared" on Google's form); a review account
-that can sign in without Telegram for Apple review (needs a small server switch).
+that can sign in without Telegram for Apple review (phone + password works now: create the account on the
+production server and put it in the review notes).
 
 **B9 notes.** Optional Sentry in the app (`@sentry/react-native`, config plugin in `app.json`, Debug IDs through
 `metro.config.js`): off unless the build has `EXPO_PUBLIC_SENTRY_DSN`, and never in Expo Go. `src/lib/errorTracking.ts`
@@ -198,6 +199,30 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | G1 | Daily cap on sign-in codes per phone | security | done |
 | G2 | Limit on open orders and photos per client | security | done |
 | G3 | Store session tokens hashed, without signing anyone out | security | done |
+
+## H. Cleaners in the app (phase 2) and sign-in without Telegram
+
+| # | Item | Agent | Status |
+|---|------|-------|--------|
+| H1 | Phone + password sign-in next to the Telegram code; set/change it in Account | developer, security | done |
+| H2 | Apply as a cleaner in the app; dispatcher approves or rejects in the panel | developer | done |
+| H3 | Areas: Yerevan districts and the 10 provinces; orders outside Yerevan get their province from the map | developer | done |
+| H4 | Dated free periods (days + hours); cleaners with the app are booked only inside them | developer | done |
+| H5 | Verification: selfie, ID, kit checklist and photo; Approve only once they are in | developer, security | done |
+| H6 | On-duty switch | developer | done |
+| H7 | Her jobs in the app: confirm / can't come, On my way → Start → Finish with a timer, cash to collect | developer | done |
+| H8 | Pushes to cleaners (new job, moved, cancelled, taken off) and to applicants (approved, rejected) | developer | done |
+| H9 | Panel: Clients page (look up by phone, set a new password for someone who forgot it) | developer | done |
+| H10 | Pay cleaners by the timer (actual hours) instead of the order total; extra-hours approval by the client | developer | todo (owner: pay rule) |
+| H11 | Automatic dispatch: offer a new order to free, on-duty cleaners in the area (phase 3) | developer | todo (when volume needs it) |
+
+**H notes.** Details are in `server/README.md` (Sign-in; Cleaners: "Cleaners in the app", "Verification").
+Decisions taken: password sign-ups don't prove the phone (a Telegram code later takes the account back);
+verification photos are checked by a dispatcher, not a paid KYC service, and kept while she works with us.
+A cleaner in the app sees address, district, pin, time, job and cash to collect, but not the client's name,
+phone or notes (the privacy policy says so); if cleaners should see notes (door codes), change the policy too.
+Owner to-do: the hy/ru texts of these screens were written by the agent and need a native check; test the
+camera steps on a development build (Expo Go can't be used for the store build anyway).
 
 ## Order of work
 

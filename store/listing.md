@@ -16,13 +16,16 @@ Facts the texts rely on, from the code:
   3 rooms 25 000, 4+ rooms 30 000 ֏; deep cleaning +60%, windows +5 000 ֏, Saturday and Sunday +10%.
   **These are placeholders** [confirm]. If they change, fix the "from" price below and recapture the
   screenshots (they show the prices).
-- Sign-in: phone number and a 6-digit code sent **through Telegram** (no SMS fallback yet, backlog A2).
+- Sign-in: phone number and a 6-digit code sent **through Telegram**, or phone number and a password
+  (no SMS fallback yet, backlog A2).
 - Payment: cash to the cleaner after the job. Card before the job only once the merchant contract is live
   (backlog A3) [confirm]. Until then leave the card sentences out.
 - Area: all 12 districts of Yerevan. Start times 09:00 to 18:00, or "as soon as possible".
 - Photos (optional), notes, a map pin, rating after the job, in-app account deletion.
-- Cleaners are not vetted by anything in the app. The texts say "trusted" only where the app already does
-  (home screen); any claim about checks, training or insurance needs the owner [confirm].
+- Cleaners who apply in the app send a selfie, their ID and their kit, and a dispatcher checks them before
+  approving (Account › Work as a cleaner). Cleaners added in the panel skip this. A claim like "ID-checked
+  cleaners" is only true if every cleaner goes through the app [confirm]; training or insurance claims need the
+  owner [confirm].
 
 Store fields that are the same in every language:
 
@@ -40,7 +43,7 @@ Store fields that are the same in every language:
 | Marketing URL | `https://[domain]` (optional) |
 | Contact email / phone (Google Play) | `[email]`, `[phone]` [confirm] |
 | Account deletion URL (Google Play, required) | `https://[domain]/delete-account` [confirm: a web page that says how to delete: in the app under Account, or by email to `[email]`] |
-| Review notes (App Store) | Sign-in uses a code sent through Telegram. Give the reviewer a test phone number whose code is fixed or shown, e.g. a server-side review account [confirm: needs a small server switch, not built yet]. |
+| Review notes (App Store) | Sign in with a password: on the sign-in screen tap "Sign in with password" and use a review account made beforehand, e.g. `091 000 000` / a long password [confirm: create it on the production server and put the number and password here]. Telegram codes are the other way in. |
 
 Screenshots: `store/screens/ios/` (1320×2868, App Store 6.9") and `store/screens/android/` (1080×1920,
 Google Play phone), `hy-1…5.png` and `en-1…5.png`. How to redo them: start `npx expo start --web --port 8092`, run
@@ -93,7 +96,7 @@ Google Play phone), `hy-1…5.png` and `en-1…5.png`. How to redo them: start `
 Մաքրումը կարելի է սկսել ժամը 9:00-ից 18:00-ն։
 
 ՀԱՐՄԱՐ Է
-• Մուտք՝ հեռախոսահամարով և Telegram-ով ուղարկված կոդով, առանց գաղտնաբառի։
+• Մուտք՝ հեռախոսահամարով և Telegram-ով ուղարկված կոդով կամ գաղտնաբառով։
 • Լուսանկարներ ավելացրեք, որ հավաքարարը նախապես իմանա, ինչ է սպասվում։
 • Նշումներում գրեք մուտքի կոդը, հարկը կամ ընտանի կենդանու մասին։
 • Զանգեք հավաքարարին անմիջապես հավելվածից։
@@ -154,7 +157,7 @@ Havaqarar — сервис уборки квартир в Ереване. Зак
 Начало уборки — с 9:00 до 18:00.
 
 УДОБНО
-• Вход по номеру телефона и коду в Telegram, без пароля.
+• Вход по номеру телефона и коду в Telegram или по паролю.
 • Добавьте фото, чтобы клинер заранее знал, что его ждёт.
 • В заметках укажите код двери, этаж или про домашних животных.
 • Звоните клинеру прямо из приложения.
@@ -215,7 +218,7 @@ All 12 districts of Yerevan: Ajapnyak, Arabkir, Avan, Davtashen, Erebuni, Kanake
 Cleanings start between 9:00 and 18:00.
 
 HANDY
-• Sign in with your phone number and a code sent to your Telegram. No password.
+• Sign in with your phone number and a code sent to your Telegram, or with a password.
 • Add photos so the cleaner knows what to expect.
 • Leave notes: door code, floor, pets.
 • Call your cleaner straight from the app.
@@ -268,13 +271,17 @@ background location, card numbers.
 | Notes, rating and comment | `orders.notes`, rating | Job details, service quality | Yes | Dispatchers; the cleaner SMS does not include notes today |
 | Order history (size, extras, time, price, payment method and status) | `orders` | Run the order, accounting | Yes | Payment provider learns the amount for card orders |
 | Card details | Never touched: the provider's own page takes them | Payment | — | Collected by the payment provider, not by the app |
+| Password (optional) | `users.password_hash` (scrypt hash only), `/auth/password/login` | Sign-in without Telegram | Yes | No |
 | Session token | SecureStore on the phone, SHA-256 hash on the server | Keep you signed in | Yes | No |
+| Cleaner applicants only: selfie, ID photos, kit photo | `cleaner_documents`, `/cleaner/documents/:kind` (camera) | Check who the applicant is before she works in people's homes | Yes | Dispatchers only; kept while she works with us, deleted on rejection or account deletion |
+| Cleaner applicants only: areas, free times, a note about herself, kit list | `cleaners`, `cleaner_periods`, `/cleaner/*` | Offer her jobs where and when she can work | Yes | Dispatchers only |
 | Expo push token | `push_tokens`, `/push` (only after the user allows notifications) | Order status notifications | Yes | Expo and Apple/Google push services deliver the notification |
 | Crash reports (only with `EXPO_PUBLIC_SENTRY_DSN`) | `src/lib/errorTracking.ts` (Sentry), personal data scrubbed | App stability | No (no user id is sent) | Sentry (service provider) |
 | IP addresses in server logs | Reverse proxy / server logs, kept briefly | Security, abuse limits | Not used to identify | No |
 
 Note: the cleaner SMS (`reminderText` in `server/src/services/reminders.ts`) holds the address, district, map link, time,
-size and extras. The privacy policy also mentions notes and that the cleaner "may call you"; recheck both forms
+size and extras. A cleaner using the app sees the same for her assigned jobs (`/cleaner/jobs`), plus the cash to
+collect; not the client's name, phone or notes. The privacy policy also mentions notes and that the cleaner "may call you"; recheck both forms
 if the SMS starts carrying the client's name, phone or notes (A4).
 
 ### App Store: App Privacy ("nutrition label")
@@ -287,7 +294,7 @@ Tracking: **No** (no data is used for tracking, no third-party ads or data broke
 | Contact Info › Phone Number | Yes | Yes | No | App Functionality |
 | Contact Info › Physical Address | Yes | Yes | No | App Functionality |
 | Location › Precise Location | Yes (the map pin) | Yes | No | App Functionality |
-| User Content › Photos or Videos | Yes (optional) | Yes | No | App Functionality |
+| User Content › Photos or Videos | Yes (optional for clients; cleaner applicants' selfie, ID and kit photos) | Yes | No | App Functionality; for applicants also "Other Purposes" (identity check) [confirm] |
 | User Content › Other User Content (notes, rating comments) | Yes | Yes | No | App Functionality |
 | Purchases › Purchase History (orders, amounts) | Yes | Yes | No | App Functionality |
 | Identifiers › User ID (account id) | Yes | Yes | No | App Functionality |
@@ -322,7 +329,8 @@ General answers:
 | Personal info › User IDs | Yes | No | Required | Account management |
 | Location › Precise location | Yes | No | Optional (the pin and "Find me" are optional) | App functionality |
 | Location › Approximate location | No (the district is derived from the pin; declare only if you prefer to be broad) | | | |
-| Photos and videos › Photos | Yes | No | Optional | App functionality |
+| Photos and videos › Photos | Yes | No | Optional (required only to apply as a cleaner) | App functionality; Fraud prevention, security, and compliance (applicants' ID check) |
+| Personal info › Other info (ID document, via its photo) | Yes, cleaner applicants only [confirm] | No | Optional | Fraud prevention, security, and compliance |
 | App activity › Other user-generated content (notes, ratings) | Yes | No | Optional | App functionality |
 | Financial info › Purchase history | Yes | No | Required | App functionality |
 | Financial info › Payment info | No (the provider's page) | | | |

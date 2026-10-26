@@ -154,6 +154,12 @@ export type Repeat = {
   active: boolean;
 };
 
+/**
+ * Where the cleaner is while she is on her way: her phone's latest position (at most POSITION_FRESH_MINUTES old),
+ * and the straight-line distance and estimated minutes to the address (null without a map pin).
+ */
+export type CleanerOnTheWay = { location: Location; updatedAt: string; distanceKm: number | null; etaMinutes: number | null };
+
 export type OrderDetail = OrderSummary & {
   apartmentSize: ApartmentSize;
   deep: boolean;
@@ -174,6 +180,8 @@ export type OrderDetail = OrderSummary & {
   ratingComment: string | null;
   /** The repeat booking this order belongs to, if any. */
   repeat: Repeat | null;
+  /** While the cleaner is on her way and her phone shares where she is; null otherwise. */
+  cleanerOnTheWay: CleanerOnTheWay | null;
 };
 
 /** Cash to the cleaner after the job, or card in the app before it. */

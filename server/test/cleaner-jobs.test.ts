@@ -161,3 +161,46 @@ describe("a cleaner's jobs in the app", () => {
     assert.deepEqual(titles(CLEANER_PHONE), ['About your application']);
   });
 });
+
+describe("the cleaner's position on the way", () => {
+  const position = (token: string, lat: number, lng: number) => call('POST', '/cleaner/position', token, { lat, lng });
+
+  it('shows the client where she is and when she will arrive, only while on the way', async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna');
+    const at = { lat: 40.1811, lng: 44.5136 };
+    const id = (await call('POST', '/orders', client, { ...order, location: at, district: 'kentron' })).json.id as number;
+    assignCleaner(db, id, anna.id);
+
+    // Not on the way yet: the phone is told to stop sending.
+    assert.deepEqual((await position(anna.token, 40.2, 44.5)).json, { error: 'not_on_the_way' });
+    await call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'on_the_way' });
+    assert.equal((await call('GET', `/orders/${id}`, client)).json.cleanerOnTheWay, null);
+
+    // About 5 km north of the address.
+    assert.deepEqual((await position(anna.token, at.lat + 0.045, at.lng)).json, { orderId: id });
+    const seen = (await call('GET', `/orders/${id}`, client)).json.cleanerOnTheWay;
+    assert.deepEqual(seen.location, { lat: at.lat + 0.045, lng: at.lng });
+    assert.equal(seen.distanceKm, 5);
+    // 5 km × 1.4 at 25 km/h ≈ 17 minutes.
+    assert.equal(seen.etaMinutes, 17);
+
+    // Started: the position is forgotten and no longer accepted.
+    await call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'in_progress' });
+    assert.equal((await call('GET', `/orders/${id}`, client)).json.cleanerOnTheWay, null);
+    assert.deepEqual(db.prepare('SELECT cleaner_lat FROM orders WHERE id = ?').get(id), { cleaner_lat: null });
+    assert.equal((await position(anna.token, 40.2, 44.5)).status, 409);
+  });
+
+  it('hides a stale position and refuses one outside Armenia', async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna');
+    const id = (await call('POST', '/orders', client, { ...order, location: { lat: 40.18, lng: 44.51 } })).json.id as number;
+    assignCleaner(db, id, anna.id);
+    await call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'on_the_way' });
+    assert.equal((await position(anna.token, 48.85, 2.35)).json.error, 'invalid_location');
+    await position(anna.token, 40.2, 44.5);
+    db.prepare('UPDATE orders SET cleaner_position_at = ?').run(Date.now() - 16 * 60_000);
+    assert.equal((await call('GET', `/orders/${id}`, client)).json.cleanerOnTheWay, null);
+  });
+});

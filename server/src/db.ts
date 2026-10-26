@@ -279,6 +279,13 @@ CREATE INDEX job_offers_order ON job_offers(order_id, round);
 CREATE INDEX job_offers_pending ON job_offers(status, expires_at);
 CREATE INDEX job_offers_cleaner ON job_offers(cleaner_id, status);
 `,
+  // The cleaner's latest position while she is on her way (sent by her phone), so the client sees where she is
+  // and when she'll arrive. Kept only while the order is on the way: cleared when she starts or it changes hands.
+  `
+ALTER TABLE orders ADD COLUMN cleaner_lat REAL;
+ALTER TABLE orders ADD COLUMN cleaner_lng REAL;
+ALTER TABLE orders ADD COLUMN cleaner_position_at INTEGER;
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

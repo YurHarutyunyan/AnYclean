@@ -28,6 +28,8 @@ import { useTranslation } from 'react-i18next';
 import { CrashScreen } from '@/components/CrashScreen';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { enablePush, useNotificationTaps } from '@/lib/push';
+// Defines the background location task at startup (the OS may start the app just to run it).
+import '@/lib/tracking';
 import { useAuth } from '@/store/authStore';
 import { colors, cyrillicFonts, fonts, MAX_CONTENT_WIDTH } from '@/theme';
 

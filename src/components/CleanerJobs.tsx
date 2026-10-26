@@ -17,6 +17,7 @@ import { Card, Section } from '@/components/ui';
 import { api } from '@/lib/api';
 import { successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
+import { syncTracking, type TrackingMode } from '@/lib/tracking';
 import { colors, font, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
 
 const NEXT_STEP: Partial<Record<CleanerJob['status'], CleanerJobStep>> = {
@@ -39,6 +40,12 @@ export function CleanerJobs() {
   const [jobs, setJobs] = useState<CleanerJob[] | null>(null);
   const [offers, setOffers] = useState<JobOffer[]>([]);
   const [error, setError] = useState<unknown>(null);
+  const [tracking, setTracking] = useState<TrackingMode>('off');
+
+  // Her position is shared while one of her jobs is on the way, and only then.
+  const track = useCallback(async (list: CleanerJob[]) => {
+    setTracking(await syncTracking(list.some((j) => j.status === 'on_the_way')));
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -46,10 +53,11 @@ export function CleanerJobs() {
       setOffers(o.offers);
       setJobs(j.jobs);
       setError(null);
+      track(j.jobs);
     } catch (err) {
       setError(err);
     }
-  }, []);
+  }, [track]);
 
   useFocusEffect(
     useCallback(() => {
@@ -64,7 +72,11 @@ export function CleanerJobs() {
     setJobs(j);
   };
 
-  const replace = (job: CleanerJob) => setJobs((list) => list?.map((j) => (j.id === job.id ? job : j)) ?? null);
+  const replace = (job: CleanerJob) => {
+    const next = (jobs ?? []).map((j) => (j.id === job.id ? job : j));
+    setJobs(next);
+    track(next);
+  };
 
   const open = jobs?.filter((j) => j.status !== 'done') ?? [];
   const done = jobs?.filter((j) => j.status === 'done') ?? [];
@@ -87,7 +99,7 @@ export function CleanerJobs() {
         ) : open.length === 0 ? (
           <Text style={styles.empty}>{t('jobs.empty')}</Text>
         ) : (
-          open.map((job) => <JobCard key={job.id} job={job} onChange={replace} />)
+          open.map((job) => <JobCard key={job.id} job={job} onChange={replace} tracking={tracking} />)
         )}
         {done.length ? (
           <View style={styles.doneList}>
@@ -215,7 +227,15 @@ function JobDetails({ job }: { job: CleanerJob }) {
   );
 }
 
-function JobCard({ job, onChange }: { job: CleanerJob; onChange: (job: CleanerJob) => void }) {
+function JobCard({
+  job,
+  onChange,
+  tracking,
+}: {
+  job: CleanerJob;
+  onChange: (job: CleanerJob) => void;
+  tracking: TrackingMode;
+}) {
   const { t } = useTranslation();
   const [error, setError] = useState<unknown>(null);
   // Finishing tells the client the job is done and asks for a rating, so it takes a second tap.
@@ -249,6 +269,13 @@ function JobCard({ job, onChange }: { job: CleanerJob; onChange: (job: CleanerJo
 
       {job.status === 'in_progress' && job.startedAt ? <Elapsed since={job.startedAt} /> : null}
       {declined ? <Notice tone="quiet" icon="info" text={t('jobs.declinedNote')} /> : null}
+      {job.status === 'on_the_way' ? (
+        <Notice
+          tone={tracking === 'off' ? 'danger' : 'quiet'}
+          icon="location"
+          text={t(`tracking.${tracking}`)}
+        />
+      ) : null}
       <ErrorNotice error={error} />
 
       {needsAnswer ? (

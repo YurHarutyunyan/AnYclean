@@ -36,6 +36,9 @@ export type PhotoFile = { uri: string; mimeType?: string | null; fileName?: stri
 let token: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
+/** Whether a session token is loaded (a background task may run before the app has loaded it). */
+export const hasApiToken = () => token !== null;
+
 export function setApiToken(value: string | null) {
   token = value;
 }
@@ -138,6 +141,8 @@ export const api = {
   uploadCleanerDocument,
   /** The kit items she has (while the application waits). */
   setKit: (items: KitItem[]) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/kit', { items }),
+  /** Her phone's position while she is on her way. Fails with `not_on_the_way` when no job of hers is. */
+  reportPosition: (lat: number, lng: number) => request<{ orderId: number }>('POST', '/cleaner/position', { lat, lng }),
   /** Jobs offered to her automatically, waiting for her answer. */
   cleanerOffers: () => request<{ offers: JobOffer[] }>('GET', '/cleaner/offers'),
   /** Accepts (the job becomes hers, confirmed) or declines. Fails with `offer_gone` or `offer_expired`. */

@@ -9,7 +9,7 @@ import { CLEANER_DOCUMENTS, CLEANER_JOB_STEPS, type CleanerDocument } from '../.
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
 import { PHOTO_TYPES } from '../services/photoStorage';
-import { advanceOwnJob, answerOwnJob, listOwnJobs } from '../services/cleanerJobs';
+import { advanceOwnJob, answerOwnJob, listOwnJobs, reportOwnPosition } from '../services/cleanerJobs';
 import { answerOffer, listOwnOffers } from '../services/dispatch';
 import { deletePhotoFiles } from '../services/photos';
 import { MAX_PHOTO_BYTES } from './orders';
@@ -101,6 +101,14 @@ export const cleanerRoutes = () =>
         .object({ items: z.array(z.enum(KIT_ITEMS)).transform((i) => [...new Set(i)]) })
         .parse(await c.req.json());
       return c.json({ cleaner: setOwnKit(c.var.db, c.var.user.id, items) });
+    })
+    // Her phone's position while she is on her way (sent in the background too), for the client's map.
+    .post('/position', async (c) => {
+      const body = z
+        .object({ lat: z.number(), lng: z.number() })
+        .refine((l) => isInArmenia(l.lat, l.lng), { message: 'invalid_location' })
+        .parse(await c.req.json());
+      return c.json({ orderId: reportOwnPosition(c.var.db, c.var.user.id, body) });
     })
     // Jobs offered to her automatically: accept or decline before they expire.
     .get('/offers', (c) => c.json({ offers: listOwnOffers(c.var.db, c.var.user.id) }))

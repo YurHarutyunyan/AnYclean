@@ -494,6 +494,18 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
               ${o.cleaner ? html`${o.cleaner.name} · <a href="tel:${o.cleaner.phone}">${o.cleaner.phone}</a>` : html`<span class="muted">not assigned</span>`}
             </dd>
             ${
+              o.cleanerOnTheWay
+                ? html`<dt>On her way</dt>
+                    <dd>
+                      ${o.cleanerOnTheWay.distanceKm !== null
+                        ? html`${o.cleanerOnTheWay.distanceKm} km away, about ${o.cleanerOnTheWay.etaMinutes} min ·`
+                        : ''}
+                      ${mapLink(o.cleanerOnTheWay.location)}
+                      <span class="muted">(updated ${clockFormat.format(new Date(o.cleanerOnTheWay.updatedAt))})</span>
+                    </dd>`
+                : ''
+            }
+            ${
               o.notes
                 ? html`<dt>Notes</dt>
                     <dd>${o.notes}</dd>`

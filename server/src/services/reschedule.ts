@@ -5,7 +5,14 @@ import { CANCELLABLE } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { startDispatch } from './dispatch';
-import { addEvent, assertBookableTime, getClientRow, jobWindow, withdrawOffers } from './orders';
+import {
+  addEvent,
+  assertBookableTime,
+  clearCleanerPosition,
+  getClientRow,
+  jobWindow,
+  withdrawOffers,
+} from './orders';
 import { notifyCleaner, notifyOrder } from './push';
 import { cleanerIsFree, slotAvailable } from './slots';
 
@@ -76,6 +83,7 @@ export function rescheduleOrder(
     // The old start (null: it was "as soon as possible"), so the dispatcher sees what changed.
     addEvent(db, id, status, { kind: 'rescheduled', detail: r.scheduled_at });
     withdrawOffers(db, id);
+    clearCleanerPosition(db, id);
   })();
   // The client's other phones (and a record on this one) learn whether the cleaner stays or a new one is found.
   notifyOrder(db, id, 'rescheduled');

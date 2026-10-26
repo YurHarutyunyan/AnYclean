@@ -1,6 +1,7 @@
 // Order logic shared by the client API, the dispatcher panel and the dispatcher CLI.
 import { addDays, isTooSoon, slotToISO, TIME_SLOTS, YEREVAN_OFFSET_MS } from '../../../shared/booking';
 import { type District, isDistrict } from '../../../shared/districts';
+import { distanceKm, etaMinutes, POSITION_FRESH_MINUTES } from '../../../shared/geo';
 import { isKitItem, type KitItem } from '../../../shared/kit';
 import { isLateChange, type RepeatEvery } from '../../../shared/policy';
 import { calculatePrice, type ApartmentSize, type Price } from '../../../shared/pricing';
@@ -15,6 +16,7 @@ import {
   type Cleaner,
   type CleanerDocument,
   type CleanerHome,
+  type CleanerOnTheWay,
   type CleanerStatus,
   type CreateOrderBody,
   type OrderDetail,
@@ -72,6 +74,9 @@ type OrderRow = {
   repeat_no_capacity: number;
   dispatch_round: number;
   dispatch_ended: string | null;
+  cleaner_lat: number | null;
+  cleaner_lng: number | null;
+  cleaner_position_at: number | null;
 };
 
 /** The client moved or cancelled the order less than FREE_CANCEL_HOURS before the start. */
@@ -149,6 +154,7 @@ export function markCancelled(
        WHERE id = ?`,
     ).run(late ? 1 : 0, orderId);
     withdrawOffers(db, orderId);
+    clearCleanerPosition(db, orderId);
     addEvent(db, orderId, 'cancelled', { dispatcherId, kind: late ? 'late_cancel' : null });
   })();
 }
@@ -477,7 +483,31 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
     rating: r.rating,
     ratingComment: r.rating_comment,
     repeat: r.repeat_id === null ? null : getRepeat(db, r.repeat_id),
+    cleanerOnTheWay: onTheWay(r),
   };
+}
+
+/** Where the cleaner is, while she is on her way and her phone's last position is fresh. */
+function onTheWay(r: OrderRow, now = Date.now()): CleanerOnTheWay | null {
+  if (r.status !== 'on_the_way' || r.cleaner_lat === null || r.cleaner_lng === null || !r.cleaner_position_at) {
+    return null;
+  }
+  if (now - r.cleaner_position_at > POSITION_FRESH_MINUTES * 60_000) return null;
+  const location = { lat: r.cleaner_lat, lng: r.cleaner_lng };
+  const km = r.latitude !== null && r.longitude !== null ? distanceKm(location, { lat: r.latitude, lng: r.longitude }) : null;
+  return {
+    location,
+    updatedAt: new Date(r.cleaner_position_at).toISOString(),
+    distanceKm: km === null ? null : Math.round(km * 10) / 10,
+    etaMinutes: km === null ? null : etaMinutes(km),
+  };
+}
+
+/** Forgets where the cleaner was: only kept while she is on her way to this order. Call inside a transaction. */
+export function clearCleanerPosition(db: DB, orderId: number) {
+  db.prepare('UPDATE orders SET cleaner_lat = NULL, cleaner_lng = NULL, cleaner_position_at = NULL WHERE id = ?').run(
+    orderId,
+  );
 }
 
 type RepeatRow = { id: number; every_days: RepeatEvery; next_at: string; active: number };
@@ -567,6 +597,7 @@ export function assignCleaner(
       "UPDATE orders SET status = 'assigned', cleaner_id = ?, cleaner_confirmation = ?, reminder_sent_at = NULL WHERE id = ?",
     ).run(cleanerId, viaOffer ? 'confirmed' : 'pending', orderId);
     withdrawOffers(db, orderId);
+    clearCleanerPosition(db, orderId);
     addEvent(
       db,
       orderId,
@@ -596,6 +627,7 @@ export function setStatus(
   } else {
     db.transaction(() => {
       db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, orderId);
+      if (to !== 'on_the_way') clearCleanerPosition(db, orderId);
       addEvent(db, orderId, to, { dispatcherId, kind });
     })();
   }

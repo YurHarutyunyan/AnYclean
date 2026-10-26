@@ -2,7 +2,7 @@
 // time. She accepts or declines in the app; no answer in time counts as a decline. Then the next nearest is asked,
 // widening 3 → 6 → 12 → 25 km. When nobody is left, the order waits for the dispatcher, who can assign by hand or
 // start the offers again. The dispatcher can assign by hand at any moment; that withdraws the open offer.
-import type { Location } from '../../../shared/districts';
+import { distanceKm } from '../../../shared/geo';
 import type { JobOffer } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
@@ -17,15 +17,6 @@ export const RADIUS_STEPS_KM = [3, 6, 12, 25] as const;
 export const OFFER_MS = { asap: 2 * 60_000, scheduled: 15 * 60_000 };
 /** How often expired offers are passed on (index.ts). */
 export const DISPATCH_INTERVAL_MS = 15_000;
-
-/** Straight-line distance in km. */
-export function distanceKm(a: Location, b: Location): number {
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const dLat = rad(b.lat - a.lat);
-  const dLng = rad(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * 6371 * Math.asin(Math.sqrt(h));
-}
 
 /**
  * Starts (or restarts, from the panel) asking cleaners for this order. Does nothing unless the order waits for a

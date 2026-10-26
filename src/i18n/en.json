@@ -469,5 +469,20 @@
     "timeUp": "Time is up",
     "accept": "Accept",
     "decline": "Decline"
+  },
+  "tracking": {
+    "notificationTitle": "Sharing your location",
+    "notificationBody": "The client sees where you are until you start cleaning.",
+    "background": "The client sees where you are and when you will arrive, until you tap Start cleaning.",
+    "foreground": "The client sees where you are only while this app is open. Allow location \"Always\" in the phone settings to share it with the phone locked.",
+    "off": "Location is off, so the client can’t see where you are. Allow location for Havaqarar in the phone settings.",
+    "eta_one": "About {{count}} min away",
+    "eta_other": "About {{count}} min away",
+    "onTheWay": "On the way to you",
+    "distance": "{{km}} km",
+    "updatedNow": "updated just now",
+    "updatedAgo_one": "updated {{count}} min ago",
+    "updatedAgo_other": "updated {{count}} min ago",
+    "estimateNote": "An estimate from the distance; traffic can change it."
   }
 }

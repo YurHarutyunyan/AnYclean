@@ -55,7 +55,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Havaqarar uses your location to put the map pin where the cleaner should come."
+          "locationWhenInUsePermission": "Havaqarar uses your location to put the map pin where the cleaner should come.",
+          "locationAlwaysAndWhenInUsePermission": "If you work as a cleaner, Havaqarar shares your location with the client only while you are on your way to them, so they know when you will arrive.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true
         }
       ],
       "expo-web-browser",

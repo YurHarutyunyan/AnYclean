@@ -7,7 +7,7 @@ import {
   type JobConfirmation,
   type OrderStatus,
 } from '../../../shared/types';
-import type { District } from '../../../shared/districts';
+import type { District, Location } from '../../../shared/districts';
 import type { ApartmentSize } from '../../../shared/pricing';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
@@ -118,4 +118,27 @@ export function advanceOwnJob(db: DB, userId: number, orderId: number, to: Clean
   if (to === 'on_the_way' && job.cleaner_confirmation === 'pending') setConfirmation(db, orderId, 'confirmed');
   setStatus(db, orderId, to, null, 'by_cleaner');
   return jobOf(db, userId, orderId);
+}
+
+/** Positions closer together than this are not saved (the app may send more often). */
+const POSITION_EVERY_MS = 5_000;
+
+/**
+ * Her phone's position while she is on her way, for the client's map and arrival time. Only accepted while one
+ * of her jobs is on the way (`not_on_the_way` otherwise: the app stops sending). Returns that job's id.
+ */
+export function reportOwnPosition(db: DB, userId: number, location: Location, now = Date.now()): number {
+  const id = cleanerId(db, userId);
+  const job = db
+    .prepare("SELECT id, cleaner_position_at FROM orders WHERE cleaner_id = ? AND status = 'on_the_way' ORDER BY id DESC")
+    .get(id) as { id: number; cleaner_position_at: number | null } | undefined;
+  if (!job) throw new HttpError(409, 'not_on_the_way');
+  if (job.cleaner_position_at && now - job.cleaner_position_at < POSITION_EVERY_MS) return job.id;
+  db.prepare('UPDATE orders SET cleaner_lat = ?, cleaner_lng = ?, cleaner_position_at = ? WHERE id = ?').run(
+    location.lat,
+    location.lng,
+    now,
+    job.id,
+  );
+  return job.id;
 }

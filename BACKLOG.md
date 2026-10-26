@@ -214,14 +214,19 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | H8 | Pushes to cleaners (new job, moved, cancelled, taken off) and to applicants (approved, rejected) | developer | done |
 | H9 | Panel: Clients page (look up by phone, set a new password for someone who forgot it) | developer | done |
 | H10 | Pay cleaners by the timer (actual hours) instead of the order total; extra-hours approval by the client | developer | todo (owner: pay rule) |
-| H11 | Automatic dispatch: offer a new order to free, on-duty cleaners in the area (phase 3) | developer | todo (when volume needs it) |
+| H11 | Automatic dispatch: offer a new order to the nearest free cleaner (home pin), one at a time, 3 → 25 km | developer | done |
+| H12 | Cleaner's home pin ("where you start from"), needed to apply | developer | done |
+| H13 | Order form: "Use my current location"; the map also finds the town (saved on the order) | developer | done |
+| H14 | Live cleaner location while on duty (instead of the home pin) | developer | todo (owner chose the home pin for now) |
 
 **H notes.** Details are in `server/README.md` (Sign-in; Cleaners: "Cleaners in the app", "Verification").
 Decisions taken: password sign-ups don't prove the phone (a Telegram code later takes the account back);
 verification photos are checked by a dispatcher, not a paid KYC service, and kept while she works with us.
 A cleaner in the app sees address, district, pin, time, job and cash to collect, but not the client's name,
 phone or notes (the privacy policy says so); if cleaners should see notes (door codes), change the policy too.
-Owner to-do: the hy/ru texts of these screens were written by the agent and need a native check; test the
+Dispatch (H11): offers go out one at a time, 2 min to answer for "as soon as possible", 15 min for a booked time;
+numbers in `server/src/services/dispatch.ts`. Cleaners added in the panel (no app, no home pin) are only assigned
+by hand. Owner to-do: the hy/ru texts of these screens were written by the agent and need a native check; test the
 camera steps on a development build (Expo Go can't be used for the store build anyway).
 
 ## Order of work

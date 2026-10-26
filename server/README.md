@@ -126,6 +126,25 @@ texted at the next check, every 5 minutes. Until an SMS provider is connected th
 printed in the server log, and the dispatcher marks the answer in the panel. The provider's incoming-message
 webhook is `POST /sms/inbound?secret=$SMS_WEBHOOK_SECRET` with `{ from, text }`.
 
+## Automatic dispatch
+
+A new order is offered to the nearest free cleaner, one at a time (`services/dispatch.ts`). Nearest means from her
+home pin ("where you start from", set in the app, `PUT /cleaner/home`; needed to apply). Asked are cleaners who are
+approved, active, on duty, work in the order's area, are free then (free times, no overlapping job, no open offer
+for an overlapping order) and weren't asked yet in this round, nearest first, up to 25 km; the panel shows each
+offer with the ring it fell in (3, 6, 12 or 25 km). She gets a push and answers in the app (`GET /cleaner/offers`,
+`POST /cleaner/offers/:id/accept|decline`) within 2 minutes for "as soon as possible" or 15 for a booked time;
+no answer counts as a decline (passed on every 15 s by `expireOffers` in `index.ts`). Accepting assigns the job,
+already confirmed ("Assigned automatically" in the history). When nobody is left the order waits for the
+dispatcher (`orders.dispatch_ended`); the order page lists the offers and has "Offer again from the nearest"
+(`POST /admin/orders/:id/dispatch`, a new round). Orders without a map pin are never offered automatically; card
+orders are offered once paid; repeats are offered when created, and a moved order that lost its cleaner is offered
+again. Assigning by hand, cancelling or moving an order takes an open offer back. Cleaners added in the panel have
+no home pin and are only assigned by hand.
+
+The order's town (`orders.city`, from the map: Yandex `locality`, OpenStreetMap city/town/village) is shown in
+the panel next to the district. The order form's "Use my current location" opens the map at the phone's position.
+
 ## Free time slots
 
 The order form asks `GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron` (signed in; `size`

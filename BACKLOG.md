@@ -79,11 +79,21 @@ language and session are loaded. Test the splash on a preview build: Expo Go and
 
 | # | Item | Agent | Status |
 |---|------|-------|--------|
-| F1 | Refunds: mark a refund as done; list of refunds due | developer | todo |
-| F2 | Separate dispatcher logins instead of one shared password | security | todo |
-| F3 | Search and filters (date, district, status, cleaner), today's schedule per cleaner | developer | todo |
-| F4 | Cleaner earnings per period (for paying cleaners) | developer | todo |
-| F5 | Cash collected by cleaners: record and reconcile | developer | todo |
+| F1 | Refunds: mark a refund as done; list of refunds due | developer | done |
+| F2 | Separate dispatcher logins instead of one shared password | security | done |
+| F3 | Search and filters (date, district, status, cleaner), today's schedule per cleaner | developer | done |
+| F4 | Cleaner earnings per period (for paying cleaners) | developer | done |
+| F5 | Cash collected by cleaners: record and reconcile | developer | done |
+
+**F1–F5 notes.** Panel pages: Orders (search and filters), Today, Refunds, Cash, Earnings, Cleaners, Dispatchers.
+Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` + `dispatcher_sessions` +
+`order_events.dispatcher_id`; `orders.refunded_at/by` and `cash_received_at/by`. New payment status `refunded`
+(shown in the app). New env `CLEANER_SHARE_PERCENT` (default 50). Owner steps after deploying:
+1. Sign in as `admin` with `ADMIN_PASSWORD`, add a login per dispatcher under Dispatchers. Changing `ADMIN_PASSWORD`
+   afterwards does not change the `admin` password (change it on the Dispatchers page, or remove `admin` once
+   another login exists). A forgotten password: `dispatch.js set-password <login> <password>` (see DEPLOY.md).
+2. Set `CLEANER_SHARE_PERCENT` in `deploy/.env` if the cleaners' share is not 50%.
+3. "Mark refunded" only records the refund; the money is sent back in the payment provider's cabinet (A3).
 
 ## G. Security leftovers from the audit
 

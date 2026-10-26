@@ -113,7 +113,9 @@
     "durationValue_one": "about {{count}} h",
     "durationValue_other": "about {{count}} h",
     "deepExtra": "+{{percent}}% of the price",
-    "weekendShort": "weekend +10%"
+    "weekendShort": "weekend +10%",
+    "titleAgain": "Book again",
+    "noSlotsDay": "No free times this day. Pick another day."
   },
   "time": {
     "today": "Today",
@@ -170,7 +172,12 @@
       "title": "Order cancelled",
       "text": "You can place a new order at any time."
     },
-    "notes": "Notes"
+    "notes": "Notes",
+    "bookAgain": "Book again",
+    "cancelFree_one": "Cancelling is free until {{count}} hour before the start.",
+    "cancelFree_other": "Cancelling is free until {{count}} hours before the start.",
+    "cancelLate_one": "Less than {{count}} hour to go, so this is a late cancellation. There's no fee, but we note it.",
+    "cancelLate_other": "Less than {{count}} hours to go, so this is a late cancellation. There's no fee, but we note it."
   },
   "errors": {
     "network": "Can't reach the server. Check your connection and try again.",
@@ -201,7 +208,9 @@
     "too_many_open_orders": "You already have 5 open orders. Wait until one is done or cancel one.",
     "order_closed": "This order is already finished or cancelled.",
     "too_large": "Too much data in one go. Try again with less.",
-    "active_order": "You have an order in progress. You can delete the account once it's finished."
+    "active_order": "You have an order in progress. You can delete the account once it's finished.",
+    "card_price_change": "This time costs a different amount from what you paid by card. Pick a time on the same kind of day (weekday or weekend).",
+    "repeat_needs_time": "Pick a time to repeat the cleaning."
   },
   "account": {
     "title": "Account",
@@ -263,5 +272,35 @@
   },
   "push": {
     "channel": "Order updates"
+  },
+  "repeat": {
+    "title": "Repeat",
+    "once": "Once",
+    "every7": "Weekly",
+    "every14": "Every 2 weeks",
+    "every7Long": "Repeats every week",
+    "every14Long": "Repeats every 2 weeks",
+    "hint_one": "We'll book the next cleaning for the same day and time, {{count}} day before it. You can stop any time.",
+    "hint_other": "We'll book the next cleaning for the same day and time, {{count}} days before it. You can stop any time.",
+    "next_one": "Next cleaning: {{when}}. We book it {{count}} day before.",
+    "next_other": "Next cleaning: {{when}}. We book it {{count}} days before.",
+    "stopped": "Repeat stopped. Orders already booked stay.",
+    "stop": "Stop repeating",
+    "stopConfirm": "Stop booking this cleaning automatically? Orders already booked stay; you can cancel them one by one.",
+    "keep": "Keep repeating",
+    "stopYes": "Yes, stop"
+  },
+  "reschedule": {
+    "open": "Change time",
+    "title": "Change time",
+    "current": "Booked for",
+    "newTime": "New time",
+    "submit": "Move to {{when}}",
+    "sameTime": "That's the current time. Pick another one.",
+    "newPrice": "New price",
+    "cleanerNote": "If {{name}} is busy at the new time, we'll find another cleaner.",
+    "repeatNote": "Only this cleaning moves. The repeat keeps its day and time.",
+    "lateNote_one": "Less than {{count}} hour before the cleaning. You can still move it at no cost; we note it as a late change.",
+    "lateNote_other": "Less than {{count}} hours before the cleaning. You can still move it at no cost; we note it as a late change."
   }
 }

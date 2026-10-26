@@ -3,6 +3,7 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
 import { DISTRICTS, isInArmenia } from '../../../shared/districts';
+import { isRepeatEvery, type RepeatEvery } from '../../../shared/policy';
 import { APARTMENT_SIZES } from '../../../shared/pricing';
 import { PAYMENT_METHODS } from '../../../shared/types';
 import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
@@ -19,6 +20,8 @@ import {
 } from '../services/orders';
 import { PHOTO_TYPES } from '../services/photoStorage';
 import { deletePhotoFiles } from '../services/photos';
+import { stopRepeat } from '../services/repeats';
+import { rescheduleOrder } from '../services/reschedule';
 import { assertSlotAvailable } from '../services/slots';
 import { isAllowedReturnUrl, type PaymentProvider, refreshPayment, startPayment } from '../services/payments';
 
@@ -38,7 +41,10 @@ const createSchema = z.object({
   windows: z.boolean(),
   notes: z.string().trim().max(1000).default(''),
   paymentMethod: z.enum(PAYMENT_METHODS).default('cash'),
+  repeatEvery: z.custom<RepeatEvery>(isRepeatEvery, { message: 'invalid_input' }).nullable().default(null),
 });
+
+const rescheduleSchema = z.object({ scheduledAt: z.iso.datetime({ offset: true }) });
 
 const ratingSchema = z.object({
   stars: z.number().int().min(1).max(5),
@@ -132,6 +138,17 @@ export const orderRoutes = (
     .post('/:id/cancel', (c) => {
       const id = orderId(c.req.param('id'));
       cancelOrder(c.var.db, c.var.user.id, id);
+      return c.json(clientOrder(c, id));
+    })
+    .post('/:id/reschedule', async (c) => {
+      const id = orderId(c.req.param('id'));
+      const { scheduledAt } = rescheduleSchema.parse(await c.req.json());
+      rescheduleOrder(c.var.db, c.var.user.id, id, scheduledAt);
+      return c.json(clientOrder(c, id));
+    })
+    .post('/:id/repeat/stop', (c) => {
+      const id = orderId(c.req.param('id'));
+      stopRepeat(c.var.db, c.var.user.id, id);
       return c.json(clientOrder(c, id));
     })
     .post('/:id/rating', async (c) => {

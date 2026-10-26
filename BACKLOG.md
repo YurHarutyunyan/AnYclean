@@ -91,8 +91,15 @@ that can sign in without Telegram for Apple review (needs a small server switch)
 |---|------|-------|--------|
 | D1 | Time slots come from real cleaner availability (hours, districts, existing jobs) instead of always-open slots | developer | done |
 | D2 | Booking dates use Yerevan time, not the phone's time zone | developer | done |
-| D3 | Client can reschedule or cancel with a clear cancellation rule | developer, ui-ux | todo |
-| D4 | Repeat bookings (weekly / every 2 weeks) | developer | todo |
+| D3 | Client can reschedule or cancel with a clear cancellation rule | developer, ui-ux | done |
+| D4 | Repeat bookings (weekly / every 2 weeks) | developer | done |
+
+**D3/D4 notes.** Rules and numbers are in `shared/policy.ts` (free cancellation until 24 h before, repeats created
+7 days ahead); details in `server/README.md` ("Moving, cancelling and repeating orders"). "Change time" on the order
+screen uses the same picker as the new order form (`src/components/SlotPicker.tsx`). Late cancellations and late
+moves carry no fee, only a flag in the panel. Not done yet: cleaners aren't texted when a client moves or cancels
+their job (the dispatcher sees it in the history; needs the SMS provider, A4), and a repeat card order asks the client
+to pay each time in the app (push notifications, E1, would tell them).
 
 ## E. Keeping the client informed
 

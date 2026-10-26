@@ -1,11 +1,14 @@
 // Order logic shared by the client API, the dispatcher panel and the dispatcher CLI.
 import { addDays, slotToISO } from '../../../shared/booking';
 import { type District, isDistrict } from '../../../shared/districts';
-import { calculatePrice, type ApartmentSize } from '../../../shared/pricing';
+import { isLateChange, type RepeatEvery } from '../../../shared/policy';
+import { calculatePrice, type ApartmentSize, type Price } from '../../../shared/pricing';
 import {
   ALLOWED_TRANSITIONS,
   CANCELLABLE,
+  type EventKind,
   type PaymentMethod,
+  type Repeat,
   type PaymentStatus,
   type Cleaner,
   type CreateOrderBody,
@@ -44,6 +47,7 @@ type OrderRow = {
   weekend_surcharge: number;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
+  payment_id: string | null;
   total: number;
   status: OrderStatus;
   cleaner_id: number | null;
@@ -56,7 +60,13 @@ type OrderRow = {
   refunded_by: number | null;
   cash_received_at: string | null;
   cash_received_by: number | null;
+  late_change: LateChange | null;
+  repeat_id: number | null;
+  repeat_no_capacity: number;
 };
+
+/** The client moved or cancelled the order less than FREE_CANCEL_HOURS before the start. */
+export type LateChange = 'moved' | 'cancelled';
 
 /** The cleaner's answer to the job: asked when assigned, confirmed or declined by phone/SMS. */
 export type Confirmation = 'pending' | 'confirmed' | 'declined';
@@ -74,40 +84,148 @@ function toSummary(r: OrderRow): OrderSummary {
   };
 }
 
-function getRow(db: DB, id: number): OrderRow {
+export function getRow(db: DB, id: number): OrderRow {
   const row = db.prepare('SELECT * FROM orders WHERE id = ?').get(id) as OrderRow | undefined;
   if (!row) throw new HttpError(404, 'not_found');
   return row;
 }
 
-/** Records a status change; `dispatcherId` is who made it in the panel (null: the client, the CLI or the server). */
-function addEvent(db: DB, orderId: number, status: OrderStatus, dispatcherId: number | null = null) {
-  db.prepare('INSERT INTO order_events (order_id, status, dispatcher_id) VALUES (?, ?, ?)').run(
+/** The order, only if it belongs to the client; other people's orders look like they don't exist. */
+export function getClientRow(db: DB, clientId: number, id: number): OrderRow {
+  const r = getRow(db, id);
+  if (r.client_id !== clientId) throw new HttpError(404, 'not_found');
+  return r;
+}
+
+/**
+ * Records an event: a status change, plus `kind`/`detail` when it was something else (rescheduled, a late
+ * cancel, created by a repeat; see EventKind). `dispatcherId` is who made it in the panel (null: the client,
+ * the CLI or the server).
+ */
+export function addEvent(
+  db: DB,
+  orderId: number,
+  status: OrderStatus,
+  {
+    dispatcherId = null,
+    kind = null,
+    detail = null,
+  }: { dispatcherId?: number | null; kind?: EventKind | null; detail?: string | null } = {},
+) {
+  db.prepare('INSERT INTO order_events (order_id, status, dispatcher_id, kind, detail) VALUES (?, ?, ?, ?, ?)').run(
     orderId,
     status,
     dispatcherId,
+    kind,
+    detail,
   );
 }
 
-/** Cancels an order. A card payment already taken becomes `refund_due`, so the dispatcher sees it. */
-export function markCancelled(db: DB, orderId: number, dispatcherId: number | null = null) {
+/**
+ * Cancels an order. A card payment already taken becomes `refund_due`, so the dispatcher sees it.
+ * `late`: the client cancelled less than FREE_CANCEL_HOURS before the start (flagged for the dispatcher).
+ * `dispatcherId`: who cancelled it in the panel.
+ */
+export function markCancelled(
+  db: DB,
+  orderId: number,
+  { late = false, dispatcherId = null }: { late?: boolean; dispatcherId?: number | null } = {},
+) {
   db.transaction(() => {
     db.prepare(
       `UPDATE orders SET status = 'cancelled',
-         payment_status = CASE WHEN payment_status = 'paid' THEN 'refund_due' ELSE payment_status END
+         payment_status = CASE WHEN payment_status = 'paid' THEN 'refund_due' ELSE payment_status END,
+         late_change = CASE WHEN ? THEN 'cancelled' ELSE late_change END
        WHERE id = ?`,
-    ).run(orderId);
-    addEvent(db, orderId, 'cancelled', dispatcherId);
+    ).run(late ? 1 : 0, orderId);
+    addEvent(db, orderId, 'cancelled', { dispatcherId, kind: late ? 'late_cancel' : null });
   })();
 }
 
-export function createOrder(db: DB, clientId: number, input: CreateOrderBody, now = new Date()): number {
-  if (input.scheduledAt) {
-    const at = new Date(input.scheduledAt).getTime();
-    if (Number.isNaN(at) || at < now.getTime() || at > now.getTime() + MAX_DAYS_AHEAD * 86_400_000) {
-      throw new HttpError(400, 'invalid_time');
-    }
+/** Refuses a start time in the past or further ahead than orders may be booked. */
+export function assertBookableTime(scheduledAt: string, now: Date) {
+  const at = new Date(scheduledAt).getTime();
+  if (Number.isNaN(at) || at < now.getTime() || at > now.getTime() + MAX_DAYS_AHEAD * 86_400_000) {
+    throw new HttpError(400, 'invalid_time');
   }
+}
+
+/** The fields an order is made of, whether the client books it or a repeat creates it. */
+export type NewOrder = Omit<CreateOrderBody, 'repeatEvery'>;
+
+/** Inserts a new order waiting for a cleaner, with its first event. Call inside a transaction. */
+export function insertOrder(
+  db: DB,
+  clientId: number,
+  input: NewOrder,
+  price: Price,
+  { repeatId = null, noCapacity = false }: { repeatId?: number | null; noCapacity?: boolean } = {},
+): number {
+  const { lastInsertRowid } = db
+    .prepare(
+      `INSERT INTO orders (client_id, address, latitude, longitude, district, scheduled_at, apartment_size, hours,
+         deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status,
+         payment_method, payment_status, repeat_id, repeat_no_capacity)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching', ?, ?, ?, ?)`,
+    )
+    .run(
+      clientId,
+      input.address,
+      input.location?.lat ?? null,
+      input.location?.lng ?? null,
+      input.district,
+      input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null,
+      input.apartmentSize,
+      price.hours,
+      input.deep ? 1 : 0,
+      input.windows ? 1 : 0,
+      input.notes,
+      price.base,
+      price.deep,
+      price.windows,
+      price.weekendSurcharge,
+      price.total,
+      input.paymentMethod,
+      input.paymentMethod === 'card' ? 'pending' : 'not_required',
+      repeatId,
+      noCapacity ? 1 : 0,
+    );
+  const id = Number(lastInsertRowid);
+  if (repeatId === null) addEvent(db, id, 'searching');
+  else addEvent(db, id, 'searching', { kind: noCapacity ? 'repeat_no_capacity' : 'repeat', detail: String(repeatId) });
+  return id;
+}
+
+/** Saves a repeat booking whose next cleaning is `everyDays` after this order's. Call inside a transaction. */
+function insertRepeat(db: DB, clientId: number, input: NewOrder & { scheduledAt: string }, everyDays: RepeatEvery) {
+  const nextAt = new Date(new Date(input.scheduledAt).getTime() + everyDays * 86_400_000).toISOString();
+  const { lastInsertRowid } = db
+    .prepare(
+      `INSERT INTO repeat_schedules (client_id, every_days, next_at, address, latitude, longitude, district,
+         apartment_size, deep, windows, notes, payment_method)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      clientId,
+      everyDays,
+      nextAt,
+      input.address,
+      input.location?.lat ?? null,
+      input.location?.lng ?? null,
+      input.district,
+      input.apartmentSize,
+      input.deep ? 1 : 0,
+      input.windows ? 1 : 0,
+      input.notes,
+      input.paymentMethod,
+    );
+  return Number(lastInsertRowid);
+}
+
+export function createOrder(db: DB, clientId: number, input: CreateOrderBody, now = new Date()): number {
+  if (input.scheduledAt) assertBookableTime(input.scheduledAt, now);
+  // A repeat needs a time to repeat; "as soon as possible" has none.
+  if (input.repeatEvery && !input.scheduledAt) throw new HttpError(400, 'repeat_needs_time');
   // The price is always computed here; the app's number is only an estimate.
   const price = calculatePrice({
     size: input.apartmentSize,
@@ -115,42 +233,18 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
     scheduledAt: input.scheduledAt,
     now,
   });
-  const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null;
 
   return db.transaction(() => {
     const { open } = db
       .prepare(`SELECT COUNT(*) AS open FROM orders WHERE client_id = ? AND status NOT IN ${CLOSED}`)
       .get(clientId) as { open: number };
     if (open >= MAX_OPEN_ORDERS_PER_CLIENT) throw new HttpError(409, 'too_many_open_orders');
-    const { lastInsertRowid } = db
-      .prepare(
-        `INSERT INTO orders (client_id, address, latitude, longitude, district, scheduled_at, apartment_size, hours,
-           deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status,
-           payment_method, payment_status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching', ?, ?)`,
-      )
-      .run(
-        clientId,
-        input.address,
-        input.location?.lat ?? null,
-        input.location?.lng ?? null,
-        input.district,
-        scheduledAt,
-        input.apartmentSize,
-        price.hours,
-        input.deep ? 1 : 0,
-        input.windows ? 1 : 0,
-        input.notes,
-        price.base,
-        price.deep,
-        price.windows,
-        price.weekendSurcharge,
-        price.total,
-        input.paymentMethod,
-        input.paymentMethod === 'card' ? 'pending' : 'not_required',
-      );
-    const id = Number(lastInsertRowid);
-    addEvent(db, id, 'searching');
+    const repeatId =
+      input.repeatEvery && input.scheduledAt
+        ? insertRepeat(db, clientId, { ...input, scheduledAt: input.scheduledAt }, input.repeatEvery)
+        : null;
+    const id = insertOrder(db, clientId, input, price);
+    if (repeatId !== null) db.prepare('UPDATE orders SET repeat_id = ? WHERE id = ?').run(repeatId, id);
     return id;
   })();
 }
@@ -168,6 +262,9 @@ export type DispatchListOrder = OrderSummary & {
   confirmation: Confirmation | null;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  lateChange: LateChange | null;
+  repeatId: number | null;
+  repeatNoCapacity: boolean;
 };
 
 /** What the dispatcher's order list can be narrowed to. Dates are Yerevan days (inclusive) of the job's time. */
@@ -242,6 +339,9 @@ export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] 
     confirmation: r.cleaner_confirmation,
     paymentMethod: r.payment_method,
     paymentStatus: r.payment_status,
+    lateChange: r.late_change,
+    repeatId: r.repeat_id,
+    repeatNoCapacity: r.repeat_no_capacity === 1,
   }));
 }
 
@@ -249,17 +349,15 @@ export function listAllOrders(db: DB, { openOnly = false } = {}): DispatchListOr
   return searchOrders(db, { status: openOnly ? 'open' : 'all' });
 }
 
-/** Returns the order only if it belongs to the client; other people's orders look like they don't exist. */
 /** How a photo's address is written in an order: `(row id, storage key) => address`. */
 export type PhotoUrl = (id: number, key: string) => string;
 /** Opened with the client's sign-in; the routes hand out signed addresses instead (see services/photos.ts). */
 const clientPhotoPath: PhotoUrl = (id) => `/photos/${id}`;
 const panelPhotoPath: PhotoUrl = (id) => `/admin/photos/${id}`;
 
+/** Returns the order only if it belongs to the client; other people's orders look like they don't exist. */
 export function getClientOrder(db: DB, clientId: number, id: number, photoUrl = clientPhotoPath): OrderDetail {
-  const r = getRow(db, id);
-  if (r.client_id !== clientId) throw new HttpError(404, 'not_found');
-  return toDetail(db, r, photoUrl);
+  return toDetail(db, getClientRow(db, clientId, id), photoUrl);
 }
 
 export type DispatchOrder = Omit<OrderDetail, 'events'> & {
@@ -273,6 +371,8 @@ export type DispatchOrder = Omit<OrderDetail, 'events'> & {
   refundedBy: string | null;
   cashReceivedAt: string | null;
   cashReceivedBy: string | null;
+  lateChange: LateChange | null;
+  repeatNoCapacity: boolean;
 };
 
 const dispatcherName = (db: DB, id: number | null) =>
@@ -296,7 +396,8 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
     reminderSentAt: r.reminder_sent_at,
     events: db
       .prepare(
-        `SELECT order_events.status, order_events.at, dispatchers.username AS by FROM order_events
+        `SELECT order_events.status, order_events.at, order_events.kind, order_events.detail,
+           dispatchers.username AS by FROM order_events
          LEFT JOIN dispatchers ON dispatchers.id = order_events.dispatcher_id
          WHERE order_id = ? ORDER BY order_events.id`,
       )
@@ -305,6 +406,8 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
     refundedBy: dispatcherName(db, r.refunded_by),
     cashReceivedAt: r.cash_received_at,
     cashReceivedBy: dispatcherName(db, r.cash_received_by),
+    lateChange: r.late_change,
+    repeatNoCapacity: r.repeat_no_capacity === 1,
   };
 }
 
@@ -314,7 +417,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
     ? (db.prepare('SELECT id, name, phone, rating FROM cleaners WHERE id = ?').get(r.cleaner_id) as Cleaner)
     : null;
   const events = db
-    .prepare('SELECT status, at FROM order_events WHERE order_id = ? ORDER BY id')
+    .prepare('SELECT status, at, kind, detail FROM order_events WHERE order_id = ? ORDER BY id')
     .all(id) as OrderDetail['events'];
   const photos = (
     db.prepare('SELECT id, storage_key FROM order_photos WHERE order_id = ? ORDER BY id').all(id) as {
@@ -340,7 +443,17 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
     photos,
     rating: r.rating,
     ratingComment: r.rating_comment,
+    repeat: r.repeat_id === null ? null : getRepeat(db, r.repeat_id),
   };
+}
+
+type RepeatRow = { id: number; every_days: RepeatEvery; next_at: string; active: number };
+
+function getRepeat(db: DB, id: number): Repeat | null {
+  const r = db.prepare('SELECT id, every_days, next_at, active FROM repeat_schedules WHERE id = ?').get(id) as
+    | RepeatRow
+    | undefined;
+  return r ? { id: r.id, everyDays: r.every_days, nextAt: r.next_at, active: r.active === 1 } : null;
 }
 
 /** Refuses a photo for someone else's order, a closed order or one that already has the most photos. */
@@ -364,11 +477,11 @@ export function addPhoto(db: DB, clientId: number, orderId: number, storageKey: 
   })();
 }
 
-export function cancelOrder(db: DB, clientId: number, id: number) {
-  const r = getRow(db, id);
-  if (r.client_id !== clientId) throw new HttpError(404, 'not_found');
+/** Cancelling is allowed until a cleaner is on the way; late cancellations are flagged (see shared/policy.ts). */
+export function cancelOrder(db: DB, clientId: number, id: number, now = new Date()) {
+  const r = getClientRow(db, clientId, id);
   if (!CANCELLABLE.includes(r.status)) throw new HttpError(409, 'invalid_transition');
-  markCancelled(db, id);
+  markCancelled(db, id, { late: isLateChange({ scheduledAt: r.scheduled_at, status: r.status }, now) });
 }
 
 export function rateOrder(db: DB, clientId: number, id: number, stars: number, comment: string | null) {
@@ -404,7 +517,7 @@ export function assignCleaner(db: DB, orderId: number, cleanerId: number, dispat
     db.prepare(
       "UPDATE orders SET status = 'assigned', cleaner_id = ?, cleaner_confirmation = 'pending', reminder_sent_at = NULL WHERE id = ?",
     ).run(cleanerId, orderId);
-    addEvent(db, orderId, 'assigned', dispatcherId);
+    addEvent(db, orderId, 'assigned', { dispatcherId });
   })();
   notifyOrder(db, orderId, 'assigned');
 }
@@ -422,11 +535,11 @@ export function setStatus(
   const r = getRow(db, orderId);
   assertTransition(r, to);
   if (to === 'cancelled') {
-    markCancelled(db, orderId, dispatcherId);
+    markCancelled(db, orderId, { dispatcherId });
   } else {
     db.transaction(() => {
       db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, orderId);
-      addEvent(db, orderId, to, dispatcherId);
+      addEvent(db, orderId, to, { dispatcherId });
     })();
   }
   notifyOrder(db, orderId, to);

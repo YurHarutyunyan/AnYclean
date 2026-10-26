@@ -96,7 +96,8 @@ const app = createApp(db, {
 // Delivery receipts of push notifications: drop the tokens of phones that uninstalled the app.
 setInterval(() => checkReceipts(db).catch((err) => console.error('Push receipts failed', err)), 15 * 60_000);
 
-// Every 5 minutes: reminders to cleaners (printed in the log until an SMS provider is connected),
+// Every 5 minutes: the next orders of repeat bookings, then reminders to cleaners (printed in the log until an
+// SMS provider is connected),
 // and once a day the cleanup of orphaned photos. A slow run never overlaps the next one.
 const tick = scheduler({ db, notifier: consoleNotifier, photos, reportError });
 setInterval(() => void tick(), SCHEDULER_INTERVAL_MS);

@@ -11,6 +11,8 @@ export type SlotQuery = {
   deep: boolean;
   windows: boolean;
   district: District | null;
+  /** The order being moved. */
+  exclude?: number;
 };
 
 type Result = { key: string; date: string; slots: Slot[] | null };
@@ -18,12 +20,13 @@ type Result = { key: string; date: string; slots: Slot[] | null };
 /**
  * Which of the day's start times have a free cleaner, from the server. Asks again when the job changes;
  * meanwhile the last answer for the same day stays on screen. `query` null (e.g. "as soon as possible") asks nothing.
+ * A new `refreshKey` asks again (e.g. after the server said a time was just taken).
  */
-export function useSlots(query: SlotQuery | null) {
+export function useSlots(query: SlotQuery | null, refreshKey = 0) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const queryKey = query ? JSON.stringify(query) : null;
-  const key = queryKey ? `${queryKey}#${attempt}` : null;
+  const key = queryKey ? `${queryKey}#${attempt}#${refreshKey}` : null;
 
   useEffect(() => {
     if (!queryKey || !key) return;

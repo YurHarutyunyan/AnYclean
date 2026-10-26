@@ -6,6 +6,7 @@ import { DISTRICTS } from '../../../shared/districts';
 import { APARTMENT_SIZES, estimatedHours } from '../../../shared/pricing';
 import type { SlotsResponse } from '../../../shared/types';
 import { type AppEnv, requireUser } from '../auth';
+import { getClientRow } from '../services/orders';
 import { freeSlots } from '../services/slots';
 
 const flag = z
@@ -24,16 +25,23 @@ const querySchema = z.object({
     .union([z.enum(DISTRICTS), z.literal('')])
     .optional()
     .transform((v) => v || null),
+  // The client's order being moved: it doesn't hold a cleaner against itself.
+  exclude: z.coerce.number().int().positive().optional(),
 });
 
-/** GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron: the day's start times and which are free. */
+/**
+ * GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron[&exclude=<orderId>]: the day's start times
+ * and which are free.
+ */
 export const slotRoutes = () =>
   new Hono<AppEnv>().use(requireUser).get('/', (c) => {
     const q = querySchema.parse(c.req.query());
     const addons = { deep: q.deep, windows: q.windows };
+    // Only the client's own order can be left out (others' orders answer not_found).
+    if (q.exclude) getClientRow(c.var.db, c.var.user.id, q.exclude);
     return c.json({
       date: q.date,
       hours: estimatedHours(q.size, addons),
-      slots: freeSlots(c.var.db, { date: q.date, size: q.size, addons, district: q.district }),
+      slots: freeSlots(c.var.db, { date: q.date, size: q.size, addons, district: q.district, exclude: q.exclude }),
     } satisfies SlotsResponse);
   });

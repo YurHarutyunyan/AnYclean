@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import type { PaymentStatus } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
+import { startDispatch } from './dispatch';
 import { notifyOrder } from './push';
 
 export type ProviderStatus = 'pending' | 'paid' | 'failed';
@@ -131,7 +132,10 @@ export async function refreshPayment(db: DB, provider: PaymentProvider, orderId:
     .run(status, status, orderId, r.payment_id, r.payment_status);
   const now = row(db, orderId).payment_status;
   if (changes && now !== r.payment_status) {
-    if (now === 'paid') notifyOrder(db, orderId, 'paid');
+    if (now === 'paid') {
+      notifyOrder(db, orderId, 'paid');
+      startDispatch(db, orderId);
+    }
     if (now === 'failed') notifyOrder(db, orderId, 'payment_failed');
   }
   return now;

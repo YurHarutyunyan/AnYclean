@@ -70,6 +70,8 @@ type OrderRow = {
   late_change: LateChange | null;
   repeat_id: number | null;
   repeat_no_capacity: number;
+  dispatch_round: number;
+  dispatch_ended: string | null;
 };
 
 /** The client moved or cancelled the order less than FREE_CANCEL_HOURS before the start. */
@@ -146,6 +148,7 @@ export function markCancelled(
          late_change = CASE WHEN ? THEN 'cancelled' ELSE late_change END
        WHERE id = ?`,
     ).run(late ? 1 : 0, orderId);
+    withdrawOffers(db, orderId);
     addEvent(db, orderId, 'cancelled', { dispatcherId, kind: late ? 'late_cancel' : null });
   })();
 }
@@ -398,6 +401,9 @@ export type DispatchOrder = Omit<OrderDetail, 'events'> & {
   cashReceivedBy: string | null;
   lateChange: LateChange | null;
   repeatNoCapacity: boolean;
+  /** Automatic offers: how many times they were started (0: never), and when the last round found nobody. */
+  dispatchRound: number;
+  dispatchEnded: string | null;
 };
 
 const dispatcherName = (db: DB, id: number | null) =>
@@ -433,6 +439,8 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
     cashReceivedBy: dispatcherName(db, r.cash_received_by),
     lateChange: r.late_change,
     repeatNoCapacity: r.repeat_no_capacity === 1,
+    dispatchRound: r.dispatch_round,
+    dispatchEnded: r.dispatch_ended,
   };
 }
 
@@ -533,7 +541,22 @@ function assertTransition(r: OrderRow, to: OrderStatus) {
   if (!ALLOWED_TRANSITIONS[r.status].includes(to)) throw new HttpError(409, 'invalid_transition');
 }
 
-export function assignCleaner(db: DB, orderId: number, cleanerId: number, dispatcherId: number | null = null) {
+/** Takes back offers still waiting for an answer (the order was assigned, cancelled or moved). */
+export function withdrawOffers(db: DB, orderId: number) {
+  db.prepare("UPDATE job_offers SET status = 'withdrawn' WHERE order_id = ? AND status = 'pending'").run(orderId);
+}
+
+/**
+ * Gives the order to a cleaner (the dispatcher, or `viaOffer` when she accepted an automatic offer: then the
+ * history says so with the distance, and she isn't sent a "new job" push about what she just took).
+ */
+export function assignCleaner(
+  db: DB,
+  orderId: number,
+  cleanerId: number,
+  dispatcherId: number | null = null,
+  viaOffer: { distanceKm: number } | null = null,
+) {
   const r = getRow(db, orderId);
   assertTransition(r, 'assigned');
   const cleaner = db.prepare('SELECT active FROM cleaners WHERE id = ?').get(cleanerId) as
@@ -541,11 +564,17 @@ export function assignCleaner(db: DB, orderId: number, cleanerId: number, dispat
   if (!cleaner || !cleaner.active) throw new HttpError(400, 'invalid_cleaner');
   db.transaction(() => {
     db.prepare(
-      "UPDATE orders SET status = 'assigned', cleaner_id = ?, cleaner_confirmation = 'pending', reminder_sent_at = NULL WHERE id = ?",
-    ).run(cleanerId, orderId);
-    addEvent(db, orderId, 'assigned', { dispatcherId });
+      "UPDATE orders SET status = 'assigned', cleaner_id = ?, cleaner_confirmation = ?, reminder_sent_at = NULL WHERE id = ?",
+    ).run(cleanerId, viaOffer ? 'confirmed' : 'pending', orderId);
+    withdrawOffers(db, orderId);
+    addEvent(
+      db,
+      orderId,
+      'assigned',
+      viaOffer ? { kind: 'offer_accepted', detail: viaOffer.distanceKm.toFixed(1) } : { dispatcherId },
+    );
   })();
-  notifyOrder(db, orderId, 'assigned');
+  notifyOrder(db, orderId, 'assigned', { skipCleaner: viaOffer !== null });
   if (r.cleaner_id !== null && r.cleaner_id !== cleanerId) notifyCleaner(db, r.cleaner_id, orderId, 'job_removed');
 }
 

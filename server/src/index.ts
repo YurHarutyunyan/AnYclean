@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 
 import { createApp, defaultPhotoStorage } from './app';
 import { openDb } from './db';
+import { DISPATCH_INTERVAL_MS, expireOffers } from './services/dispatch';
 import { scheduler, SCHEDULER_INTERVAL_MS } from './scheduler';
 import { crashAndExit, type ErrorReporter, sentryReporter } from './services/errorReporting';
 import { testProvider } from './services/payments';
@@ -97,6 +98,16 @@ const app = createApp(db, {
 
 // Delivery receipts of push notifications: drop the tokens of phones that uninstalled the app.
 setInterval(() => checkReceipts(db).catch((err) => console.error('Push receipts failed', err)), 15 * 60_000);
+
+// Automatic dispatch: offers nobody answered in time go on to the next nearest cleaner.
+setInterval(() => {
+  try {
+    expireOffers(db);
+  } catch (err) {
+    console.error('Dispatch failed', err);
+    reportError?.(err, { source: 'scheduler', job: 'dispatch' });
+  }
+}, DISPATCH_INTERVAL_MS);
 
 // Every 5 minutes: the next orders of repeat bookings, then reminders to cleaners (printed in the log until an
 // SMS provider is connected),

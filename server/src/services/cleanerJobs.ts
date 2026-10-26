@@ -16,7 +16,7 @@ import { setConfirmation, setStatus } from './orders';
 /** Finished jobs stay in her list this long, so she can see what she did lately. */
 export const DONE_JOBS_DAYS = 3;
 
-type JobRow = {
+export type JobRow = {
   id: number;
   status: OrderStatus;
   scheduled_at: string | null;
@@ -45,13 +45,13 @@ function cleanerId(db: DB, userId: number): number {
   return row.id;
 }
 
-const JOB_COLUMNS = `orders.id, orders.status, orders.scheduled_at, orders.created_at, orders.hours, orders.address,
+export const JOB_COLUMNS = `orders.id, orders.status, orders.scheduled_at, orders.created_at, orders.hours, orders.address,
   orders.district, orders.latitude, orders.longitude, orders.apartment_size, orders.deep, orders.windows,
   orders.cleaner_confirmation, orders.payment_method, orders.total,
   (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'in_progress') AS started_at,
   (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'done') AS finished_at`;
 
-const toJob = (r: JobRow): CleanerJob => ({
+export const toJob = (r: JobRow): CleanerJob => ({
   id: r.id,
   status: r.status,
   scheduledAt: r.scheduled_at,

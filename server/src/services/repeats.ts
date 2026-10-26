@@ -7,6 +7,7 @@ import type { PaymentMethod } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { getClientRow, insertOrder, type NewOrder } from './orders';
+import { startDispatch } from './dispatch';
 import { notifyOrder } from './push';
 import { slotAvailable } from './slots';
 
@@ -91,6 +92,8 @@ export function createRepeatOrders(
   }
   // After the commits, so the push never mentions an order that was rolled back.
   for (const id of toPay) notifyOrder(db, id, 'repeat_pay');
+  // Cash ones are offered to cleaners now; card ones once paid.
+  for (const id of created) startDispatch(db, id, now.getTime());
   return created;
 }
 

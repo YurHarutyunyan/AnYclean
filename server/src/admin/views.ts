@@ -17,6 +17,7 @@ import {
   REQUIRED_DOCUMENTS,
 } from '../../../shared/types';
 import type { ClientAccount } from '../services/clients';
+import type { OfferHistory } from '../services/dispatch';
 import type { Dispatcher } from '../services/dispatchers';
 import type {
   CleanerOption,
@@ -144,6 +145,7 @@ const eventLabel = (e: OrderEvent) => {
     const result = e.status === 'assigned' ? 'cleaner kept, asked to confirm again' : 'needs a cleaner again';
     return `Moved by the client from ${when(e.detail)}: ${result}`;
   }
+  if (e.kind === 'offer_accepted') return `Assigned automatically: she accepted the offer (${e.detail} km away)`;
   if (e.kind === 'by_cleaner') return `${STATUS_LABELS[e.status]} (by the cleaner, in the app)`;
   if (e.kind === 'late_cancel') return `Cancelled by the client less than ${FREE_CANCEL_HOURS} h before`;
   if (e.kind === 'repeat' || e.kind === 'repeat_no_capacity') {
@@ -378,7 +380,65 @@ const NEXT_STEP_LABELS: Partial<Record<OrderStatus, string>> = {
   done: 'Mark done',
 };
 
-export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: string): Html {
+const OFFER_STATUS: Record<string, string> = {
+  pending: 'waiting for her answer',
+  accepted: 'accepted',
+  declined: 'declined',
+  expired: 'no answer in time',
+  withdrawn: 'taken back',
+};
+
+/** The automatic offers of the latest round, and what happens next. */
+function offersCard(o: DispatchOrder, offers: OfferHistory[]): Html {
+  const waiting = offers.some((f) => f.status === 'pending');
+  return html`<div class="card">
+    <h2 style="margin-top:0">Automatic offers</h2>
+    ${
+      !o.location
+        ? html`<p class="muted">No map pin, so nobody is asked automatically. Assign by hand.</p>`
+        : o.paymentMethod === 'card' && o.paymentStatus !== 'paid'
+          ? html`<p class="muted">Offered once the card payment goes through.</p>`
+          : o.dispatchRound === 0
+            ? html`<p class="muted">Not started.</p>`
+            : ''
+    }
+    ${
+      offers.length
+        ? html`<table>
+            <tr>
+              <th>Cleaner</th>
+              <th>Distance</th>
+              <th class="hide-sm">Asked</th>
+              <th>Answer</th>
+            </tr>
+            ${offers.map(
+              (f) =>
+                html`<tr>
+                  <td>${f.cleaner}</td>
+                  <td>${f.distanceKm} km <span class="muted">(within ${f.radiusKm})</span></td>
+                  <td class="hide-sm">${clockFormat.format(new Date(f.offeredAt))}</td>
+                  <td>${OFFER_STATUS[f.status] ?? f.status}</td>
+                </tr>`,
+            )}
+          </table>`
+        : ''
+    }
+    ${
+      o.dispatchEnded && o.status === 'searching'
+        ? html`<p class="busy">Nobody free within 25 km took it. Assign by hand below, or offer it again.</p>`
+        : ''
+    }
+    ${
+      o.status === 'searching' && o.location && !waiting
+        ? html`<form method="post" action="/admin/orders/${o.id}/dispatch" style="margin-top:8px">
+            <button class="secondary">${o.dispatchRound ? 'Offer again from the nearest' : 'Start automatic offers'}</button>
+          </form>`
+        : ''
+    }
+  </div>`;
+}
+
+export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: OfferHistory[], flash?: string): Html {
   const next = ALLOWED_TRANSITIONS[o.status];
   const canAssign = next.includes('assigned');
   const extras = [o.deep && 'deep cleaning', o.windows && 'windows'].filter(Boolean).join(', ');
@@ -484,6 +544,7 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
           }
         </div>
       </div>
+      ${o.status === 'searching' || offers.length ? offersCard(o, offers) : ''}
       ${
         canAssign
           ? html`<div class="card">

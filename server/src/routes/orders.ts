@@ -22,6 +22,7 @@ import { PHOTO_TYPES } from '../services/photoStorage';
 import { deletePhotoFiles } from '../services/photos';
 import { stopRepeat } from '../services/repeats';
 import { rescheduleOrder } from '../services/reschedule';
+import { startDispatch } from '../services/dispatch';
 import { assertSlotAvailable } from '../services/slots';
 import { isAllowedReturnUrl, type PaymentProvider, refreshPayment, startPayment } from '../services/payments';
 
@@ -92,6 +93,8 @@ export const orderRoutes = (
       if (body.paymentMethod === 'card' && !payments) throw new HttpError(400, 'card_unavailable');
       assertSlotAvailable(c.var.db, body);
       const id = createOrder(c.var.db, c.var.user.id, body);
+      // Offer it to the nearest free cleaner (card orders: once paid).
+      startDispatch(c.var.db, id);
       return c.json(clientOrder(c, id), 201);
     })
     .get('/', (c) => c.json(listClientOrders(c.var.db, c.var.user.id)))

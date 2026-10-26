@@ -10,6 +10,7 @@ import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
 import { PHOTO_TYPES } from '../services/photoStorage';
 import { advanceOwnJob, answerOwnJob, listOwnJobs } from '../services/cleanerJobs';
+import { answerOffer, listOwnOffers } from '../services/dispatch';
 import { deletePhotoFiles } from '../services/photos';
 import { MAX_PHOTO_BYTES } from './orders';
 import {
@@ -100,6 +101,12 @@ export const cleanerRoutes = () =>
         .object({ items: z.array(z.enum(KIT_ITEMS)).transform((i) => [...new Set(i)]) })
         .parse(await c.req.json());
       return c.json({ cleaner: setOwnKit(c.var.db, c.var.user.id, items) });
+    })
+    // Jobs offered to her automatically: accept or decline before they expire.
+    .get('/offers', (c) => c.json({ offers: listOwnOffers(c.var.db, c.var.user.id) }))
+    .post('/offers/:id/:answer{accept|decline}', (c) => {
+      answerOffer(c.var.db, c.var.user.id, jobId(c.req.param('id')), c.req.param('answer') === 'accept');
+      return c.json({ offers: listOwnOffers(c.var.db, c.var.user.id), jobs: listOwnJobs(c.var.db, c.var.user.id) });
     })
     .get('/jobs', (c) => c.json({ jobs: listOwnJobs(c.var.db, c.var.user.id) }))
     .post('/jobs/:id/answer', async (c) => {

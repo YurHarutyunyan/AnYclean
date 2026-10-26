@@ -4,7 +4,8 @@ import { calculatePrice } from '../../../shared/pricing';
 import { CANCELLABLE } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
-import { addEvent, assertBookableTime, getClientRow, jobWindow } from './orders';
+import { startDispatch } from './dispatch';
+import { addEvent, assertBookableTime, getClientRow, jobWindow, withdrawOffers } from './orders';
 import { notifyCleaner, notifyOrder } from './push';
 import { cleanerIsFree, slotAvailable } from './slots';
 
@@ -74,9 +75,12 @@ export function rescheduleOrder(
     );
     // The old start (null: it was "as soon as possible"), so the dispatcher sees what changed.
     addEvent(db, id, status, { kind: 'rescheduled', detail: r.scheduled_at });
+    withdrawOffers(db, id);
   })();
   // The client's other phones (and a record on this one) learn whether the cleaner stays or a new one is found.
   notifyOrder(db, id, 'rescheduled');
   if (r.cleaner_id !== null && !keepCleaner) notifyCleaner(db, r.cleaner_id, id, 'job_removed');
+  // Waiting for a cleaner again: ask the nearest free ones for the new time.
+  if (!keepCleaner) startDispatch(db, id, now.getTime());
   return keepCleaner ? 'kept_cleaner' : 'searching';
 }

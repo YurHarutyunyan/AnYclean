@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import { beforeEach, describe, it } from 'node:test';
+
+import { addDays, slotToISO, yerevanDateKey } from '../../shared/booking';
+import { createApp } from '../src/app';
+import { openDb, type DB } from '../src/db';
+import { approveApplication } from '../src/services/cleanerSelf';
+import { distanceKm, expireOffers, OFFER_MS } from '../src/services/dispatch';
+import { ensureBootstrapAdmin } from '../src/services/dispatchers';
+import { assignCleaner, listApplications } from '../src/services/orders';
+import { memoryPhotoStorage } from '../src/services/photoStorage';
+import { type PushMessage, type PushTicket, type PushTransport, pushIdle } from '../src/services/push';
+import { signedIn } from './panel';
+
+class FakePush implements PushTransport {
+  sent: PushMessage[] = [];
+  send = async (messages: PushMessage[]): Promise<PushTicket[]> => {
+    this.sent.push(...messages);
+    return messages.map((_, i) => ({ status: 'ok', id: `t${this.sent.length}-${i}` }));
+  };
+  receipts = async () => ({});
+}
+
+let db: DB;
+let app: ReturnType<typeof createApp>;
+let push: FakePush;
+
+async function call(method: string, path: string, token: string | null, body?: unknown) {
+  const res = await app.request(path, {
+    method,
+    headers: {
+      ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  return { status: res.status, json: text ? JSON.parse(text) : null };
+}
+
+let phones = 0;
+async function signUp(name: string, pushToken?: string) {
+  const phone = `0910000${String(++phones).padStart(2, '0')}`;
+  const res = await call('POST', '/auth/password/login', null, { phone, password: 'secret-pass', name });
+  const token = res.json.token as string;
+  if (pushToken) await call('POST', '/push/tokens', token, { token: pushToken, language: 'en' });
+  return token;
+}
+
+/** Republic Square; one hundredth of a degree of latitude is about 1.1 km. */
+const SQUARE = { lat: 40.1777, lng: 44.5126 };
+const north = (km: number) => ({ lat: SQUARE.lat + km / 111.2, lng: SQUARE.lng });
+const tomorrow = addDays(yerevanDateKey(), 1);
+
+type CleanerSetup = { km: number; districts?: string[]; free?: boolean; onDuty?: boolean; pushToken?: string };
+
+/** An approved cleaner `km` north of the square, free tomorrow 9–18 unless `free: false`. */
+async function cleaner(name: string, { km, districts = ['kentron'], free = true, onDuty = true, pushToken }: CleanerSetup) {
+  const token = await signUp(name, pushToken);
+  await call('POST', '/cleaner/apply', token, { districts, home: { location: north(km), address: '' }, about: '' });
+  for (const kind of ['selfie', 'id_front', 'kit']) {
+    const form = new FormData();
+    form.append('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
+    await call('PUT', `/cleaner/documents/${kind}`, token, form);
+  }
+  const id = listApplications(db).find((a) => a.name === name)!.id;
+  approveApplication(db, id);
+  if (free) await call('POST', '/cleaner/periods', token, { dates: [tomorrow], from: 9, to: 18 });
+  if (!onDuty) await call('PUT', '/cleaner/duty', token, { onDuty: false });
+  return { token, id };
+}
+
+/** A cash order at the square, tomorrow at `time`. */
+async function order(client: string, time = '10:00', location: { lat: number; lng: number } | null = SQUARE) {
+  const res = await call('POST', '/orders', client, {
+    address: 'Republic Square 1',
+    location,
+    district: 'kentron',
+    scheduledAt: slotToISO(tomorrow, time),
+    apartmentSize: '2',
+    deep: false,
+    windows: false,
+  });
+  assert.equal(res.status, 201, JSON.stringify(res.json));
+  return res.json.id as number;
+}
+
+const offers = async (token: string) => (await call('GET', '/cleaner/offers', token)).json.offers as { offerId: number; distanceKm: number; job: { id: number } }[];
+const offeredTo = (orderId: number) =>
+  db
+    .prepare(
+      `SELECT cleaners.name, job_offers.status, job_offers.radius_km AS radius FROM job_offers
+       JOIN cleaners ON cleaners.id = job_offers.cleaner_id WHERE order_id = ? ORDER BY job_offers.id`,
+    )
+    .all(orderId) as { name: string; status: string; radius: number }[];
+
+beforeEach(() => {
+  db = openDb(':memory:');
+  push = new FakePush();
+  app = createApp(db, { push, photos: memoryPhotoStorage(), adminPassword: 'pw' });
+  phones = 0;
+});
+
+describe('automatic dispatch', () => {
+  it('measures straight-line distance', () => {
+    assert.ok(Math.abs(distanceKm(SQUARE, north(5)) - 5) < 0.05);
+  });
+
+  it('asks the nearest first, then the next on a decline or no answer, widening up to 25 km', async () => {
+    const anna = await cleaner('Anna', { km: 1, pushToken: 'ExpoPushToken[anna]' });
+    const mariam = await cleaner('Mariam', { km: 5 });
+    const lusine = await cleaner('Lusine', { km: 20 });
+    await cleaner('Far', { km: 40 });
+    const client = await signUp('Lilit');
+    const id = await order(client);
+
+    const [first] = await offers(anna.token);
+    assert.equal(first.job.id, id);
+    assert.ok(Math.abs(first.distanceKm - 1) < 0.1);
+    await pushIdle(db);
+    assert.ok(push.sent.some((m) => m.to === 'ExpoPushToken[anna]' && m.title === 'Job offer'));
+
+    await call('POST', `/cleaner/offers/${first.offerId}/decline`, anna.token);
+    assert.equal((await offers(mariam.token)).length, 1);
+    // Mariam doesn't answer in time.
+    expireOffers(db, Date.now() + OFFER_MS.scheduled + 1);
+    const [third] = await offers(lusine.token);
+    await call('POST', `/cleaner/offers/${third.offerId}/decline`, lusine.token);
+
+    assert.deepEqual(offeredTo(id), [
+      { name: 'Anna', status: 'declined', radius: 3 },
+      { name: 'Mariam', status: 'expired', radius: 6 },
+      { name: 'Lusine', status: 'declined', radius: 25 },
+    ]);
+    // Nobody left within 25 km: the order waits for the dispatcher.
+    const row = db.prepare('SELECT status, dispatch_ended FROM orders WHERE id = ?').get(id) as {
+      status: string;
+      dispatch_ended: string | null;
+    };
+    assert.equal(row.status, 'searching');
+    assert.ok(row.dispatch_ended);
+
+    // The panel says so and can start again from the nearest.
+    await ensureBootstrapAdmin(db, 'pw');
+    const { get, post } = await signedIn(app);
+    assert.match(await (await get(`/admin/orders/${id}`)).text(), /Nobody free within 25 km took it/);
+    await post(`/admin/orders/${id}/dispatch`);
+    const [again] = await offers(anna.token);
+    const accepted = await call('POST', `/cleaner/offers/${again.offerId}/accept`, anna.token);
+    assert.equal(accepted.json.jobs[0].id, id);
+    assert.equal(accepted.json.jobs[0].confirmation, 'confirmed');
+    assert.match(await (await get(`/admin/orders/${id}`)).text(), /Assigned automatically: she accepted the offer \(1\.0 km away\)/);
+
+    await pushIdle(db);
+    // She isn't told about the job she just took.
+    assert.equal(push.sent.filter((m) => m.to === 'ExpoPushToken[anna]' && m.title === 'New job').length, 0);
+  });
+
+  it('skips cleaners who are off duty, elsewhere, not free then, or busy', async () => {
+    await cleaner('Off duty', { km: 1, onDuty: false });
+    await cleaner('Other area', { km: 1, districts: ['erebuni'] });
+    await cleaner('Not free', { km: 1, free: false });
+    const busy = await cleaner('Busy', { km: 2 });
+    const ok = await cleaner('Free', { km: 8 });
+    const client = await signUp('Lilit');
+    // Busy already has a job at that time.
+    const earlier = await order(client, '10:00', null);
+    assignCleaner(db, earlier, busy.id);
+    const id = await order(client, '11:00');
+    assert.deepEqual(offeredTo(id).map((o) => o.name), ['Free']);
+    assert.equal((await offers(ok.token)).length, 1);
+  });
+
+  it('holds a cleaner with an open offer for a job at the same time', async () => {
+    await cleaner('Anna', { km: 1 });
+    await cleaner('Mariam', { km: 3 });
+    const client = await signUp('Lilit');
+    const first = await order(client, '10:00');
+    const second = await order(client, '11:00');
+    assert.deepEqual(offeredTo(first).map((o) => o.name), ['Anna']);
+    assert.deepEqual(offeredTo(second).map((o) => o.name), ['Mariam']);
+  });
+
+  it('takes the offer back when the dispatcher assigns or the client cancels', async () => {
+    const anna = await cleaner('Anna', { km: 1 });
+    const mariam = await cleaner('Mariam', { km: 3 });
+    const client = await signUp('Lilit');
+    const id = await order(client);
+    const [offer] = await offers(anna.token);
+    assignCleaner(db, id, mariam.id);
+    const late = await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token);
+    assert.deepEqual([late.status, late.json.error], [409, 'offer_gone']);
+
+    const other = await order(client, '15:00');
+    assert.equal((await offers(anna.token)).length, 1);
+    await call('POST', `/orders/${other}/cancel`, client);
+    assert.deepEqual(await offers(anna.token), []);
+  });
+
+  it('refuses an answer after the time is up', async () => {
+    const anna = await cleaner('Anna', { km: 1 });
+    const client = await signUp('Lilit');
+    await order(client);
+    const [offer] = await offers(anna.token);
+    db.prepare('UPDATE job_offers SET expires_at = ?').run(Date.now() - 1);
+    const res = await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token);
+    assert.deepEqual([res.status, res.json.error], [409, 'offer_expired']);
+  });
+
+  it('asks nobody for an order without a map pin', async () => {
+    await cleaner('Anna', { km: 1 });
+    const client = await signUp('Lilit');
+    const id = await order(client, '10:00', null);
+    assert.deepEqual(offeredTo(id), []);
+    assert.deepEqual(db.prepare('SELECT dispatch_round FROM orders WHERE id = ?').get(id), { dispatch_round: 0 });
+  });
+});

@@ -11,6 +11,7 @@ import type {
   CleanerJobStep,
   CleanerSelf,
   CreateOrderBody,
+  JobOffer,
   NewFreePeriods,
   OrderDetail,
   OrderSummary,
@@ -137,6 +138,11 @@ export const api = {
   uploadCleanerDocument,
   /** The kit items she has (while the application waits). */
   setKit: (items: KitItem[]) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/kit', { items }),
+  /** Jobs offered to her automatically, waiting for her answer. */
+  cleanerOffers: () => request<{ offers: JobOffer[] }>('GET', '/cleaner/offers'),
+  /** Accepts (the job becomes hers, confirmed) or declines. Fails with `offer_gone` or `offer_expired`. */
+  answerOffer: (offerId: number, answer: 'accept' | 'decline') =>
+    request<{ offers: JobOffer[]; jobs: CleanerJob[] }>('POST', `/cleaner/offers/${offerId}/${answer}`),
   /** Her open jobs, then the ones she finished lately. Approved cleaners only (`not_cleaner`). */
   cleanerJobs: () => request<{ jobs: CleanerJob[] }>('GET', '/cleaner/jobs'),
   answerJob: (id: number, answer: 'confirmed' | 'declined') =>

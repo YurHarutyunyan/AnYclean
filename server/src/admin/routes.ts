@@ -46,6 +46,7 @@ import {
 } from '../services/orders';
 import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
 import { approveApplication, documentKey, rejectApplication } from '../services/cleanerSelf';
+import { offerHistory, startDispatch } from '../services/dispatch';
 import { findClient, setClientPassword } from '../services/clients';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
@@ -250,7 +251,13 @@ export function adminRoutes(
         const orderId = id(c.req.param('id'));
         const order = getDispatchOrder(c.var.db, orderId);
         const options = STATUS_FLOW.indexOf(order.status) <= 1 ? cleanerOptions(c.var.db, orderId) : [];
-        return c.html(orderPage(order, options, flash(c)));
+        return c.html(orderPage(order, options, offerHistory(c.var.db, orderId), flash(c)));
+      })
+      // Starts the automatic offers again from the nearest cleaner (after nobody took it, or a pin was added).
+      .post('/orders/:id/dispatch', async (c) => {
+        const orderId = id(c.req.param('id'));
+        startDispatch(c.var.db, orderId);
+        return c.redirect(`/admin/orders/${orderId}`, 303);
       })
       .post('/orders/:id/assign', async (c) => {
         const orderId = id(c.req.param('id'));

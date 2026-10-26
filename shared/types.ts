@@ -96,6 +96,12 @@ export type CleanerJob = {
   finishedAt: string | null;
 };
 
+/**
+ * A job offered to her automatically (GET /cleaner/offers): she accepts or declines before `expiresAt`, then it
+ * goes to the next nearest free cleaner. `distanceKm` is from her home pin.
+ */
+export type JobOffer = { offerId: number; expiresAt: string; distanceKm: number; job: CleanerJob };
+
 /** What the cleaner can move her job to, in order. */
 export const CLEANER_JOB_STEPS = ['on_the_way', 'in_progress', 'done'] as const;
 export type CleanerJobStep = (typeof CLEANER_JOB_STEPS)[number];
@@ -123,9 +129,17 @@ export type OrderSummary = {
  * What else happened besides a status change: `rescheduled` (moved by the client; `detail` is the old start,
  * or null for "as soon as possible"), `late_cancel` (cancelled less than FREE_CANCEL_HOURS before the start),
  * `repeat` (created by a repeat booking), `repeat_no_capacity` (created by a repeat although no cleaner was free),
- * `by_cleaner` (the cleaner moved her job along in the app: on the way, started, finished).
+ * `by_cleaner` (the cleaner moved her job along in the app: on the way, started, finished), `offer_accepted` (she
+ * took an automatic offer; `detail` is the distance in km).
  */
-export const EVENT_KINDS = ['rescheduled', 'late_cancel', 'repeat', 'repeat_no_capacity', 'by_cleaner'] as const;
+export const EVENT_KINDS = [
+  'rescheduled',
+  'late_cancel',
+  'repeat',
+  'repeat_no_capacity',
+  'by_cleaner',
+  'offer_accepted',
+] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 /** `status` is the order's status after the event. */

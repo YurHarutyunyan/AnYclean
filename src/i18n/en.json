@@ -233,7 +233,9 @@
     "too_many_periods": "Too many free times. Remove some first.",
     "not_pending": "Your application has already been decided.",
     "verification_incomplete": "Send all verification photos first.",
-    "job_declined": "You declined this job. Call the office if you can come after all."
+    "job_declined": "You declined this job. Call the office if you can come after all.",
+    "offer_gone": "This job was given to someone else meanwhile.",
+    "offer_expired": "Too late: this offer has run out."
   },
   "account": {
     "title": "Account",
@@ -458,5 +460,14 @@
     "finishNow": "Yes, finished",
     "notYet": "Not yet",
     "elapsed": "Time since you started"
+  },
+  "offers": {
+    "title": "Job offers",
+    "hint": "Offered to you because you are the nearest free cleaner. If you don’t answer in time, it goes to the next one.",
+    "distance": "{{km}} km from you",
+    "answerWithin": "Answer within {{time}}",
+    "timeUp": "Time is up",
+    "accept": "Accept",
+    "decline": "Decline"
   }
 }

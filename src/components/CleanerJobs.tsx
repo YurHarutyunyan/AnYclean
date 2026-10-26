@@ -1,5 +1,6 @@
-// An approved cleaner's jobs: confirm or decline, then On my way → Start → Finish. The client's order screen and
-// notifications follow each step. Loads when the screen comes into view, and again after every step.
+// An approved cleaner's job offers and jobs. Offers (automatic dispatch) are accepted or declined before they
+// expire; jobs are confirmed or declined, then On my way → Start → Finish. The client's order screen and
+// notifications follow each step. Loads when the screen comes into view and every 15 s while it stays open.
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
@@ -7,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { DISTRICT_NAMES } from '@shared/districts';
 import { formatAMD } from '@shared/pricing';
-import type { CleanerJob, CleanerJobStep } from '@shared/types';
+import type { CleanerJob, CleanerJobStep, JobOffer } from '@shared/types';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { ErrorNotice, ListSkeleton, Notice } from '@/components/states';
@@ -30,14 +31,20 @@ const mapUrl = (job: CleanerJob) =>
     ? `https://yandex.com/maps/?pt=${job.location.lng},${job.location.lat}&z=17&l=map`
     : `https://yandex.com/maps/?text=${encodeURIComponent(job.address)}`;
 
+/** New offers show up within this long while the screen is open (a push also announces them). */
+const POLL_MS = 15_000;
+
 export function CleanerJobs() {
   const { t } = useTranslation();
   const [jobs, setJobs] = useState<CleanerJob[] | null>(null);
+  const [offers, setOffers] = useState<JobOffer[]>([]);
   const [error, setError] = useState<unknown>(null);
 
   const load = useCallback(async () => {
     try {
-      setJobs((await api.cleanerJobs()).jobs);
+      const [o, j] = await Promise.all([api.cleanerOffers(), api.cleanerJobs()]);
+      setOffers(o.offers);
+      setJobs(j.jobs);
       setError(null);
     } catch (err) {
       setError(err);
@@ -47,8 +54,15 @@ export function CleanerJobs() {
   useFocusEffect(
     useCallback(() => {
       load();
+      const timer = setInterval(load, POLL_MS);
+      return () => clearInterval(timer);
     }, [load]),
   );
+
+  const answered = ({ offers: o, jobs: j }: { offers: JobOffer[]; jobs: CleanerJob[] }) => {
+    setOffers(o);
+    setJobs(j);
+  };
 
   const replace = (job: CleanerJob) => setJobs((list) => list?.map((j) => (j.id === job.id ? job : j)) ?? null);
 
@@ -56,41 +70,153 @@ export function CleanerJobs() {
   const done = jobs?.filter((j) => j.status === 'done') ?? [];
 
   return (
-    <Section title={t('jobs.title')} hint={t('jobs.hint')}>
-      <ErrorNotice error={error} />
-      {jobs === null ? (
-        error ? null : (
-          <ListSkeleton rows={1} />
-        )
-      ) : open.length === 0 ? (
-        <Text style={styles.empty}>{t('jobs.empty')}</Text>
-      ) : (
-        open.map((job) => <JobCard key={job.id} job={job} onChange={replace} />)
-      )}
-      {done.length ? (
-        <View style={styles.doneList}>
-          <Text style={styles.doneTitle}>{t('jobs.recentlyDone')}</Text>
-          {done.map((job) => (
-            <Text key={job.id} style={styles.doneLine}>
-              #{job.id} · {job.address}
-              {job.finishedAt ? ` · ${formatDateTime(t, job.finishedAt)}` : ''}
-            </Text>
+    <>
+      {offers.length ? (
+        <Section title={t('offers.title')} hint={t('offers.hint')}>
+          {offers.map((offer) => (
+            <OfferCard key={offer.offerId} offer={offer} onAnswered={answered} onGone={load} />
           ))}
+        </Section>
+      ) : null}
+      <Section title={t('jobs.title')} hint={t('jobs.hint')}>
+        <ErrorNotice error={error} />
+        {jobs === null ? (
+          error ? null : (
+            <ListSkeleton rows={1} />
+          )
+        ) : open.length === 0 ? (
+          <Text style={styles.empty}>{t('jobs.empty')}</Text>
+        ) : (
+          open.map((job) => <JobCard key={job.id} job={job} onChange={replace} />)
+        )}
+        {done.length ? (
+          <View style={styles.doneList}>
+            <Text style={styles.doneTitle}>{t('jobs.recentlyDone')}</Text>
+            {done.map((job) => (
+              <Text key={job.id} style={styles.doneLine}>
+                #{job.id} · {job.address}
+                {job.finishedAt ? ` · ${formatDateTime(t, job.finishedAt)}` : ''}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+        {jobs !== null || error ? (
+          <Pressable accessibilityRole="button" onPress={load} style={styles.refresh} hitSlop={6}>
+            <Icon name="refresh" size={16} color={colors.primary} />
+            <Text style={styles.refreshText}>{t('jobs.refresh')}</Text>
+          </Pressable>
+        ) : null}
+      </Section>
+    </>
+  );
+}
+
+/** "1:45": minutes and seconds left, ticking. */
+function useCountdown(until: string) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.max(0, Math.ceil((new Date(until).getTime() - now) / 1000));
+  return { left, text: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` };
+}
+
+function OfferCard({
+  offer,
+  onAnswered,
+  onGone,
+}: {
+  offer: JobOffer;
+  onAnswered: (r: { offers: JobOffer[]; jobs: CleanerJob[] }) => void;
+  /** The offer was taken or ran out meanwhile: reload. */
+  onGone: () => void;
+}) {
+  const { t } = useTranslation();
+  const [error, setError] = useState<unknown>(null);
+  const countdown = useCountdown(offer.expiresAt);
+  const { job } = offer;
+
+  const answer = async (a: 'accept' | 'decline') => {
+    setError(null);
+    try {
+      onAnswered(await api.answerOffer(offer.offerId, a));
+      if (a === 'accept') successFeedback();
+    } catch (err) {
+      setError(err);
+      setTimeout(onGone, 2500);
+    }
+  };
+
+  return (
+    <Card style={[styles.card, styles.offer]}>
+      <View style={styles.head}>
+        <Text style={styles.when}>{formatWhen(t, job.scheduledAt)}</Text>
+        <Text style={styles.distance}>{t('offers.distance', { km: offer.distanceKm.toFixed(1) })}</Text>
+      </View>
+      <JobDetails job={job} />
+      <View style={styles.countdown} accessibilityLiveRegion="polite">
+        <Icon name="timer" size={18} color={countdown.left < 30 ? colors.danger : colors.primaryDark} />
+        <Text style={[styles.countdownText, countdown.left < 30 && { color: colors.danger }]}>
+          {countdown.left ? t('offers.answerWithin', { time: countdown.text }) : t('offers.timeUp')}
+        </Text>
+      </View>
+      <ErrorNotice error={error} />
+      <View style={styles.buttons}>
+        <Button
+          label={t('offers.decline')}
+          variant="secondary"
+          disabled={!countdown.left}
+          onPress={() => answer('decline')}
+          style={styles.flex}
+        />
+        <Button
+          label={t('offers.accept')}
+          icon="check"
+          disabled={!countdown.left}
+          onPress={() => answer('accept')}
+          style={styles.flex}
+        />
+      </View>
+    </Card>
+  );
+}
+
+/** Where, what and how much: the same for an offer and a job. */
+function JobDetails({ job }: { job: CleanerJob }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language as 'en' | 'hy' | 'ru';
+  const extras = [job.deep && t('order.addons.deep'), job.windows && t('order.addons.windows')].filter(Boolean);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityHint={t('jobs.openMap')}
+        onPress={() => Linking.openURL(mapUrl(job))}
+        style={({ pressed }) => [styles.address, pressed && styles.pressed]}
+      >
+        <Icon name="location" size={20} color={colors.primary} />
+        <View style={styles.flex}>
+          <Text style={styles.addressText}>{job.address}</Text>
+          {job.district ? (
+            <Text style={styles.muted}>{DISTRICT_NAMES[job.district][lang] ?? DISTRICT_NAMES[job.district].en}</Text>
+          ) : null}
         </View>
-      ) : null}
-      {jobs !== null || error ? (
-        <Pressable accessibilityRole="button" onPress={load} style={styles.refresh} hitSlop={6}>
-          <Icon name="refresh" size={16} color={colors.primary} />
-          <Text style={styles.refreshText}>{t('jobs.refresh')}</Text>
-        </Pressable>
-      ) : null}
-    </Section>
+        <Icon name="chevronRight" size={20} color={colors.textMuted} />
+      </Pressable>
+      <Text style={styles.line}>
+        {t(`jobs.size.${job.apartmentSize}`)} · {t('order.durationValue', { count: job.hours })}
+        {extras.length ? ` · ${extras.join(', ')}` : ''}
+      </Text>
+      <Text style={styles.line}>
+        {job.cashToCollect ? t('jobs.collectCash', { amount: formatAMD(job.cashToCollect) }) : t('jobs.paidByCard')}
+      </Text>
+    </>
   );
 }
 
 function JobCard({ job, onChange }: { job: CleanerJob; onChange: (job: CleanerJob) => void }) {
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language as 'en' | 'hy' | 'ru';
+  const { t } = useTranslation();
   const [error, setError] = useState<unknown>(null);
   // Finishing tells the client the job is done and asks for a rating, so it takes a second tap.
   const [confirmFinish, setConfirmFinish] = useState(false);
@@ -109,8 +235,6 @@ function JobCard({ job, onChange }: { job: CleanerJob; onChange: (job: CleanerJo
     }
   };
 
-  const extras = [job.deep && t('order.addons.deep'), job.windows && t('order.addons.windows')].filter(Boolean);
-
   return (
     <Card style={styles.card}>
       <View style={styles.head}>
@@ -121,29 +245,7 @@ function JobCard({ job, onChange }: { job: CleanerJob; onChange: (job: CleanerJo
         </View>
       </View>
 
-      <Pressable
-        accessibilityRole="link"
-        accessibilityHint={t('jobs.openMap')}
-        onPress={() => Linking.openURL(mapUrl(job))}
-        style={({ pressed }) => [styles.address, pressed && styles.pressed]}
-      >
-        <Icon name="location" size={20} color={colors.primary} />
-        <View style={styles.flex}>
-          <Text style={styles.addressText}>{job.address}</Text>
-          {job.district ? (
-            <Text style={styles.muted}>{DISTRICT_NAMES[job.district][lang] ?? DISTRICT_NAMES[job.district].en}</Text>
-          ) : null}
-        </View>
-        <Icon name="chevronRight" size={20} color={colors.textMuted} />
-      </Pressable>
-
-      <Text style={styles.line}>
-        {t(`jobs.size.${job.apartmentSize}`)} · {t('order.durationValue', { count: job.hours })}
-        {extras.length ? ` · ${extras.join(', ')}` : ''}
-      </Text>
-      <Text style={styles.line}>
-        {job.cashToCollect ? t('jobs.collectCash', { amount: formatAMD(job.cashToCollect) }) : t('jobs.paidByCard')}
-      </Text>
+      <JobDetails job={job} />
 
       {job.status === 'in_progress' && job.startedAt ? <Elapsed since={job.startedAt} /> : null}
       {declined ? <Notice tone="quiet" icon="info" text={t('jobs.declinedNote')} /> : null}
@@ -211,6 +313,10 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   empty: { fontSize: font.md, color: colors.textMuted, lineHeight: 21 },
   card: { gap: spacing.md },
+  offer: { borderColor: colors.primary, borderWidth: 1.5 },
+  distance: { fontSize: font.sm, fontWeight: '600', color: colors.primaryDark },
+  countdown: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  countdownText: { fontSize: font.md, fontWeight: '600', color: colors.primaryDark, fontVariant: ['tabular-nums'] },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   when: { flex: 1, fontSize: font.lg, fontWeight: '600', color: colors.text },
   pill: {
@@ -232,6 +338,12 @@ const styles = StyleSheet.create({
   doneList: { gap: spacing.xs },
   doneTitle: { fontSize: font.sm, fontWeight: '600', color: colors.textMuted },
   doneLine: { fontSize: font.sm, color: colors.textMuted },
-  refresh: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', minHeight: TOUCH_TARGET },
+  refresh: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    alignSelf: 'flex-start',
+    minHeight: TOUCH_TARGET,
+  },
   refreshText: { fontSize: font.sm, fontWeight: '600', color: colors.primary },
 });

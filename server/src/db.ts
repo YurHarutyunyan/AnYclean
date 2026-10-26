@@ -257,6 +257,28 @@ ALTER TABLE cleaners ADD COLUMN home_lat REAL;
 ALTER TABLE cleaners ADD COLUMN home_lng REAL;
 ALTER TABLE cleaners ADD COLUMN home_address TEXT NOT NULL DEFAULT '';
 `,
+  // Automatic dispatch: a new order is offered to one free cleaner at a time, nearest first, until one accepts.
+  // orders.dispatch_round counts restarts ("Offer again"); offers of earlier rounds are history.
+  // orders.dispatch_ended: when the last round found nobody left to ask within the largest radius.
+  `
+ALTER TABLE orders ADD COLUMN dispatch_round INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN dispatch_ended TEXT;
+CREATE TABLE job_offers (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  cleaner_id INTEGER NOT NULL REFERENCES cleaners(id) ON DELETE CASCADE,
+  round INTEGER NOT NULL,
+  distance_km REAL NOT NULL,
+  radius_km INTEGER NOT NULL,
+  offered_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  answered_at INTEGER
+);
+CREATE INDEX job_offers_order ON job_offers(order_id, round);
+CREATE INDEX job_offers_pending ON job_offers(status, expires_at);
+CREATE INDEX job_offers_cleaner ON job_offers(cleaner_id, status);
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

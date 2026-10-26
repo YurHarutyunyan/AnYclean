@@ -201,6 +201,7 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
 
 /** What a cleaner using the app hears: about her jobs, and the decision on her application. */
 export type StaffEvent =
+  | 'job_offer'
   | 'job_assigned'
   | 'job_cancelled'
   | 'job_moved'
@@ -210,6 +211,10 @@ export type StaffEvent =
 
 const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
   hy: {
+    job_offer: {
+      title: 'Աշխատանքի առաջարկ',
+      body: (a) => `Պատվեր #${a.id}՝ ${a.date ? `${a.date}, ժամը ${a.time}` : 'հնարավորինս շուտ'}։ Բացեք՝ ընդունելու համար։`,
+    },
     job_assigned: {
       title: 'Նոր աշխատանք',
       body: (a) => `Պատվեր #${a.id}՝ ${a.date ? `${a.date}, ժամը ${a.time}` : 'հնարավորինս շուտ'}։ Բացեք՝ հաստատելու համար։`,
@@ -227,6 +232,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
     application_rejected: { title: 'Ձեր հայտի մասին', body: () => 'Այս անգամ չենք կարող ընդունել ձեր հայտը։' },
   },
   ru: {
+    job_offer: {
+      title: 'Предложение работы',
+      body: (a) => `Заказ №${a.id}: ${a.date ? `${a.date} в ${a.time}` : 'как можно скорее'}. Откройте, чтобы принять.`,
+    },
     job_assigned: {
       title: 'Новая работа',
       body: (a) => `Заказ №${a.id}: ${a.date ? `${a.date} в ${a.time}` : 'как можно скорее'}. Откройте, чтобы подтвердить.`,
@@ -244,6 +253,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
     application_rejected: { title: 'О вашей заявке', body: () => 'К сожалению, сейчас мы не можем принять вашу заявку.' },
   },
   en: {
+    job_offer: {
+      title: 'Job offer',
+      body: (a) => `Order #${a.id}: ${a.date ? `${a.date} at ${a.time}` : 'as soon as possible'}. Open the app to accept.`,
+    },
     job_assigned: {
       title: 'New job',
       body: (a) => `Order #${a.id}: ${a.date ? `${a.date} at ${a.time}` : 'as soon as possible'}. Open it to confirm.`,
@@ -366,7 +379,7 @@ function sendToUser(
  * change is committed. Never throws and never waits for the network (a failed push is only logged; the app still
  * shows the status when opened).
  */
-export function notifyOrder(db: DB, orderId: number, event: PushEvent) {
+export function notifyOrder(db: DB, orderId: number, event: PushEvent, { skipCleaner = false } = {}) {
   if (!transports.get(db)) return;
   try {
     const order = db
@@ -385,7 +398,7 @@ export function notifyOrder(db: DB, orderId: number, event: PushEvent) {
     };
     sendToUser(db, order.client_id, (lang) => pushText(lang, event, args), { url: `/order/${orderId}`, orderId });
     const staffEvent = CLEANER_EVENTS[event];
-    if (staffEvent && order.cleaner_user_id !== null) {
+    if (staffEvent && order.cleaner_user_id !== null && !skipCleaner) {
       sendToUser(db, order.cleaner_user_id, staffText(staffEvent, args), { url: '/cleaner' });
     }
   } catch (err) {
@@ -399,17 +412,26 @@ const staffText = (event: StaffEvent, args: TextArgs) => (lang: PushLanguage) =>
 });
 
 /**
- * Tells a cleaner who uses the app about a job she is no longer on (the client cancelled it, a move or the
- * dispatcher gave it to someone else). The order's own changes reach her through notifyOrder. Never throws.
+ * Tells a cleaner who uses the app about a job offered to her, or one she is no longer on (the client cancelled
+ * it, a move or the dispatcher gave it to someone else). The order's own changes reach her through notifyOrder.
+ * Never throws.
  */
-export function notifyCleaner(db: DB, cleanerId: number, orderId: number, event: 'job_cancelled' | 'job_removed') {
+export function notifyCleaner(
+  db: DB,
+  cleanerId: number,
+  orderId: number,
+  event: 'job_offer' | 'job_cancelled' | 'job_removed',
+) {
   if (!transports.get(db)) return;
   try {
     const row = db.prepare('SELECT user_id FROM cleaners WHERE id = ?').get(cleanerId) as
       | { user_id: number | null }
       | undefined;
     if (!row?.user_id) return;
-    const args = { id: orderId, cleaner: null, refund: false, date: '', time: '' };
+    const order = db.prepare('SELECT scheduled_at FROM orders WHERE id = ?').get(orderId) as
+      | { scheduled_at: string | null }
+      | undefined;
+    const args = { id: orderId, cleaner: null, refund: false, ...yerevanDateTime(order?.scheduled_at ?? null) };
     sendToUser(db, row.user_id, staffText(event, args), { url: '/cleaner' });
   } catch (err) {
     console.error('Push failed', err);

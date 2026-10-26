@@ -1,0 +1,199 @@
+// Automatic dispatch: a new order is offered to the nearest free cleaner (from her home pin), one cleaner at a
+// time. She accepts or declines in the app; no answer in time counts as a decline. Then the next nearest is asked,
+// widening 3 → 6 → 12 → 25 km. When nobody is left, the order waits for the dispatcher, who can assign by hand or
+// start the offers again. The dispatcher can assign by hand at any moment; that withdraws the open offer.
+import type { Location } from '../../../shared/districts';
+import type { JobOffer } from '../../../shared/types';
+import type { DB } from '../db';
+import { HttpError } from '../errors';
+import { JOB_COLUMNS, type JobRow, toJob } from './cleanerJobs';
+import { assignCleaner, getRow, jobWindow, listCleaners, withdrawOffers } from './orders';
+import { notifyCleaner } from './push';
+import { cleanerIsFree } from './slots';
+
+/** How far the search widens, in km. Cleaners further than the last step are never asked automatically. */
+export const RADIUS_STEPS_KM = [3, 6, 12, 25] as const;
+/** Time to answer: short for "as soon as possible", longer for a booked time. */
+export const OFFER_MS = { asap: 2 * 60_000, scheduled: 15 * 60_000 };
+/** How often expired offers are passed on (index.ts). */
+export const DISPATCH_INTERVAL_MS = 15_000;
+
+/** Straight-line distance in km. */
+export function distanceKm(a: Location, b: Location): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Starts (or restarts, from the panel) asking cleaners for this order. Does nothing unless the order waits for a
+ * cleaner, has a map pin, and is cash or already paid by card. Returns the first offer's id, if any.
+ */
+export function startDispatch(db: DB, orderId: number, now = Date.now()): number | null {
+  const r = getRow(db, orderId);
+  if (r.status !== 'searching' || r.latitude === null || r.longitude === null) return null;
+  if (r.payment_method === 'card' && r.payment_status !== 'paid') return null;
+  db.transaction(() => {
+    withdrawOffers(db, orderId);
+    db.prepare('UPDATE orders SET dispatch_round = dispatch_round + 1, dispatch_ended = NULL WHERE id = ?').run(orderId);
+  })();
+  return offerNext(db, orderId, now);
+}
+
+/**
+ * Offers the order to the nearest cleaner not yet asked this round who is approved, active, on duty, has a home
+ * pin within the largest radius, works in the order's area and is free then (her free times, no overlapping job,
+ * no open offer for an overlapping job). Nobody left: the round ends. Returns the new offer's id.
+ */
+export function offerNext(db: DB, orderId: number, now = Date.now()): number | null {
+  const id = db.transaction(() => {
+    const r = getRow(db, orderId);
+    if (r.status !== 'searching' || r.dispatch_round === 0 || r.dispatch_ended) return null;
+    if (r.latitude === null || r.longitude === null) return null;
+    const open = db.prepare("SELECT 1 FROM job_offers WHERE order_id = ? AND status = 'pending'").get(orderId);
+    if (open) return null;
+    const place = { lat: r.latitude, lng: r.longitude };
+    const [start, end] = jobWindow(r);
+    const asked = new Set(
+      (
+        db.prepare('SELECT cleaner_id FROM job_offers WHERE order_id = ? AND round = ?').all(orderId, r.dispatch_round) as {
+          cleaner_id: number;
+        }[]
+      ).map((o) => o.cleaner_id),
+    );
+    // Open offers for other orders hold their cleaner, so one cleaner isn't offered two jobs at the same time.
+    const held = (
+      db
+        .prepare(
+          `SELECT job_offers.cleaner_id, orders.scheduled_at, orders.created_at, orders.hours FROM job_offers
+           JOIN orders ON orders.id = job_offers.order_id WHERE job_offers.status = 'pending' AND job_offers.order_id != ?`,
+        )
+        .all(orderId) as { cleaner_id: number; scheduled_at: string | null; created_at: string; hours: number }[]
+    ).map((o) => ({ cleanerId: o.cleaner_id, window: jobWindow(o) }));
+    const maxKm = RADIUS_STEPS_KM[RADIUS_STEPS_KM.length - 1];
+    const nearest = listCleaners(db)
+      .filter((c) => c.active && c.onDuty && c.home && !asked.has(c.id))
+      .map((c) => ({ c, km: distanceKm(c.home!.location, place) }))
+      .filter(({ km }) => km <= maxKm)
+      .sort((a, b) => a.km - b.km)
+      .find(
+        ({ c }) =>
+          !held.some((h) => h.cleanerId === c.id && h.window[0] < end && start < h.window[1]) &&
+          cleanerIsFree(db, c.id, { start, end, district: r.district, exclude: orderId }),
+      );
+    if (!nearest) {
+      db.prepare('UPDATE orders SET dispatch_ended = ? WHERE id = ?').run(new Date(now).toISOString(), orderId);
+      return null;
+    }
+    const radius = RADIUS_STEPS_KM.find((step) => nearest.km <= step) ?? maxKm;
+    const expires = now + (r.scheduled_at ? OFFER_MS.scheduled : OFFER_MS.asap);
+    const { lastInsertRowid } = db
+      .prepare(
+        `INSERT INTO job_offers (order_id, cleaner_id, round, distance_km, radius_km, offered_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(orderId, nearest.c.id, r.dispatch_round, Math.round(nearest.km * 10) / 10, radius, now, expires);
+    return { offerId: Number(lastInsertRowid), cleanerId: nearest.c.id };
+  })();
+  if (!id) return null;
+  notifyCleaner(db, id.cleanerId, orderId, 'job_offer');
+  return id.offerId;
+}
+
+/** Passes on offers nobody answered in time. Run every DISPATCH_INTERVAL_MS. Returns how many expired. */
+export function expireOffers(db: DB, now = Date.now()): number {
+  const due = db
+    .prepare("SELECT id, order_id FROM job_offers WHERE status = 'pending' AND expires_at <= ?")
+    .all(now) as { id: number; order_id: number }[];
+  for (const o of due) {
+    db.prepare("UPDATE job_offers SET status = 'expired' WHERE id = ? AND status = 'pending'").run(o.id);
+    offerNext(db, o.order_id, now);
+  }
+  return due.length;
+}
+
+function approvedCleanerId(db: DB, userId: number): number {
+  const row = db.prepare("SELECT id FROM cleaners WHERE user_id = ? AND status = 'approved'").get(userId) as
+    | { id: number }
+    | undefined;
+  if (!row) throw new HttpError(404, 'not_cleaner');
+  return row.id;
+}
+
+/** Offers waiting for her answer, soonest to expire first. */
+export function listOwnOffers(db: DB, userId: number, now = Date.now()): JobOffer[] {
+  const cleanerId = approvedCleanerId(db, userId);
+  const rows = db
+    .prepare(
+      `SELECT ${JOB_COLUMNS}, job_offers.id AS offer_id, job_offers.expires_at AS offer_expires,
+         job_offers.distance_km AS offer_km
+       FROM job_offers JOIN orders ON orders.id = job_offers.order_id
+       WHERE job_offers.cleaner_id = ? AND job_offers.status = 'pending' AND job_offers.expires_at > ?
+       ORDER BY job_offers.expires_at`,
+    )
+    .all(cleanerId, now) as (JobRow & { offer_id: number; offer_expires: number; offer_km: number })[];
+  return rows.map((r) => ({
+    offerId: r.offer_id,
+    expiresAt: new Date(r.offer_expires).toISOString(),
+    distanceKm: r.offer_km,
+    job: toJob(r),
+  }));
+}
+
+type OfferRow = { id: number; order_id: number; cleaner_id: number; status: string; expires_at: number; distance_km: number };
+
+/**
+ * Her answer to an offer. Accepting assigns the job to her, already confirmed (`offer_gone` if it was taken
+ * meanwhile or she is no longer free; `offer_expired` if too late). Declining asks the next nearest cleaner.
+ */
+export function answerOffer(db: DB, userId: number, offerId: number, accept: boolean, now = Date.now()) {
+  const cleanerId = approvedCleanerId(db, userId);
+  const offer = db.prepare('SELECT * FROM job_offers WHERE id = ? AND cleaner_id = ?').get(offerId, cleanerId) as
+    | OfferRow
+    | undefined;
+  if (!offer) throw new HttpError(404, 'not_found');
+  if (offer.status !== 'pending') throw new HttpError(409, offer.status === 'expired' ? 'offer_expired' : 'offer_gone');
+  if (offer.expires_at <= now) {
+    expireOffers(db, now);
+    throw new HttpError(409, 'offer_expired');
+  }
+  const close = (status: 'accepted' | 'declined' | 'withdrawn') =>
+    db.prepare('UPDATE job_offers SET status = ?, answered_at = ? WHERE id = ?').run(status, now, offerId);
+  if (!accept) {
+    close('declined');
+    offerNext(db, offer.order_id, now);
+    return;
+  }
+  const r = getRow(db, offer.order_id);
+  const [start, end] = jobWindow(r);
+  if (r.status !== 'searching' || !cleanerIsFree(db, cleanerId, { start, end, district: r.district, exclude: r.id })) {
+    close('withdrawn');
+    offerNext(db, offer.order_id, now);
+    throw new HttpError(409, 'offer_gone');
+  }
+  close('accepted');
+  assignCleaner(db, offer.order_id, cleanerId, null, { distanceKm: offer.distance_km });
+}
+
+export type OfferHistory = {
+  cleaner: string;
+  distanceKm: number;
+  radiusKm: number;
+  offeredAt: number;
+  status: string;
+  round: number;
+};
+
+/** The offers of the order's latest round, for the panel. */
+export function offerHistory(db: DB, orderId: number): OfferHistory[] {
+  return db
+    .prepare(
+      `SELECT cleaners.name AS cleaner, distance_km AS distanceKm, radius_km AS radiusKm, offered_at AS offeredAt,
+         job_offers.status, round
+       FROM job_offers JOIN cleaners ON cleaners.id = job_offers.cleaner_id
+       WHERE order_id = ? AND round = (SELECT dispatch_round FROM orders WHERE id = ?) ORDER BY job_offers.id`,
+    )
+    .all(orderId, orderId) as OfferHistory[];
+}

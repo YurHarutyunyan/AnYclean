@@ -8,7 +8,6 @@ import { AuthScreen } from '@/components/AuthScreen';
 import { Text } from '@/components/Text';
 import { CodeInput, Field } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
-import { errorMessage } from '@/lib/errorMessage';
 import { type LegalDoc, openLegal } from '@/lib/legal';
 import { useAuth } from '@/store/authStore';
 import { colors, font } from '@/theme';
@@ -29,7 +28,7 @@ export default function Login() {
   const [now, setNow] = useState(() => Date.now());
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const codeRef = useRef<TextInputInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
   // Set while a code is being checked, so a second change event (iOS autofill can send two) doesn't check it again.
@@ -61,7 +60,7 @@ export default function Login() {
       setStep('code');
       setTimeout(() => codeRef.current?.focus(), 100);
     } catch (err) {
-      setError(errorMessage(t, err));
+      setError(err);
     } finally {
       setLoading(false);
     }
@@ -83,7 +82,9 @@ export default function Login() {
         setTimeout(() => nameRef.current?.focus(), 100);
         return;
       }
-      setError(errorMessage(t, err));
+      setError(err);
+      // Typing was paused while checking; put the cursor back so the code can be fixed.
+      setTimeout(() => codeRef.current?.focus(), 100);
     }
   };
 
@@ -175,6 +176,7 @@ export default function Login() {
         value={code}
         length={CODE_LENGTH}
         invalid={!!error}
+        checking={loading}
         onChangeText={(v) => {
           const digits = v.replace(/\D/g, '').slice(0, CODE_LENGTH);
           setCode(digits);

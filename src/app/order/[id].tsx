@@ -9,9 +9,10 @@ import { formatAMD } from '@shared/pricing';
 import { CANCELLABLE, isFinal, type OrderDetail, STATUS_FLOW } from '@shared/types';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
+import { DetailSkeleton, ErrorNotice, ErrorState, Notice } from '@/components/states';
 import { Card, Field, IconBadge, SectionTitle } from '@/components/ui';
-import { api, photoUrl } from '@/lib/api';
-import { errorMessage } from '@/lib/errorMessage';
+import { api, ApiError, photoUrl } from '@/lib/api';
+import { isOffline } from '@/lib/errorMessage';
 import { payForOrder } from '@/lib/payments';
 import { selectionFeedback, successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
@@ -26,10 +27,13 @@ export default function OrderStatus() {
   const params = useLocalSearchParams<{ id: string; pay?: string; photos?: string }>();
   const id = Number(params.id);
   const [order, setOrder] = useState<OrderDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(false);
   const lastStatus = useRef<string | null>(null);
 
+  // A failed poll keeps the last known order on screen; the next poll tries again by itself.
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const next = await api.getOrder(id);
       if (lastStatus.current && lastStatus.current !== next.status) successFeedback();
@@ -37,9 +41,11 @@ export default function OrderStatus() {
       setOrder(next);
       setError(null);
     } catch (err) {
-      setError(errorMessage(t, err));
+      setError(err);
+    } finally {
+      setLoading(false);
     }
-  }, [id, t]);
+  }, [id]);
 
   const final = order ? isFinal(order.status) : false;
 
@@ -54,20 +60,20 @@ export default function OrderStatus() {
   );
 
   if (!order) {
+    // An order that doesn't exist (or isn't this client's) won't appear by trying again.
+    const missing = error instanceof ApiError && error.code === 'not_found';
     return (
-      <View style={styles.center}>
+      <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
         <Stack.Screen options={{ title: t('status.title', { id }) }} />
         {error ? (
           <>
-            <Text style={styles.error} selectable>
-              {error}
-            </Text>
-            <Button label={t('common.retry')} variant="secondary" onPress={load} />
+            <ErrorState error={error} onRetry={missing ? undefined : load} retrying={loading} />
+            <Button label={t('status.home')} variant="secondary" icon="home" onPress={() => router.dismissTo('/')} />
           </>
         ) : (
-          <ActivityIndicator color={colors.primary} size="large" />
+          <DetailSkeleton />
         )}
-      </View>
+      </ScrollView>
     );
   }
 
@@ -77,6 +83,21 @@ export default function OrderStatus() {
   return (
     <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       <Stack.Screen options={{ title: t('status.title', { id }) }} />
+
+      {error ? (
+        <Notice
+          tone="quiet"
+          icon={isOffline(error) ? 'offline' : 'refresh'}
+          text={
+            final
+              ? t('states.refreshFailed')
+              : isOffline(error)
+                ? t('states.pollOffline')
+                : t('states.pollFailed')
+          }
+          action={{ label: t('common.retry'), onPress: load, loading }}
+        />
+      ) : null}
 
       <View style={[styles.hero, order.status === 'cancelled' && { backgroundColor: colors.border }]}>
         <View style={[styles.heroIcon, { backgroundColor: statusColors[order.status].fg }]}>
@@ -91,7 +112,6 @@ export default function OrderStatus() {
         </Text>
         <Text style={styles.heroText}>{t(`status.${order.status}.text`)}</Text>
         {order.status === 'in_progress' ? <Elapsed since={eventTime(order, 'in_progress')} /> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
 
       {order.cleaner ? (
@@ -195,7 +215,7 @@ function PaymentCard({
 }) {
   const { t } = useTranslation();
   const [paying, setPaying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   const pay = useCallback(async () => {
     setPaying(true);
@@ -204,11 +224,11 @@ function PaymentCard({
       await payForOrder(order.id);
       onPaid();
     } catch (err) {
-      setError(errorMessage(t, err));
+      setError(err);
     } finally {
       setPaying(false);
     }
-  }, [order.id, onPaid, t]);
+  }, [order.id, onPaid]);
 
   const autoPayStarted = useRef(false);
   useEffect(() => {
@@ -263,11 +283,7 @@ function PaymentCard({
             color={failed ? colors.danger : colors.amber}
             text={failed ? t('payment.failed') : t('payment.pending')}
           />
-          {error ? (
-            <Text style={styles.errorLeft} selectable accessibilityRole="alert">
-              {error}
-            </Text>
-          ) : null}
+          <ErrorNotice error={error} style={styles.noticeOnTint} />
           <Button
             label={t('payment.payNow', { price: formatAMD(order.total) })}
             icon="card"
@@ -367,35 +383,44 @@ function CancelButton({ orderId, onCancelled }: { orderId: number; onCancelled: 
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
+  // On failure the confirmation stays open with the error, so "Yes, cancel" is the retry.
   const cancel = async () => {
     setLoading(true);
+    setError(null);
     try {
       onCancelled(await api.cancelOrder(orderId));
+      setConfirming(false);
     } catch (err) {
-      setError(errorMessage(t, err));
+      setError(err);
     } finally {
       setLoading(false);
-      setConfirming(false);
     }
   };
 
   if (!confirming) {
     return (
-      <View style={{ gap: spacing.xs }}>
-        <Pressable accessibilityRole="button" onPress={() => setConfirming(true)} style={styles.cancelLink}>
-          <Text style={styles.cancelText}>{t('status.cancel')}</Text>
-        </Pressable>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-      </View>
+      <Pressable accessibilityRole="button" onPress={() => setConfirming(true)} style={styles.cancelLink}>
+        <Text style={styles.cancelText}>{t('status.cancel')}</Text>
+      </Pressable>
     );
   }
   return (
     <Card style={{ gap: spacing.md }}>
       <Text style={styles.label}>{t('status.cancelConfirm')}</Text>
+      <ErrorNotice error={error} />
       <View style={styles.row}>
-        <Button label={t('status.keep')} variant="secondary" onPress={() => setConfirming(false)} style={styles.flex} />
+        <Button
+          label={t('status.keep')}
+          variant="secondary"
+          onPress={() => {
+            setError(null);
+            setConfirming(false);
+          }}
+          disabled={loading}
+          style={styles.flex}
+        />
         <Button label={t('status.cancelYes')} onPress={cancel} loading={loading} style={[styles.flex, styles.danger]} />
       </View>
     </Card>
@@ -407,7 +432,7 @@ function RateCard({ order, onRated }: { order: OrderDetail; onRated: (o: OrderDe
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const rated = order.rating !== null;
   const shown = rated ? order.rating! : stars;
 
@@ -418,7 +443,7 @@ function RateCard({ order, onRated }: { order: OrderDetail; onRated: (o: OrderDe
       onRated(await api.rateOrder(order.id, stars, comment.trim()));
       successFeedback();
     } catch (err) {
-      setError(errorMessage(t, err));
+      setError(err);
     } finally {
       setLoading(false);
     }
@@ -457,7 +482,7 @@ function RateCard({ order, onRated }: { order: OrderDetail; onRated: (o: OrderDe
             multiline
             placeholder={t('status.commentPlaceholder')}
           />
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          <ErrorNotice error={error} />
           <Button label={t('status.sendRating')} onPress={submit} disabled={stars === 0} loading={loading} />
         </>
       )}
@@ -467,7 +492,6 @@ function RateCard({ order, onRated }: { order: OrderDetail; onRated: (o: OrderDe
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xl },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   hero: {
     backgroundColor: colors.tuff,
@@ -539,9 +563,9 @@ const styles = StyleSheet.create({
     ...continuous,
   },
   noticeText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.danger },
-  errorLeft: { color: colors.danger, fontSize: font.sm },
+  // The payment box is already tinted, so the error strip inside it sits on white.
+  noticeOnTint: { backgroundColor: colors.surface },
   total: { fontSize: font.lg, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
-  error: { color: colors.danger, fontSize: font.sm, textAlign: 'center' },
   cancelLink: { minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   cancelText: { color: colors.danger, fontSize: font.md, fontWeight: '600' },
   danger: { backgroundColor: colors.danger },

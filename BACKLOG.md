@@ -84,7 +84,18 @@ that can sign in without Telegram for Apple review (needs a small server switch)
 | # | Item | Agent | Status |
 |---|------|-------|--------|
 | E1 | Push notifications on status changes (expo-notifications; needs an Expo project id for production) | developer | todo |
-| E2 | Clear loading and error states everywhere (home list, retry buttons) | ui-ux | todo |
+| E2 | Clear loading and error states everywhere (home list, retry buttons) | ui-ux | done |
+
+**E2 notes.** Shared pieces live in `src/components/states.tsx`: `ListSkeleton` / `DetailSkeleton` (pulsing
+placeholders, still when the system asks for reduced motion), `ErrorState` (message plus "Try again"; reads
+"No connection" when `ApiError` code is `network`) and `Notice` / `ErrorNotice` (a strip next to a button or over
+content that stays on screen; `role=alert` with a live region). `Button` ignores presses while the promise its
+`onPress` returned is pending, so double taps can't submit twice. Home keeps the last loaded list when a refresh
+fails; the order screen keeps the last known order and says "Can't refresh, retrying…" while polling goes on.
+Submit errors on the order form, sign-in, cancel, rating, payment and delete account sit right above the button
+that retries; cancel and delete keep their confirmation open on failure. The code boxes dim with "Checking the
+code…" while the code is checked. The map says when the address lookup failed (e.g. offline) instead of
+"No address here".
 
 ## F. Dispatcher panel for daily operations
 

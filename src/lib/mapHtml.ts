@@ -3,7 +3,8 @@
 // which is fine for development. The page sends JSON messages:
 //   { type: 'move', lat, lng }                      when the map stops moving
 //   { type: 'address', lat, lng, address, area }    once the place under the pin is looked up
-//                                                   (address and area are empty if the lookup failed)
+//                                                   (address and area are empty if nothing is there;
+//                                                   `failed: true` if the lookup itself failed, e.g. offline)
 // and accepts { type: 'center', lat, lng } to move the map.
 import type { Location } from '@shared/districts';
 import { colors } from '@/theme';
@@ -15,7 +16,7 @@ export const YEREVAN_CENTER: Location = { lat: 40.1777, lng: 44.5126 };
 
 export type MapMessage =
   | { type: 'move'; lat: number; lng: number }
-  | { type: 'address'; lat: number; lng: number; address: string; area: string };
+  | { type: 'address'; lat: number; lng: number; address: string; area: string; failed?: boolean };
 
 const PIN = `<svg width="40" height="52" viewBox="0 0 40 52" xmlns="http://www.w3.org/2000/svg">
   <path d="M20 51C20 51 38 31.5 38 19A18 18 0 0 0 2 19C2 31.5 20 51 20 51Z" fill="${colors.primary}"/>
@@ -33,7 +34,7 @@ const settle = (lat, lng) => {
   clearTimeout(timer);
   timer = setTimeout(() => lookup(lat, lng), 500);
 };
-const lookupFailed = (lat, lng) => send({ type: 'address', lat, lng, address: '', area: '' });
+const lookupFailed = (lat, lng) => send({ type: 'address', lat, lng, address: '', area: '', failed: true });
 // Drops "Armenia, Yerevan, " so the address starts with the street.
 const shorten = (s) => s.replace(/^(Armenia|Армения|Հայաստան),\\s*/i, '').replace(/^(Yerevan|Ереван|Երևան),\\s*/i, '');
 window.addEventListener('message', (e) => {

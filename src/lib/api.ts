@@ -91,16 +91,30 @@ export const api = {
   config: () => request<AppConfig>('GET', '/config'),
 
   /** The day's start times and which ones have a free cleaner for this job. */
-  slots: (q: { date: string; size: ApartmentSize | null; deep: boolean; windows: boolean; district: District | null }) => {
+  /** `exclude`: the order being moved, so it doesn't hold a cleaner against itself. */
+  slots: (q: {
+    date: string;
+    size: ApartmentSize | null;
+    deep: boolean;
+    windows: boolean;
+    district: District | null;
+    exclude?: number;
+  }) => {
     const params = new URLSearchParams({ date: q.date, deep: q.deep ? '1' : '0', windows: q.windows ? '1' : '0' });
     if (q.size) params.set('size', q.size);
     if (q.district) params.set('district', q.district);
+    if (q.exclude) params.set('exclude', String(q.exclude));
     return request<SlotsResponse>('GET', `/slots?${params}`);
   },
   createOrder: (body: CreateOrderBody) => request<OrderDetail>('POST', '/orders', body),
   listOrders: () => request<OrderSummary[]>('GET', '/orders'),
   getOrder: (id: number) => request<OrderDetail>('GET', `/orders/${id}`),
   cancelOrder: (id: number) => request<OrderDetail>('POST', `/orders/${id}/cancel`),
+  /** Moves the order to another time. Fails with `slot_unavailable` or `card_price_change`. */
+  rescheduleOrder: (id: number, scheduledAt: string) =>
+    request<OrderDetail>('POST', `/orders/${id}/reschedule`, { scheduledAt }),
+  /** Stops the repeat booking this order belongs to. */
+  stopRepeat: (id: number) => request<OrderDetail>('POST', `/orders/${id}/repeat/stop`),
   rateOrder: (id: number, stars: number, comment: string) =>
     request<OrderDetail>('POST', `/orders/${id}/rating`, { stars, comment }),
   /** Starts a card payment; returns the payment page to open. */

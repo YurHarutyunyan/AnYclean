@@ -5,6 +5,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 import { useTranslation } from 'react-i18next';
 
 import { Text } from '@/components/Text';
+import { FREE_CANCEL_HOURS, isLateChange, REPEAT_CREATE_DAYS_AHEAD } from '@shared/policy';
 import { formatAMD } from '@shared/pricing';
 import { CANCELLABLE, isFinal, type OrderDetail, STATUS_FLOW } from '@shared/types';
 import { Button } from '@/components/Button';
@@ -174,7 +175,24 @@ export default function OrderStatus() {
 
       {!paymentDue ? <PaymentCard order={order} onPaid={load} /> : null}
 
-      {CANCELLABLE.includes(order.status) ? <CancelButton orderId={order.id} onCancelled={setOrder} /> : null}
+      {order.repeat ? <RepeatCard order={order} onChanged={setOrder} /> : null}
+
+      {CANCELLABLE.includes(order.status) ? (
+        <Button
+          label={t('reschedule.open')}
+          variant="secondary"
+          icon="calendar"
+          onPress={() => router.push({ pathname: '/order/reschedule', params: { id: String(order.id) } })}
+        />
+      ) : null}
+      {final ? (
+        <Button
+          label={t('status.bookAgain')}
+          icon="repeat"
+          onPress={() => router.push({ pathname: '/order/new', params: { from: String(order.id) } })}
+        />
+      ) : null}
+      {CANCELLABLE.includes(order.status) ? <CancelButton order={order} onCancelled={setOrder} /> : null}
       <Button label={t('status.home')} variant="secondary" icon="home" onPress={() => router.dismissTo('/')} />
     </ScrollView>
   );
@@ -289,8 +307,9 @@ function PaymentNote({ icon, color, text }: { icon: 'cash' | 'card' | 'checkCirc
   );
 }
 
+/** When the order reached this status. Moving the order to another time isn't a new step of the progress. */
 function eventTime(order: OrderDetail, status: OrderDetail['status']): string | undefined {
-  return order.events.findLast((e) => e.status === status)?.at;
+  return order.events.findLast((e) => e.status === status && e.kind !== 'rescheduled')?.at;
 }
 
 function Elapsed({ since }: { since?: string }) {
@@ -362,8 +381,66 @@ function DetailRow({
   );
 }
 
-/** Two taps to cancel, without a native dialog (Alert isn't available on web). */
-function CancelButton({ orderId, onCancelled }: { orderId: number; onCancelled: (o: OrderDetail) => void }) {
+/** Repeat booking: how often, the next cleaning, and stopping it (two taps, like cancelling). */
+function RepeatCard({ order, onChanged }: { order: OrderDetail; onChanged: (o: OrderDetail) => void }) {
+  const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const repeat = order.repeat!;
+
+  const stop = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      onChanged(await api.stopRepeat(order.id));
+      successFeedback();
+    } catch (err) {
+      setError(errorMessage(t, err));
+    } finally {
+      setLoading(false);
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <Card style={{ gap: spacing.md }}>
+      <View style={styles.row}>
+        <IconBadge name="repeat" tone={repeat.active ? 'solid' : 'soft'} />
+        <View style={styles.flex}>
+          <Text style={styles.label}>{t(`repeat.every${repeat.everyDays}Long`)}</Text>
+          <Text style={styles.sub}>
+            {repeat.active
+              ? t('repeat.next', { when: formatDateTime(t, repeat.nextAt), count: REPEAT_CREATE_DAYS_AHEAD })
+              : t('repeat.stopped')}
+          </Text>
+        </View>
+      </View>
+      {error ? (
+        <Text style={styles.errorLeft} accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
+      {!repeat.active ? null : confirming ? (
+        <>
+          <Text style={styles.value}>{t('repeat.stopConfirm')}</Text>
+          <View style={styles.row}>
+            <Button label={t('repeat.keep')} variant="secondary" onPress={() => setConfirming(false)} style={styles.flex} />
+            <Button label={t('repeat.stopYes')} onPress={stop} loading={loading} style={[styles.flex, styles.danger]} />
+          </View>
+        </>
+      ) : (
+        <Pressable accessibilityRole="button" onPress={() => setConfirming(true)} style={styles.cancelLink}>
+          <Text style={styles.cancelText}>{t('repeat.stop')}</Text>
+        </Pressable>
+      )}
+    </Card>
+  );
+}
+
+/** Two taps to cancel, without a native dialog (Alert isn't available on web). Says whether it's still free. */
+function CancelButton({ order, onCancelled }: { order: OrderDetail; onCancelled: (o: OrderDetail) => void }) {
+  const orderId = order.id;
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -394,6 +471,14 @@ function CancelButton({ orderId, onCancelled }: { orderId: number; onCancelled: 
   return (
     <Card style={{ gap: spacing.md }}>
       <Text style={styles.label}>{t('status.cancelConfirm')}</Text>
+      {isLateChange(order) ? (
+        <View style={styles.lateNote}>
+          <Icon name="info" size={18} color={colors.amber} />
+          <Text style={styles.lateNoteText}>{t('status.cancelLate', { count: FREE_CANCEL_HOURS })}</Text>
+        </View>
+      ) : (
+        <Text style={styles.sub}>{t('status.cancelFree', { count: FREE_CANCEL_HOURS })}</Text>
+      )}
       <View style={styles.row}>
         <Button label={t('status.keep')} variant="secondary" onPress={() => setConfirming(false)} style={styles.flex} />
         <Button label={t('status.cancelYes')} onPress={cancel} loading={loading} style={[styles.flex, styles.danger]} />
@@ -545,6 +630,16 @@ const styles = StyleSheet.create({
   cancelLink: { minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   cancelText: { color: colors.danger, fontSize: font.md, fontWeight: '600' },
   danger: { backgroundColor: colors.danger },
+  lateNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.amberSoft,
+    ...continuous,
+  },
+  lateNoteText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.text },
   stars: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs },
   star: { width: TOUCH_TARGET + 4, height: TOUCH_TARGET + 4, alignItems: 'center', justifyContent: 'center' },
 });

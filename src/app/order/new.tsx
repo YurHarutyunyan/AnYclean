@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -16,25 +16,26 @@ import {
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
 import { DISTRICT_NAMES } from '@shared/districts';
+import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
 import type { PaymentMethod } from '@shared/types';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
 import { PhotoStrip } from '@/components/PhotoStrip';
+import { SlotPicker } from '@/components/SlotPicker';
 import { Card, Chip, Field, IconBadge, Section } from '@/components/ui';
 import { INCLUDED_SERVICES } from '@/data/catalog';
 import { api, ApiError, type PhotoFile } from '@/lib/api';
-import { isWeekend, slotsFor, slotToISO, upcomingDates } from '@/lib/dates';
-import { useSlots } from '@/lib/useSlots';
+import { bookableDates, isWeekend, slotToISO } from '@/lib/dates';
 import { errorMessage } from '@/lib/errorMessage';
 import { selectionFeedback } from '@/lib/haptics';
-import { useDayLabel } from '@/lib/useDayLabel';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
 export default function NewOrder() {
   const { t, i18n } = useTranslation();
-  const dayLabel = useDayLabel();
+  // `from`: "Book again" on a finished order fills the form with that order's address and job.
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const place = usePickedPlace((s) => s.place);
   const setPlace = usePickedPlace((s) => s.set);
 
@@ -43,9 +44,11 @@ export default function NewOrder() {
   const [payment, setPayment] = useState<PaymentMethod>('cash');
   const [cardAvailable, setCardAvailable] = useState(false);
   const [asap, setAsap] = useState(true);
-  const dates = useMemo(() => upcomingDates().filter((d) => slotsFor(d).some((s) => s.available)), []);
-  const [date, setDate] = useState(dates[0]);
+  const [date, setDate] = useState(() => bookableDates()[0]);
   const [time, setTime] = useState<string | null>(null);
+  const [repeat, setRepeat] = useState<RepeatEvery | null>(null);
+  // Bumped to ask for free times again after the server said the picked one was just taken.
+  const [slotsRefresh, setSlotsRefresh] = useState(0);
   const [size, setSize] = useState<ApartmentSize | null>(null);
   const [addons, setAddons] = useState<Addons>({ deep: false, windows: false });
   const [notes, setNotes] = useState('');
@@ -56,21 +59,31 @@ export default function NewOrder() {
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
-
-  // Free cleaners for this day and job come from the server; too-soon slots are closed here as well.
-  // If the server can't be asked, every not-too-soon slot stays open: the server still checks on submit.
+  // A card order copied by "Book again" turns into cash when card payments are off.
+  const paymentMethod: PaymentMethod = cardAvailable ? payment : 'cash';
   const district = place?.district ?? null;
-  const freeSlots = useSlots(
-    asap ? null : { date, size, deep: addons.deep, windows: addons.windows, district },
-  );
-  const slots = slotsFor(date).map((s) => {
-    if (freeSlots.failed) return s;
-    const free = freeSlots.slots?.find((f) => f.time === s.time)?.available ?? false;
-    return { ...s, available: s.available && free };
-  });
-  const noSlots = !asap && !freeSlots.loading && !slots.some((s) => s.available);
-  // A picked time that is no longer free (another day, a longer job, another district) is dropped.
-  if (time && !asap && !freeSlots.loading && !slots.find((s) => s.time === time)?.available) setTime(null);
+
+  useEffect(() => {
+    if (!from) return;
+    let current = true;
+    api
+      .getOrder(Number(from))
+      .then((o) => {
+        if (!current) return;
+        if (o.location) setPlace({ location: o.location, address: o.address, district: o.district });
+        setAddress(o.address);
+        setSize(o.apartmentSize);
+        setAddons({ deep: o.deep, windows: o.windows });
+        setNotes(o.notes);
+        setPayment(o.paymentMethod);
+        // Booking the same cleaning again is the moment to make it a repeat, which needs a time.
+        setAsap(false);
+      })
+      .catch(() => {}); // Nothing filled in: the client fills the form as usual.
+    return () => {
+      current = false;
+    };
+  }, [from, setPlace]);
 
   useEffect(() => {
     api
@@ -91,14 +104,6 @@ export default function NewOrder() {
   const toggleAddon = (id: keyof Addons, on: boolean) => {
     selectionFeedback();
     setAddons({ ...addons, [id]: on });
-  };
-  const chooseDate = (d: string) => {
-    setDate(d);
-    if (time && !slotsFor(d).find((s) => s.time === time)?.available) setTime(null);
-  };
-  const retrySlots = () => {
-    selectionFeedback();
-    freeSlots.retry();
   };
 
   const missing = !size
@@ -123,7 +128,8 @@ export default function NewOrder() {
         deep: addons.deep,
         windows: addons.windows,
         notes: notes.trim(),
-        paymentMethod: payment,
+        paymentMethod,
+        repeatEvery: asap ? null : repeat,
       });
       // Photos are a bonus: the order already exists, so a failed upload doesn't block it (the order screen says so).
       let photosFailed = false;
@@ -138,7 +144,7 @@ export default function NewOrder() {
         pathname: '/order/[id]',
         params: {
           id: String(order.id),
-          ...(payment === 'card' ? { pay: '1' } : {}),
+          ...(paymentMethod === 'card' ? { pay: '1' } : {}),
           ...(photosFailed ? { photos: 'failed' } : {}),
         },
       });
@@ -146,7 +152,7 @@ export default function NewOrder() {
       // Someone took the time meanwhile: show what is free now.
       if (err instanceof ApiError && err.code === 'slot_unavailable') {
         setTime(null);
-        freeSlots.retry();
+        setSlotsRefresh((n) => n + 1);
       }
       setError(errorMessage(t, err));
       setSubmitting(false);
@@ -155,7 +161,7 @@ export default function NewOrder() {
 
   return (
     <FormScreen
-      title={t('order.title')}
+      title={from ? t('order.titleAgain') : t('order.title')}
       submitLabel={t('order.submitNoPrice')}
       onSubmit={submit}
       submitDisabled={!!missing}
@@ -223,52 +229,31 @@ export default function NewOrder() {
           <Text style={styles.note}>{t('order.asapHint')}</Text>
         ) : (
           <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dates}>
-              {dates.map((d) => (
-                <Chip
-                  key={d}
-                  sublabel={dayLabel.weekday(d)}
-                  label={dayLabel.short(d)}
-                  selected={d === date}
-                  onPress={() => chooseDate(d)}
-                />
-              ))}
-            </ScrollView>
-            <View style={styles.slots}>
-              {slots.map((s) => (
-                <View key={s.time} style={styles.slot}>
-                  <Chip
-                    label={s.time}
-                    selected={s.time === time}
-                    disabled={!s.available}
-                    onPress={() => setTime(s.time)}
-                  />
-                </View>
-              ))}
-            </View>
-            {freeSlots.loading ? (
-              <Text style={styles.note} accessibilityLiveRegion="polite">
-                {t('order.slotsLoading')}
-              </Text>
-            ) : freeSlots.failed ? (
+            <SlotPicker
+              date={date}
+              onDateChange={setDate}
+              time={time}
+              onTimeChange={setTime}
+              job={{ size, deep: addons.deep, windows: addons.windows, district }}
+              refreshKey={slotsRefresh}
+              noSlotsText={t('order.noSlots')}
+            />
+            <View style={styles.repeat}>
+              <Text style={styles.label}>{t('repeat.title')}</Text>
               <View style={styles.row}>
-                <Text style={[styles.note, styles.flex]} accessibilityLiveRegion="polite">
-                  {t('order.slotsError')}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={retrySlots}
-                  hitSlop={spacing.sm}
-                  style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
-                >
-                  <Text style={styles.pinAction}>{t('order.slotsRetry')}</Text>
-                </Pressable>
+                <View style={styles.flex}>
+                  <Chip label={t('repeat.once')} selected={repeat === null} onPress={() => setRepeat(null)} />
+                </View>
+                {REPEAT_EVERY_DAYS.map((n) => (
+                  <View key={n} style={styles.flex}>
+                    <Chip label={t(`repeat.every${n}`)} selected={repeat === n} onPress={() => setRepeat(n)} />
+                  </View>
+                ))}
               </View>
-            ) : noSlots ? (
-              <Text style={styles.note} accessibilityLiveRegion="polite">
-                {t('order.noSlots')}
-              </Text>
-            ) : null}
+              {repeat ? (
+                <Text style={styles.note}>{t('repeat.hint', { count: REPEAT_CREATE_DAYS_AHEAD })}</Text>
+              ) : null}
+            </View>
           </>
         )}
         {(!asap && isWeekend(date)) || (price?.weekendSurcharge ?? 0) > 0 ? (
@@ -367,14 +352,14 @@ export default function NewOrder() {
         {cardAvailable ? (
           <View style={styles.row}>
             <View style={styles.flex}>
-              <Chip label={t('payment.cash')} selected={payment === 'cash'} onPress={() => setPayment('cash')} />
+              <Chip label={t('payment.cash')} selected={paymentMethod === 'cash'} onPress={() => setPayment('cash')} />
             </View>
             <View style={styles.flex}>
-              <Chip label={t('payment.card')} selected={payment === 'card'} onPress={() => setPayment('card')} />
+              <Chip label={t('payment.card')} selected={paymentMethod === 'card'} onPress={() => setPayment('card')} />
             </View>
           </View>
         ) : null}
-        <Text style={styles.note}>{payment === 'card' ? t('payment.cardNote') : t('order.paymentNote')}</Text>
+        <Text style={styles.note}>{paymentMethod === 'card' ? t('payment.cardNote') : t('order.paymentNote')}</Text>
       </Section>
     </FormScreen>
   );
@@ -384,9 +369,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pressed: { opacity: 0.7 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  dates: { gap: spacing.sm, paddingVertical: 2 },
-  slots: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -spacing.xs },
-  slot: { width: '33.333%', padding: spacing.xs },
+  repeat: { gap: spacing.sm, marginTop: spacing.sm },
   note: { fontSize: font.sm, color: colors.textMuted, lineHeight: 18 },
   label: { fontSize: font.md, fontWeight: '600', color: colors.text },
   sub: { fontSize: font.sm, color: colors.textMuted, marginTop: 2 },
@@ -415,7 +398,6 @@ const styles = StyleSheet.create({
   },
   pinRowSet: { borderStyle: 'solid', borderWidth: 1, borderColor: colors.border },
   pinAction: { fontSize: font.sm, fontWeight: '600', color: colors.primary },
-  retry: { minHeight: TOUCH_TARGET, justifyContent: 'center' },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   priceCalc: { fontSize: font.sm, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   priceTotal: { fontSize: font.xl, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },

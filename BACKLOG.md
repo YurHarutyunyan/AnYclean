@@ -217,7 +217,8 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | H11 | Automatic dispatch: offer a new order to the nearest free cleaner (home pin), one at a time, 3 → 25 km | developer | done |
 | H12 | Cleaner's home pin ("where you start from"), needed to apply | developer | done |
 | H13 | Order form: "Use my current location"; the map also finds the town (saved on the order) | developer | done |
-| H14 | Live cleaner location while on duty (instead of the home pin) | developer | todo (owner chose the home pin for now) |
+| H14 | Live cleaner location while on duty, for dispatch (instead of the home pin) | developer | todo (owner chose the home pin for now) |
+| H15 | Client sees the cleaner on the way: map + estimated minutes; her phone shares location in the background | developer | done |
 
 **H notes.** Details are in `server/README.md` (Sign-in; Cleaners: "Cleaners in the app", "Verification").
 Decisions taken: password sign-ups don't prove the phone (a Telegram code later takes the account back);

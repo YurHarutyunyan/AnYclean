@@ -275,6 +275,8 @@ background location, card numbers.
 | Session token | SecureStore on the phone, SHA-256 hash on the server | Keep you signed in | Yes | No |
 | Cleaner applicants only: selfie, ID photos, kit photo | `cleaner_documents`, `/cleaner/documents/:kind` (camera) | Check who the applicant is before she works in people's homes | Yes | Dispatchers only; kept while she works with us, deleted on rejection or account deletion |
 | Cleaner applicants only: areas, free times, a note about herself, kit list | `cleaners`, `cleaner_periods`, `/cleaner/*` | Offer her jobs where and when she can work | Yes | Dispatchers only |
+| Cleaners only: home pin | `cleaners.home_lat/home_lng`, `/cleaner/home` | Offer her the nearest jobs | Yes | Dispatchers only |
+| Cleaners only: live location on the way (also in the background) | `orders.cleaner_lat/lng`, `/cleaner/position`; only between "I'm on my way" and "Start cleaning", latest position only | Show the client where she is and when she'll arrive | Yes | That order's client sees it |
 | Expo push token | `push_tokens`, `/push` (only after the user allows notifications) | Order status notifications | Yes | Expo and Apple/Google push services deliver the notification |
 | Crash reports (only with `EXPO_PUBLIC_SENTRY_DSN`) | `src/lib/errorTracking.ts` (Sentry), personal data scrubbed | App stability | No (no user id is sent) | Sentry (service provider) |
 | IP addresses in server logs | Reverse proxy / server logs, kept briefly | Security, abuse limits | Not used to identify | No |
@@ -293,7 +295,7 @@ Tracking: **No** (no data is used for tracking, no third-party ads or data broke
 | Contact Info › Name | Yes | Yes | No | App Functionality |
 | Contact Info › Phone Number | Yes | Yes | No | App Functionality |
 | Contact Info › Physical Address | Yes | Yes | No | App Functionality |
-| Location › Precise Location | Yes (the map pin) | Yes | No | App Functionality |
+| Location › Precise Location | Yes (the map pin; cleaners: home pin and location on the way, also in the background) | Yes | No | App Functionality |
 | User Content › Photos or Videos | Yes (optional for clients; cleaner applicants' selfie, ID and kit photos) | Yes | No | App Functionality; for applicants also "Other Purposes" (identity check) [confirm] |
 | User Content › Other User Content (notes, rating comments) | Yes | Yes | No | App Functionality |
 | Purchases › Purchase History (orders, amounts) | Yes | Yes | No | App Functionality |
@@ -327,7 +329,7 @@ General answers:
 | Personal info › Phone number | Yes | No | Required | App functionality, Account management, Fraud prevention/security (code limits) |
 | Personal info › Address | Yes | No | Required | App functionality |
 | Personal info › User IDs | Yes | No | Required | Account management |
-| Location › Precise location | Yes | No | Optional (the pin and "Find me" are optional) | App functionality |
+| Location › Precise location | Yes (cleaners: also in the background, only on the way to a client) | No | Optional (the pin and "Find me" are optional) | App functionality |
 | Location › Approximate location | No (the district is derived from the pin; declare only if you prefer to be broad) | | | |
 | Photos and videos › Photos | Yes | No | Optional (required only to apply as a cleaner) | App functionality; Fraud prevention, security, and compliance (applicants' ID check) |
 | Personal info › Other info (ID document, via its photo) | Yes, cleaner applicants only [confirm] | No | Optional | Fraud prevention, security, and compliance |
@@ -337,6 +339,11 @@ General answers:
 | App info and performance (crash logs, diagnostics) | No while the build has no `EXPO_PUBLIC_SENTRY_DSN` (B9). With it: Crash logs and Diagnostics **Yes** | No (Sentry is a service provider) | Required | Analytics (app stability) |
 | Device or other IDs (Expo push token) | Yes | No (Expo, Apple and Google deliver it as service providers) | Optional (only if notifications are allowed) | App functionality |
 | Messages, Contacts, Calendar, Health, Web browsing, Audio, Files | No | | | |
+
+Background location (cleaners): Google Play asks for a **location permissions declaration** and a short video
+of the feature (a cleaner taps "I'm on my way", the client sees her on the map) [owner: record it on a test
+build]; Apple reviews the "Always" permission text in `app.json` (`locationAlwaysAndWhenInUsePermission`). The app
+asks for it only when a cleaner first goes on her way; clients are never asked.
 
 Ephemeral processing: GPS coordinates from "Find me" only move the map; the stored item is the pin the
 user confirms, which is why Precise location is declared as collected.

@@ -16,6 +16,7 @@ import {
   type OrderStatus,
   REQUIRED_DOCUMENTS,
 } from '../../../shared/types';
+import type { ClientAccount } from '../services/clients';
 import type { Dispatcher } from '../services/dispatchers';
 import type {
   CleanerOption,
@@ -241,6 +242,7 @@ export function layout(title: string, body: Html, flash?: string, { nav = true }
                   <a href="/admin/cash">Cash</a>
                   <a href="/admin/earnings">Earnings</a>
                   <a href="/admin/cleaners">Cleaners</a>
+                  <a href="/admin/clients">Clients</a>
                   <a href="/admin/dispatchers">Dispatchers</a>
                   <form class="inline" method="post" action="/admin/logout"><button>Log out</button></form>`
               : ''
@@ -419,7 +421,10 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
                 : ''
             }
             <dt>Client</dt>
-            <dd>${o.clientName} · <a href="tel:${o.clientPhone}">${o.clientPhone}</a></dd>
+            <dd>
+              ${o.clientName} · <a href="tel:${o.clientPhone}">${o.clientPhone}</a> ·
+              <a href="/admin/clients?phone=${encodeURIComponent(o.clientPhone)}">account</a>
+            </dd>
             <dt>Cleaner</dt>
             <dd>
               ${o.cleaner ? html`${o.cleaner.name} · <a href="tel:${o.cleaner.phone}">${o.cleaner.phone}</a>` : html`<span class="muted">not assigned</span>`}
@@ -1010,6 +1015,47 @@ export function earningsPage(
 }
 
 const DONE_MESSAGES: Record<string, string> = { added: 'Dispatcher added.', password: 'Password changed.' };
+
+/** Look up a client by phone; set a new password for one who forgot theirs and can't get a Telegram code. */
+export function clientsPage(phone: string, client: ClientAccount | null, flash?: string, done?: string): Html {
+  return layout(
+    'Clients',
+    html`<h1>Clients</h1>
+      ${done === 'client_password' ? html`<p class="ok">New password set. Tell it to the client; they were signed out everywhere.</p>` : ''}
+      <form method="get" action="/admin/clients" class="card" style="display:flex; gap:8px; flex-wrap:wrap">
+        <input name="phone" value="${phone}" placeholder="Phone, e.g. 091 234567" required />
+        <button>Find</button>
+      </form>
+      ${
+        !phone
+          ? ''
+          : !client
+            ? html`<p class="muted">No account with this number.</p>`
+            : html`<div class="card">
+                <h2 style="margin-top:0">${client.name}</h2>
+                <p>
+                  <a href="tel:${client.phone}">${client.phone}</a> · since ${appliedFormat.format(new Date(client.createdAt))}
+                  · <a href="/admin/orders?status=all&q=${encodeURIComponent(client.phone)}">${client.orders} orders</a>
+                  (${client.openOrders} open)
+                </p>
+                <p class="muted">
+                  ${client.phoneVerified ? 'Phone proved with a Telegram code.' : 'Signed up with a password: the phone was never proved.'}
+                  ${client.hasPassword ? 'Has a password.' : 'No password: signs in with Telegram codes.'}
+                </p>
+                <form method="post" action="/admin/clients/${client.id}/password" style="display:flex; gap:8px; flex-wrap:wrap">
+                  <input type="hidden" name="phone" value="${phone}" />
+                  <input name="password" placeholder="New password, at least 8 characters" minlength="8" required />
+                  <button>Set new password</button>
+                </form>
+                <p class="muted">
+                  Only for someone who called from this number and forgot the password. They are signed out
+                  everywhere; read the new password to them and ask them to change it in Account.
+                </p>
+              </div>`
+      }`,
+    flash,
+  );
+}
 
 export function dispatchersPage(
   dispatchers: (Dispatcher & { createdAt: string })[],

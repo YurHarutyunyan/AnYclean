@@ -78,6 +78,10 @@ npm run dispatch -- status <orderId> on_the_way|in_progress|done|cancelled
 npm run dispatch -- set-password <login> <password>   # reset a forgotten panel password (adds the login if new)
 ```
 
+**Clients page.** `/admin/clients?phone=…` finds a client account by phone (orders, whether it has a password,
+whether the phone was ever proved with a code) and lets a dispatcher set a new password for someone who called
+from that number and forgot theirs (at least 8 characters; every session of the account ends).
+
 ## Cleaners: districts, hours, reminders
 
 Each cleaner has the districts she works in and her weekly hours (cleaner page in the panel). Suggestions put

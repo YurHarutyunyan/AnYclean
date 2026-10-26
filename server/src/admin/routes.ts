@@ -46,11 +46,13 @@ import {
 } from '../services/orders';
 import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
 import { approveApplication, documentKey, rejectApplication } from '../services/cleanerSelf';
+import { findClient, setClientPassword } from '../services/clients';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
   cashPage,
   cleanerPage,
   cleanersPage,
+  clientsPage,
   dispatchersPage,
   earningsPage,
   loginPage,
@@ -67,6 +69,7 @@ const ERRORS: Record<string, string> = {
   invalid_input: 'Please fill in all fields.',
   invalid_schedule: 'Each working day needs a start time before its end time.',
   not_pending: 'That application was already approved or rejected (the page may be out of date).',
+  weak_client_password: 'Client passwords need at least 8 characters.',
   verification_incomplete: 'She has not sent all verification photos yet (selfie, ID front and kit).',
   not_refund_due: 'This order has no refund waiting (it may already be marked refunded).',
   cash_not_due: 'There is no cash to receive for this order (it may already be marked received).',
@@ -375,6 +378,22 @@ export function adminRoutes(
         const { active } = await c.req.parseBody();
         setCleanerActive(c.var.db, cleanerId, active === '1');
         return c.redirect('/admin/cleaners', 303);
+      })
+      .get('/clients', (c) => {
+        const phone = c.req.query('phone')?.trim() ?? '';
+        return c.html(clientsPage(phone, phone ? findClient(c.var.db, phone) : null, flash(c), c.req.query('done')));
+      })
+      .post('/clients/:id/password', async (c) => {
+        const userId = id(c.req.param('id'));
+        const { password, phone } = await c.req.parseBody();
+        const back = `/admin/clients?phone=${encodeURIComponent(String(phone ?? ''))}`;
+        try {
+          await setClientPassword(c.var.db, userId, String(password ?? ''));
+        } catch (err) {
+          if (err instanceof HttpError && err.status !== 404) return c.redirect(`${back}&error=${err.code}`, 303);
+          throw err;
+        }
+        return c.redirect(`${back}&done=client_password`, 303);
       })
       .get('/dispatchers', (c) =>
         c.html(dispatchersPage(listDispatchers(c.var.db), c.var.dispatcher, flash(c), c.req.query('done'))),

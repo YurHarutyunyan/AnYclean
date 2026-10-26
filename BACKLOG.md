@@ -27,7 +27,7 @@ Status: `todo` · `doing` · `done` · `blocked (owner)`
 | B3 | Error tracking and uptime monitoring hooks (Sentry DSN optional via env) | developer | todo |
 | B4 | Store-ready app config: bundle ids, `eas.json` build profiles, version numbers | developer | done |
 | B5 | App icon and splash screen in the tuff/ink identity | designer | done |
-| B6 | Store listings: descriptions and screenshots in hy/ru/en | ui-ux, designer | todo |
+| B6 | Store listings: descriptions and screenshots in hy/ru/en | ui-ux, designer | done |
 | B7 | Domain, VPS, Apple and Google developer accounts, Google 14-day closed test | owner | blocked (owner) |
 | B8 | `npm run remote` survives Expo tunnel drops (auto-restart Expo when its tunnel fails) | developer | done |
 
@@ -50,6 +50,17 @@ Owner steps left before the first build (part of B7):
 the hero illustration); `bash scripts/render-icons.sh` re-renders every PNG with headless Chrome and writes
 `assets/source/contact-sheet.png`. The splash is the mark on ink (`#262A55`) and stays up until fonts,
 language and session are loaded. Test the splash on a preview build: Expo Go and dev builds don't show it.
+
+**B6 notes.** `store/listing.md` has the name, subtitle, short and full description, keywords and 1.0 notes in
+hy/ru/en, the store fields, and the App Store privacy label and Google Play data-safety answers derived from the code.
+Screenshots: `store/screens/ios/` (1320×2868) and `store/screens/android/` (1080×1920), 5 each in hy and en,
+made from mocked web captures (`store/screens/src/capture.mjs`, then `render.sh`). App Store Connect has no
+Armenian locale: English primary plus Russian there; Armenian is the default on Google Play.
+Owner to confirm before submitting (marked [confirm] in the file): the prices (placeholders, shown in the
+screenshots too, so recapture if they change); card payment lines only once A3 is live; any claim about how
+cleaners are vetted and whether they bring supplies; support, contact and account-deletion URLs (Google needs a
+web page); whether cleaners are staff/contractors (decides "shared" on Google's form); a review account
+that can sign in without Telegram for Apple review (needs a small server switch).
 
 ## C. Legal and store requirements
 

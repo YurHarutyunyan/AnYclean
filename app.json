@@ -67,8 +67,7 @@
           "defaultChannel": "orders"
         }
       ],
-      "@sentry/react-native/expo",
-      "@sentry/react-native"
+      "@sentry/react-native/expo"
     ],
     "experiments": {
       "typedRoutes": true

@@ -8,7 +8,15 @@ export const PUSH_LANGUAGES = ['hy', 'ru', 'en'] as const;
 export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
 
 /** What happened to the order. Status changes made by the dispatcher, and the card payment's outcome. */
-export type PushEvent = 'assigned' | 'on_the_way' | 'in_progress' | 'done' | 'cancelled' | 'paid' | 'payment_failed';
+export type PushEvent =
+  | 'assigned'
+  | 'on_the_way'
+  | 'in_progress'
+  | 'done'
+  | 'cancelled'
+  | 'rescheduled'
+  | 'paid'
+  | 'payment_failed';
 
 /** The app's Android notification channel (created in src/lib/push.ts). */
 export const ANDROID_CHANNEL = 'orders';
@@ -103,6 +111,13 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
         `Ստիպված ենք եղել չեղարկել #${a.id} պատվերը։` +
         (a.refund ? ' Քարտով վճարած գումարը կվերադարձնենք։' : ' Կարող եք նոր պատվեր կատարել ցանկացած պահի։'),
     },
+    rescheduled: {
+      title: 'Ժամը փոխված է',
+      body: (a) =>
+        a.cleaner
+          ? `Պատվեր #${a.id}՝ հավաքարարը (${a.cleaner}) կգա նոր ժամին։`
+          : `Պատվեր #${a.id}՝ նոր ժամի համար հավաքարար ենք փնտրում։`,
+    },
     paid: { title: 'Վճարումը ստացված է', body: (a) => `#${a.id} պատվերը վճարված է քարտով։ Շնորհակալություն։` },
     payment_failed: {
       title: 'Վճարումը չանցավ',
@@ -123,6 +138,13 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
         `Нам пришлось отменить заказ №${a.id}.` +
         (a.refund ? ' Оплату картой мы вернём.' : ' Вы можете оформить новый заказ в любое время.'),
     },
+    rescheduled: {
+      title: 'Время изменено',
+      body: (a) =>
+        a.cleaner
+          ? `Заказ №${a.id}: ${a.cleaner} придёт в новое время.`
+          : `Заказ №${a.id}: ищем клинера на новое время.`,
+    },
     paid: { title: 'Оплата получена', body: (a) => `Заказ №${a.id} оплачен картой. Спасибо!` },
     payment_failed: {
       title: 'Оплата не прошла',
@@ -142,6 +164,13 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       body: (a) =>
         `We had to cancel order #${a.id}.` +
         (a.refund ? " We'll refund your card payment." : ' You can book again at any time.'),
+    },
+    rescheduled: {
+      title: 'Time changed',
+      body: (a) =>
+        a.cleaner
+          ? `Order #${a.id}: ${a.cleaner} will come at the new time.`
+          : `Order #${a.id}: we're finding a cleaner for the new time.`,
     },
     paid: { title: 'Payment received', body: (a) => `Order #${a.id} is paid by card. Thank you!` },
     payment_failed: {

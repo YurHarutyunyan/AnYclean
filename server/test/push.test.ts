@@ -7,6 +7,7 @@ import { deleteAccount } from '../src/services/account';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
 import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
 import { testProvider, type TestProvider } from '../src/services/payments';
+import { rescheduleOrder } from '../src/services/reschedule';
 import {
   checkReceipts,
   expoTransport,
@@ -236,6 +237,25 @@ describe('notifications on order changes', () => {
     const theirs = await newOrder();
     assert.equal((await call('POST', `/orders/${theirs}/cancel`, anna)).status, 200);
     assert.deepEqual(await delivered(), []);
+  });
+
+  it('says whether the cleaner stays when the client moves the order', async () => {
+    const hour = 3_600_000;
+    const later = (h: number) => new Date(Math.ceil(Date.now() / hour) * hour + h * hour).toISOString();
+    const kept = await newOrder();
+    assignCleaner(db, kept, addCleaner(db, 'Mariam', '+37493000000'));
+    const moving = await newOrder();
+    await delivered();
+
+    rescheduleOrder(db, 1, kept, later(72));
+    rescheduleOrder(db, 1, moving, later(96));
+    assert.deepEqual(
+      (await delivered()).map((m) => [m.title, m.body]),
+      [
+        ['Time changed', `Order #${kept}: Mariam will come at the new time.`],
+        ['Time changed', `Order #${moving}: we're finding a cleaner for the new time.`],
+      ],
+    );
   });
 
   it('promises a refund when a paid order is cancelled', async () => {

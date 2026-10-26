@@ -123,7 +123,9 @@ code…" while the code is checked. The map says when the address lookup failed 
 **E1 notes.** The client is notified (hy/ru/en, the app's language on that phone) when a cleaner is assigned (with
 her name), is on the way, starts, finishes (asks for a rating), when we cancel, and when a card payment goes
 through or fails; tapping opens the order. The app asks for permission once, after the first order (cash: right
-away; card: after the payment page). Repeat orders (D4) don't exist yet, so there's no "repeat order created" push.
+away; card: after the payment page). Moving an order (D3) sends "Time changed", saying whether the cleaner stays or a
+new one is being found. There is no "repeat order created" push yet: the scheduler creates repeat orders 7 days
+ahead, and the client hears about them when a cleaner is assigned.
 Details in `server/README.md` ("Push notifications").
 Owner steps:
 1. `npx eas-cli@latest init` (B4 step 2) writes `extra.eas.projectId` into `app.json`. Until then the app skips

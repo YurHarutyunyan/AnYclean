@@ -5,6 +5,7 @@ import { CANCELLABLE } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { addEvent, assertBookableTime, getClientRow, jobWindow } from './orders';
+import { notifyOrder } from './push';
 import { cleanerIsFree, slotAvailable } from './slots';
 
 export type RescheduleResult = 'unchanged' | 'kept_cleaner' | 'searching';
@@ -16,6 +17,7 @@ export type RescheduleResult = 'unchanged' | 'kept_cleaner' | 'searching';
  * Either way she must confirm again and gets a new reminder. The price follows the new time (weekend or not);
  * a card payment already made or started for the old amount can't change (`card_price_change`).
  * Moving less than FREE_CANCEL_HOURS before the old start is allowed but flagged "moved late" for the dispatcher.
+ * The client gets a push saying whether the cleaner stays or a new one is being found.
  */
 export function rescheduleOrder(
   db: DB,
@@ -71,5 +73,7 @@ export function rescheduleOrder(
     // The old start (null: it was "as soon as possible"), so the dispatcher sees what changed.
     addEvent(db, id, status, { kind: 'rescheduled', detail: r.scheduled_at });
   })();
+  // The client's other phones (and a record on this one) learn whether the cleaner stays or a new one is found.
+  notifyOrder(db, id, 'rescheduled');
   return keepCleaner ? 'kept_cleaner' : 'searching';
 }

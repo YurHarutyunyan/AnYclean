@@ -5,6 +5,7 @@ import type { RepeatEvery } from '../../shared/policy';
 import { createApp } from '../src/app';
 import { createSession } from '../src/auth';
 import { openDb, type DB } from '../src/db';
+import { scheduler } from '../src/scheduler';
 import { deleteAccount } from '../src/services/account';
 import {
   addCleaner,
@@ -273,6 +274,15 @@ describe('repeat bookings', () => {
     assert.equal(detail.repeat?.nextAt, iso(at('2026-11-17', 10)));
   });
 
+  it("runs in the server's 5-minute tick, before the reminders", async () => {
+    order(at(TUE, 10), { repeatEvery: 7 });
+    const silent = { name: 'test', send: async () => {} };
+    const tick = scheduler({ db, notifier: silent, photos: memoryPhotoStorage() });
+    await tick(new Date(at(TUE, 10)).getTime());
+    const created = db.prepare('SELECT scheduled_at FROM orders WHERE repeat_id IS NOT NULL ORDER BY id').all();
+    assert.deepEqual(created.at(-1), { scheduled_at: iso(at('2026-11-10', 10)) });
+  });
+
   it('creates the order even without a free cleaner, flagged for the dispatcher', () => {
     cleaner({ 1: [9, 18] }); // Mondays only
     order(at(TUE, 10), { repeatEvery: 7 });
@@ -402,5 +412,15 @@ describe('API', () => {
     const page = await (await client.get(`/admin/orders/${id}`)).text();
     assert.match(page, /Every week/);
     assert.match(page, /Late cancellation \(less than 24 h before\)/);
+  });
+
+  it('shows who changed the order and what the client moved in the history', async () => {
+    const id = order(at(day(5), 10), { now: new Date() });
+    rescheduleOrder(db, CLIENT, id, at(day(5), 15));
+    const client = await signedIn(app);
+    assert.equal((await client.post(`/admin/orders/${id}/status`, { status: 'cancelled' })).status, 303);
+    const page = await (await client.get(`/admin/orders/${id}`)).text();
+    assert.match(page, /Moved by the client from .*: needs a cleaner again/);
+    assert.match(page, /Cancelled <span class="muted">· [^<]* · by admin/);
   });
 });

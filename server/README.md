@@ -142,7 +142,8 @@ belongs to whoever signed in on it last.
 
 The client is told, in each phone's language, when a cleaner is assigned (with her name, also on reassigning), is on
 the way, starts, finishes (asking for a rating), when the dispatcher cancels the order (not when the client does),
-and when a card payment goes through or fails. Tapping opens the order. Sending goes through the
+when the client moves the order (whether the cleaner stays or a new one is being found), and when a card payment goes
+through or fails. Tapping opens the order. Sending goes through the
 [Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/) in the background (batches of
 100); a failed push is only logged. Tokens Expo reports as `DeviceNotRegistered` (app uninstalled) are dropped, at
 once from the ticket or from the delivery receipt checked every 15 minutes.

@@ -1,20 +1,19 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { FREE_CANCEL_HOURS, isLateChange } from '@shared/policy';
 import { calculatePrice, formatAMD } from '@shared/pricing';
 import { CANCELLABLE, type OrderDetail } from '@shared/types';
-import { Button } from '@/components/Button';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon, type IconName } from '@/components/Icon';
 import { SlotPicker } from '@/components/SlotPicker';
 import { Text } from '@/components/Text';
+import { DetailSkeleton, ErrorState } from '@/components/states';
 import { Section } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { bookableDates, slotOf, slotToISO } from '@/lib/dates';
-import { errorMessage } from '@/lib/errorMessage';
 import { successFeedback } from '@/lib/haptics';
 import { formatWhen } from '@/lib/orderFormat';
 import { useDayLabel } from '@/lib/useDayLabel';
@@ -26,12 +25,12 @@ export default function Reschedule() {
   const dayLabel = useDayLabel();
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const [order, setOrder] = useState<OrderDetail | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [date, setDate] = useState(() => bookableDates()[0]);
   const [time, setTime] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   const [attempt, setAttempt] = useState(0);
 
@@ -45,7 +44,7 @@ export default function Reschedule() {
         const day = o.scheduledAt ? slotOf(o.scheduledAt).date : null;
         if (day && bookableDates().includes(day)) setDate(day);
       },
-      (err) => current && setLoadError(errorMessage(t, err)),
+      (err) => current && setLoadError(err),
     );
     return () => {
       current = false;
@@ -59,17 +58,10 @@ export default function Reschedule() {
 
   if (!order) {
     return (
-      <View style={styles.center}>
+      <ScrollView contentContainerStyle={styles.loading} contentInsetAdjustmentBehavior="automatic">
         <Stack.Screen options={{ title: t('reschedule.title') }} />
-        {loadError ? (
-          <>
-            <Text style={styles.error}>{loadError}</Text>
-            <Button label={t('common.retry')} variant="secondary" onPress={load} />
-          </>
-        ) : (
-          <ActivityIndicator color={colors.primary} size="large" />
-        )}
-      </View>
+        {loadError ? <ErrorState error={loadError} onRetry={load} /> : <DetailSkeleton />}
+      </ScrollView>
     );
   }
 
@@ -97,7 +89,7 @@ export default function Reschedule() {
         setTime(null);
         setRefresh((n) => n + 1);
       }
-      setError(errorMessage(t, err));
+      setError(err);
       setSaving(false);
     }
   };
@@ -109,15 +101,15 @@ export default function Reschedule() {
       onSubmit={submit}
       submitDisabled={!changeable || !time || unchanged}
       submitLoading={saving}
+      error={error}
       hint={
-        error ??
-        (!changeable
+        !changeable
           ? t('errors.invalid_transition')
           : !time
             ? t('order.needTime')
             : unchanged
               ? t('reschedule.sameTime')
-              : undefined)
+              : undefined
       }
       footerExtra={
         newPrice && newPrice.total !== order.total ? (
@@ -168,8 +160,7 @@ function Note({ icon, text, warn }: { icon: IconName; text: string; warn?: boole
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xl },
-  error: { color: colors.danger, fontSize: font.sm, textAlign: 'center' },
+  loading: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   current: { fontSize: font.lg, fontWeight: '600', color: colors.text },
   note: { fontSize: font.sm, color: colors.textMuted, lineHeight: 18 },
   notes: { gap: spacing.sm, marginTop: -spacing.lg },

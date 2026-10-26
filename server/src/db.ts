@@ -208,6 +208,11 @@ CREATE INDEX repeat_schedules_due ON repeat_schedules(active, next_at);
 ALTER TABLE orders ADD COLUMN repeat_id INTEGER REFERENCES repeat_schedules(id) ON DELETE SET NULL;
 ALTER TABLE orders ADD COLUMN repeat_no_capacity INTEGER NOT NULL DEFAULT 0;
 `,
+  // Sign-in with phone + password besides the Telegram code. Password sign-ups don't prove the phone is theirs:
+  // phone_verified = 0 until a Telegram code is entered for it. Every account so far was made with a code.
+  `
+ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 1;
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

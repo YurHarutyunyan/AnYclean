@@ -31,6 +31,7 @@ const ICONS = {
   card: { sf: 'creditcard', md: 'credit-card' },
   home: { sf: 'house.fill', md: 'home' },
   phone: { sf: 'phone.fill', md: 'phone' },
+  lock: { sf: 'lock.fill', md: 'lock' },
   star: { sf: 'star.fill', md: 'star' },
   starEmpty: { sf: 'star', md: 'star-border' },
   search: { sf: 'magnifyingglass', md: 'search' },

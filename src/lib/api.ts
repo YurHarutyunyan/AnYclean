@@ -83,6 +83,14 @@ export const api = {
   /** Signs in (or up, with a name) with the code. A new phone without a name fails with `name_required`. */
   verifyCode: (body: { phone: string; code: string; name?: string }) =>
     request<AuthResponse>('POST', '/auth/verify', body),
+  /**
+   * Signs in with phone + password, or signs up when `name` is given and the phone is new.
+   * A new phone without a name fails with `name_required`; a phone without a password with `password_not_set`.
+   */
+  passwordLogin: (body: { phone: string; password: string; name?: string }) =>
+    request<AuthResponse>('POST', '/auth/password/login', body),
+  /** Sets or changes the password of the signed-in account; the account's other sessions end. */
+  setPassword: (password: string) => request<{ user: User }>('POST', '/auth/password', { password }),
   logout: () => request<void>('POST', '/auth/logout'),
   me: () => request<{ user: User }>('GET', '/auth/me'),
   /** Deletes the account and its personal data. Fails with `active_order` while a cleaner is on an order. */

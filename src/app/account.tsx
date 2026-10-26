@@ -1,4 +1,4 @@
-// The signed-in client's account: who they are, the legal pages, signing out and deleting the account.
+// The signed-in client's account: who they are, their password, the legal pages, signing out and deleting the account.
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -8,8 +8,9 @@ import { Button } from '@/components/Button';
 import { Icon, type IconName } from '@/components/Icon';
 import { ErrorNotice } from '@/components/states';
 import { Text } from '@/components/Text';
-import { Card, IconBadge, Section } from '@/components/ui';
+import { Card, Field, IconBadge, Section } from '@/components/ui';
 import { type LegalDoc, openLegal } from '@/lib/legal';
+import { MIN_PASSWORD_LENGTH } from '@shared/validation';
 import { useAuth } from '@/store/authStore';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
@@ -39,6 +40,8 @@ export default function Account() {
         </View>
       </Card>
 
+      <PasswordSection />
+
       <Section title={t('account.documents')}>
         <View style={styles.group}>
           {DOCS.map(({ doc, icon }, i) => (
@@ -61,6 +64,96 @@ export default function Account() {
 
       <DeleteAccount />
     </ScrollView>
+  );
+}
+
+/** Sets or changes the password for signing in without a Telegram code. Opens in place, like the delete card. */
+function PasswordSection() {
+  const { t } = useTranslation();
+  const hasPassword = useAuth((s) => s.user?.hasPassword);
+  const setPassword = useAuth((s) => s.setPassword);
+  const [editing, setEditing] = useState(false);
+  const [password, setValue] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const tooShort = password.length < MIN_PASSWORD_LENGTH;
+
+  const save = async () => {
+    setSubmitted(true);
+    setError(null);
+    if (tooShort) return;
+    setLoading(true);
+    try {
+      await setPassword(password);
+      setEditing(false);
+      setValue('');
+      setSubmitted(false);
+      setSaved(true);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Section title={t('account.password')}>
+      {editing ? (
+        <Card style={styles.passwordForm}>
+          <Field
+            label={t('account.newPassword')}
+            value={password}
+            onChangeText={setValue}
+            error={submitted && tooShort ? t('errors.weak_password') : undefined}
+            hint={t('account.passwordFormHint', { count: MIN_PASSWORD_LENGTH })}
+            secureTextEntry
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="done"
+            onSubmitEditing={save}
+          />
+          <ErrorNotice error={error} />
+          <View style={styles.buttons}>
+            <Button
+              label={t('account.cancel')}
+              variant="secondary"
+              disabled={loading}
+              onPress={() => {
+                setEditing(false);
+                setValue('');
+                setSubmitted(false);
+                setError(null);
+              }}
+            />
+            <Button label={t('account.savePassword')} onPress={save} loading={loading} />
+          </View>
+        </Card>
+      ) : (
+        <View style={styles.group}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setSaved(false);
+              setEditing(true);
+            }}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <Icon name="lock" size={20} color={colors.textMuted} />
+            <View style={styles.flex}>
+              <Text style={styles.rowText}>{t(hasPassword ? 'account.changePassword' : 'account.setPassword')}</Text>
+              <Text style={styles.rowHint}>{t(saved ? 'account.passwordSaved' : 'account.passwordHint')}</Text>
+            </View>
+            <Icon name="chevronRight" size={20} color={colors.textMuted} />
+          </Pressable>
+        </View>
+      )}
+    </Section>
   );
 }
 
@@ -140,6 +233,8 @@ const styles = StyleSheet.create({
   },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowText: { flex: 1, fontSize: font.md, fontWeight: '500', color: colors.text },
+  rowHint: { fontSize: font.sm, color: colors.textMuted, marginTop: 2 },
+  passwordForm: { gap: spacing.md },
   pressed: { opacity: 0.7 },
   deleteArea: { gap: spacing.xs, marginTop: spacing.md },
   deleteLink: { minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },

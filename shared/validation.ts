@@ -13,3 +13,7 @@ export function isValidPhone(phone: string): boolean {
 }
 
 export const MIN_ADDRESS_LENGTH = 5;
+
+/** Client account passwords: at least this long (no other rules), at most MAX_PASSWORD_LENGTH. */
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 128;

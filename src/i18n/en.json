@@ -35,7 +35,14 @@
     "nameSubtitle": "So the cleaner knows who to ask for.",
     "createAccount": "Create account",
     "devCode": "Test mode: your code is {{code}}",
-    "consent": "By continuing you agree to the <terms>Terms</terms> and <privacy>Privacy policy</privacy>."
+    "consent": "By continuing you agree to the <terms>Terms</terms> and <privacy>Privacy policy</privacy>.",
+    "usePassword": "Sign in with password",
+    "useCode": "Sign in with a Telegram code",
+    "passwordSubtitle": "Enter your number and password. New here? Choose a password to create an account.",
+    "password": "Password",
+    "passwordHint_one": "At least {{count}} character",
+    "passwordHint_other": "At least {{count}} characters",
+    "continue": "Continue"
   },
   "home": {
     "hello": "Hello",
@@ -210,7 +217,13 @@
     "too_large": "Too much data in one go. Try again with less.",
     "active_order": "You have an order in progress. You can delete the account once it's finished.",
     "card_price_change": "This time costs a different amount from what you paid by card. Pick a time on the same kind of day (weekday or weekend).",
-    "repeat_needs_time": "Pick a time to repeat the cleaning."
+    "repeat_needs_time": "Pick a time to repeat the cleaning.",
+    "password_required": "Enter your password",
+    "weak_password": "The password must be at least 8 characters",
+    "wrong_password": "Wrong password. Try again, or sign in with a Telegram code.",
+    "password_not_set": "This number signs in with a Telegram code. After that you can set a password in Account.",
+    "too_many_password_tries": "Too many wrong passwords. Try again in an hour, or sign in with a Telegram code.",
+    "phone_taken": "This number already has an account. Sign in instead."
   },
   "account": {
     "title": "Account",
@@ -222,7 +235,17 @@
     "delete": "Delete account",
     "deleteTitle": "Delete your account?",
     "deleteText": "Your name, phone number, addresses and photos will be deleted. Orders still waiting for a cleaner will be cancelled. Past orders stay in our books without your details. This can't be undone.",
-    "keep": "Keep account"
+    "keep": "Keep account",
+    "password": "Password",
+    "setPassword": "Set a password",
+    "changePassword": "Change password",
+    "passwordHint": "Sign in without a Telegram code",
+    "passwordSaved": "Password saved. Other devices were signed out.",
+    "newPassword": "New password",
+    "passwordFormHint_one": "At least {{count}} character. Other devices will be signed out.",
+    "passwordFormHint_other": "At least {{count}} characters. Other devices will be signed out.",
+    "savePassword": "Save",
+    "cancel": "Cancel"
   },
   "a11y": {
     "increase": "Increase {{item}}",

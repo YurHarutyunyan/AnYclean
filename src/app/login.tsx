@@ -1,9 +1,10 @@
 // Sign-in and sign-up in one flow: phone number → code from Telegram → (name, for a new account).
+// Or, for people without Telegram: phone number + password → (name, for a new account).
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance } from 'react-native';
 import { Trans, useTranslation } from 'react-i18next';
 
-import { isValidPhone } from '@shared/validation';
+import { isValidPhone, MIN_PASSWORD_LENGTH } from '@shared/validation';
 import { AuthScreen } from '@/components/AuthScreen';
 import { Text } from '@/components/Text';
 import { CodeInput, Field } from '@/components/ui';
@@ -15,12 +16,16 @@ import { colors, font } from '@/theme';
 const CODE_LENGTH = 6;
 
 type Step = 'phone' | 'code' | 'name';
+type Mode = 'code' | 'password';
 
 export default function Login() {
   const { t } = useTranslation();
   const verify = useAuth((s) => s.verify);
+  const signInWithPassword = useAuth((s) => s.signInWithPassword);
+  const [mode, setMode] = useState<Mode>('code');
   const [step, setStep] = useState<Step>('phone');
   const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [devCode, setDevCode] = useState<string | null>(null);
@@ -31,6 +36,7 @@ export default function Login() {
   const [error, setError] = useState<unknown>(null);
   const codeRef = useRef<TextInputInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
   // Set while a code is being checked, so a second change event (iOS autofill can send two) doesn't check it again.
   const verifying = useRef(false);
 
@@ -44,6 +50,8 @@ export default function Login() {
 
   const phoneError = submitted && step === 'phone' && !isValidPhone(phone) ? t('errors.invalid_phone') : undefined;
   const nameError = submitted && step === 'name' && !name.trim() ? t('errors.name_required') : undefined;
+  const passwordError =
+    submitted && step === 'phone' && mode === 'password' && !password ? t('errors.password_required') : undefined;
 
   const sendCode = async () => {
     setSubmitted(true);
@@ -88,9 +96,42 @@ export default function Login() {
     }
   };
 
+  // On success the guarded routes swap and the home screen appears.
+  const submitPassword = async (withName?: string) => {
+    setSubmitted(true);
+    setError(null);
+    if (!isValidPhone(phone) || !password) return;
+    // A new account's password is checked here too, so a short one is caught before typing the name.
+    setLoading(true);
+    try {
+      await signInWithPassword(phone, password, withName);
+    } catch (err) {
+      setLoading(false);
+      if (err instanceof ApiError && err.code === 'name_required') {
+        if (password.length < MIN_PASSWORD_LENGTH) {
+          setError(new ApiError('weak_password', 400));
+          return;
+        }
+        setSubmitted(false);
+        setStep('name');
+        setTimeout(() => nameRef.current?.focus(), 100);
+        return;
+      }
+      setError(err);
+    }
+  };
+
   const submitName = () => {
     setSubmitted(true);
-    if (name.trim()) submitCode(code, name.trim());
+    if (!name.trim()) return;
+    if (mode === 'password') submitPassword(name.trim());
+    else submitCode(code, name.trim());
+  };
+
+  const switchMode = () => {
+    setMode(mode === 'code' ? 'password' : 'code');
+    setSubmitted(false);
+    setError(null);
   };
 
   const changeNumber = () => {
@@ -99,6 +140,49 @@ export default function Login() {
     setError(null);
     setDevCode(null);
   };
+
+  if (step === 'phone' && mode === 'password') {
+    return (
+      <AuthScreen
+        title={t('auth.title')}
+        subtitle={t('auth.passwordSubtitle')}
+        submitLabel={t('auth.continue')}
+        onSubmit={() => submitPassword()}
+        loading={loading}
+        error={error}
+        footnote={<Consent />}
+        links={[{ label: t('auth.useCode'), onPress: switchMode }]}
+      >
+        <Field
+          label={t('auth.phone')}
+          placeholder={t('auth.phonePlaceholder')}
+          value={phone}
+          onChangeText={setPhone}
+          error={phoneError}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+        />
+        <Field
+          ref={passwordRef}
+          label={t('auth.password')}
+          value={password}
+          onChangeText={setPassword}
+          error={passwordError}
+          hint={t('auth.passwordHint', { count: MIN_PASSWORD_LENGTH })}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="password"
+          textContentType="password"
+          returnKeyType="go"
+          onSubmitEditing={() => submitPassword()}
+        />
+      </AuthScreen>
+    );
+  }
 
   if (step === 'phone') {
     return (
@@ -110,6 +194,7 @@ export default function Login() {
         loading={loading}
         error={error}
         footnote={<Consent />}
+        links={[{ label: t('auth.usePassword'), onPress: switchMode }]}
       >
         <Field
           label={t('auth.phone')}
@@ -142,7 +227,11 @@ export default function Login() {
         onSubmit={submitName}
         loading={loading}
         error={error}
-        links={[resendLink, { label: t('auth.changeNumber'), onPress: changeNumber }]}
+        links={
+          mode === 'password'
+            ? [{ label: t('auth.changeNumber'), onPress: changeNumber }]
+            : [resendLink, { label: t('auth.changeNumber'), onPress: changeNumber }]
+        }
       >
         <Field
           ref={nameRef}

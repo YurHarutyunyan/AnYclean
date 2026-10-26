@@ -8,7 +8,8 @@ import type { PaymentMethod } from '../../shared/types';
 import { createApp } from '../src/app';
 import { migrate, openDb, type DB } from '../src/db';
 import { MAX_LOGIN_FAILURES, parseFilters } from '../src/admin/routes';
-import { addDispatcher, hashPassword, verifyPassword } from '../src/services/dispatchers';
+import { addDispatcher } from '../src/services/dispatchers';
+import { hashPassword, verifyPassword } from '../src/services/passwords';
 import {
   addCleaner,
   assignCleaner,

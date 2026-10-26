@@ -12,6 +12,10 @@ type AuthState = {
   bootstrap: () => Promise<void>;
   /** Signs in with the code sent to the phone; `name` is needed only for a new account. */
   verify: (phone: string, code: string, name?: string) => Promise<void>;
+  /** Signs in with phone + password; with `name`, creates the account when the phone is new. */
+  signInWithPassword: (phone: string, password: string, name?: string) => Promise<void>;
+  /** Sets or changes the password; other devices are signed out. */
+  setPassword: (password: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Deletes the account on the server, then signs out here. Throws if the server refuses. */
   deleteAccount: () => Promise<void>;
@@ -57,6 +61,14 @@ export const useAuth = create<AuthState>()((set, get) => {
     },
 
     verify: async (phone, code, name) => start(await api.verifyCode({ phone, code, name: name || undefined })),
+
+    signInWithPassword: async (phone, password, name) =>
+      start(await api.passwordLogin({ phone, password, name: name || undefined })),
+
+    setPassword: async (password) => {
+      const { user } = await api.setPassword(password);
+      set({ user });
+    },
 
     signOut: async () => {
       if (!get().user) return;

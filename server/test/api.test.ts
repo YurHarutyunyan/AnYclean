@@ -5,7 +5,7 @@ import { beforeEach, describe, it } from 'node:test';
 import Database from 'better-sqlite3';
 
 import { createApp } from '../src/app';
-import { CODES_PER_IP_PER_HOUR } from '../src/routes/auth';
+import { CODES_PER_IP_PER_HOUR, PASSWORD_TRIES_PER_PHONE_PER_HOUR } from '../src/routes/auth';
 import { migrate, openDb, type DB } from '../src/db';
 import {
   addCleaner,
@@ -75,11 +75,68 @@ beforeEach(() => {
   sent.clear();
 });
 
+describe('password sign-in', () => {
+  const login = (body: object) => call('POST', '/auth/password/login', body);
+
+  it('signs up with a name, then signs in with phone + password', async () => {
+    const noName = await login({ phone: '091123456', password: 'secret-pass' });
+    assert.deepEqual([noName.status, noName.json.error], [409, 'name_required']);
+    const up = await login({ phone: '091123456', password: 'secret-pass', name: 'Anna' });
+    assert.equal(up.status, 200);
+    assert.deepEqual(up.json.user, { id: 1, name: 'Anna', phone: '+37491123456', hasPassword: true });
+    const again = await login({ phone: '+374 91 123456', password: 'secret-pass' });
+    assert.equal(again.status, 200);
+    assert.equal((await call('GET', '/auth/me', undefined, again.json.token)).json.user.name, 'Anna');
+    const wrong = await login({ phone: '091123456', password: 'not-the-one' });
+    assert.deepEqual([wrong.status, wrong.json.error], [401, 'wrong_password']);
+  });
+
+  it('refuses a short password', async () => {
+    const res = await login({ phone: '091123456', password: 'short', name: 'Anna' });
+    assert.deepEqual([res.status, res.json.error], [400, 'weak_password']);
+  });
+
+  it("can't take a phone that signed up with a code", async () => {
+    await register();
+    const res = await login({ phone: '091123456', password: 'secret-pass', name: 'Mallory' });
+    assert.deepEqual([res.status, res.json.error], [409, 'password_not_set']);
+  });
+
+  it('lets a code user set a password, ending their other sessions', async () => {
+    const first = await register();
+    await call('POST', '/auth/code', { phone: '091123456' }).catch(() => {});
+    db.prepare('UPDATE verification_codes SET sent_at = 0').run();
+    const second = await register();
+    const set = await call('POST', '/auth/password', { password: 'secret-pass' }, second);
+    assert.equal(set.json.user.hasPassword, true);
+    assert.equal((await call('GET', '/auth/me', undefined, first)).status, 401);
+    assert.equal((await call('GET', '/auth/me', undefined, second)).status, 200);
+    assert.equal((await login({ phone: '091123456', password: 'secret-pass' })).status, 200);
+  });
+
+  it("gives the account to the phone's owner when they enter a code", async () => {
+    const squatter = (await login({ phone: '091123456', password: 'secret-pass', name: 'Mallory' })).json.token;
+    await register('091123456', 'Anna');
+    assert.equal((await call('GET', '/auth/me', undefined, squatter)).status, 401);
+    const res = await login({ phone: '091123456', password: 'secret-pass' });
+    assert.deepEqual([res.status, res.json.error], [409, 'password_not_set']);
+  });
+
+  it('limits wrong passwords per phone', async () => {
+    await login({ phone: '091123456', password: 'secret-pass', name: 'Anna' });
+    for (let i = 0; i < PASSWORD_TRIES_PER_PHONE_PER_HOUR; i++) {
+      assert.equal((await login({ phone: '091123456', password: `wrong-${i}-pass` })).status, 401);
+    }
+    const res = await login({ phone: '091123456', password: 'secret-pass' });
+    assert.deepEqual([res.status, res.json.error], [429, 'too_many_password_tries']);
+  });
+});
+
 describe('auth', () => {
   it('signs up with a code, then signs in again without a name', async () => {
     const token = await register('+374 91 12-34-56');
     const me = await call('GET', '/auth/me', undefined, token);
-    assert.deepEqual(me.json.user, { id: 1, name: 'Anna', phone: '+37491123456' });
+    assert.deepEqual(me.json.user, { id: 1, name: 'Anna', phone: '+37491123456', hasPassword: false });
 
     // The code is used up after signing in.
     const reused = await call('POST', '/auth/verify', { phone: '091123456', code: sent.get('+37491123456') });

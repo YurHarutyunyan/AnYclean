@@ -74,6 +74,7 @@ export const privacy: Record<'en' | 'hy' | 'ru', LegalDoc> = {
         'ul',
         [
           'Sign-in codes: valid for 5 minutes and made unusable once used; the phone number and send counts are kept for abuse limits.',
+          'Password, if you set one: stored only as a one-way hash that can’t be turned back into the password, until you change it or delete your account.',
           'Sign-in sessions: until you sign out, and never longer than 180 days.',
           'Push token: until you sign out, the session ends, the app is removed from your phone or you delete your account.',
           'Your account, orders, order history and photos: while you have an account.',
@@ -180,6 +181,7 @@ export const privacy: Record<'en' | 'hy' | 'ru', LegalDoc> = {
         'ul',
         [
           'Մուտքի կոդերը՝ գործում են 5 րոպե և օգտագործելուց հետո դառնում են անվավեր, իսկ հեռախոսահամարը և ուղարկումների քանակը պահվում են չարաշահումները սահմանափակելու համար։',
+          'Գաղտնաբառը, եթե սահմանել եք՝ պահվում է միայն միակողմանի հեշի տեսքով, որից հնարավոր չէ վերականգնել գաղտնաբառը, մինչև այն փոխեք կամ ջնջեք հաշիվը։',
           'Մուտքի նիստերը՝ մինչև դուրս գալը, բայց ոչ ավելի, քան 180 օր։',
           'Push տոկենը՝ մինչև դուրս գալը, նիստի ավարտը, հավելվածը հեռախոսից հեռացնելը կամ հաշիվը ջնջելը։',
           'Ձեր հաշիվը, պատվերները, պատվերների պատմությունը և լուսանկարները՝ քանի դեռ հաշիվն ակտիվ է։',
@@ -286,6 +288,7 @@ export const privacy: Record<'en' | 'hy' | 'ru', LegalDoc> = {
         'ul',
         [
           'Коды входа: действуют 5 минут и после использования становятся недействительными; номер телефона и число отправок сохраняются для ограничения злоупотреблений.',
+          'Пароль, если вы его задали: хранится только в виде необратимого хеша, из которого нельзя восстановить пароль, пока вы его не смените или не удалите аккаунт.',
           'Сеансы входа: до выхода из аккаунта, но не дольше 180 дней.',
           'Push-токен: до выхода из аккаунта, окончания сеанса, удаления приложения с телефона или удаления аккаунта.',
           'Аккаунт, заказы, история заказов и фото: пока у вас есть аккаунт.',

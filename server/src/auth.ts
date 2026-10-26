@@ -43,14 +43,24 @@ export function clientAddress(c: Context, trustProxy: boolean): string {
 export function sessionUser(db: DB, header: string | undefined): { user: User; token: string } | null {
   const token = header?.match(/^Bearer (\w+)$/)?.[1];
   if (!token) return null;
-  const user = db
+  const row = db
     .prepare(
-      `SELECT users.id, users.name, users.phone FROM sessions
+      `SELECT users.id, users.name, users.phone, users.password_hash FROM sessions
        JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.created_at >= ?`,
     )
-    .get(hashToken(token), cutoff()) as User | undefined;
-  return user ? { user, token } : null;
+    .get(hashToken(token), cutoff()) as UserRow | undefined;
+  return row ? { user: toUser(row), token } : null;
 }
+
+export type UserRow = { id: number; name: string; phone: string; password_hash: string };
+
+/** What the app is told about a user row (never the password hash). */
+export const toUser = ({ id, name, phone, password_hash }: UserRow): User => ({
+  id,
+  name,
+  phone,
+  hasPassword: password_hash !== '',
+});
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const session = sessionUser(c.var.db, c.req.header('Authorization'));

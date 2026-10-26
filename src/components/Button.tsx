@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
 import { Text } from '@/components/Text';
@@ -6,7 +7,8 @@ import { colors, continuous, radius, spacing } from '@/theme';
 
 type Props = {
   label: string;
-  onPress: () => void;
+  /** May return a promise: further presses are ignored until it settles, so a double tap can't submit twice. */
+  onPress: () => void | Promise<unknown>;
   variant?: 'primary' | 'secondary';
   icon?: IconName;
   disabled?: boolean;
@@ -18,12 +20,21 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, lo
   const primary = variant === 'primary';
   const inactive = disabled || loading;
   const fg = primary ? colors.onPrimary : colors.primaryDark;
+  const busy = useRef(false);
+  const press = () => {
+    if (busy.current) return;
+    const result = onPress();
+    if (result instanceof Promise) {
+      busy.current = true;
+      result.catch(() => {}).finally(() => (busy.current = false));
+    }
+  };
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: inactive, busy: loading }}
-      onPress={onPress}
+      onPress={press}
       disabled={inactive}
       style={({ pressed }) => [
         styles.base,

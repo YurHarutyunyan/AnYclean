@@ -8,6 +8,7 @@ import { Ararat } from '@/components/Ararat';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { ErrorNotice } from '@/components/states';
 import { colors, continuous, font, fonts, radius, spacing, TOUCH_TARGET } from '@/theme';
 
 type Props = {
@@ -15,10 +16,10 @@ type Props = {
   subtitle: string;
   children: ReactNode;
   submitLabel: string;
-  onSubmit: () => void;
+  onSubmit: () => void | Promise<unknown>;
   loading?: boolean;
-  /** Error from the server, shown above the button. */
-  error?: string | null;
+  /** A failed request, shown above the button (pressing it again is the retry). */
+  error?: unknown;
   /** Small banner under the header, e.g. that test mode is on. */
   notice?: string;
   /** Text buttons under the main button, e.g. "Send again" and "Change number". */
@@ -73,11 +74,7 @@ export function AuthScreen({
 
           <View style={styles.form}>{children}</View>
 
-          {error ? (
-            <Text style={styles.error} selectable accessibilityRole="alert">
-              {error}
-            </Text>
-          ) : null}
+          <ErrorNotice error={error} />
           <Button label={submitLabel} onPress={onSubmit} loading={loading} />
           {footnote}
 
@@ -125,6 +122,5 @@ const styles = StyleSheet.create({
     ...continuous,
   },
   noticeText: { flex: 1, fontSize: font.sm, color: colors.primaryDark, lineHeight: 18 },
-  error: { color: colors.danger, fontSize: font.md, textAlign: 'center' },
   linkText: { fontSize: font.md, color: colors.primary, fontWeight: '600' },
 });

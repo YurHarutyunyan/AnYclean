@@ -1,6 +1,7 @@
 // Small presentational building blocks shared by the screens.
 import { ReactNode, Ref, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -216,6 +217,8 @@ type CodeInputProps = Omit<TextInputProps, 'value' | 'onChangeText'> & {
   length: number;
   /** Outlines the boxes in red, e.g. after a wrong code. */
   invalid?: boolean;
+  /** The full code is being checked: the boxes dim, a spinner says so and typing is paused. */
+  checking?: boolean;
   ref?: Ref<TextInputInstance>;
 };
 
@@ -223,7 +226,8 @@ type CodeInputProps = Omit<TextInputProps, 'value' | 'onChangeText'> & {
  * One box per digit, so the code reads like the one in the message.
  * A single real input lies over the boxes, which keeps paste, SMS autofill and the keyboard working as usual.
  */
-export function CodeInput({ label, value, onChangeText, length, invalid, ref, ...input }: CodeInputProps) {
+export function CodeInput({ label, value, onChangeText, length, invalid, checking, ref, ...input }: CodeInputProps) {
+  const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
   const half = Math.ceil(length / 2);
   return (
@@ -231,7 +235,8 @@ export function CodeInput({ label, value, onChangeText, length, invalid, ref, ..
       <Text style={styles.fieldLabel}>{label}</Text>
       <View style={styles.codeRow}>
         {Array.from({ length }, (_, i) => {
-          const current = focused && (i === value.length || (i === length - 1 && value.length === length));
+          const current =
+            !checking && focused && (i === value.length || (i === length - 1 && value.length === length));
           return (
             <View
               key={i}
@@ -240,17 +245,20 @@ export function CodeInput({ label, value, onChangeText, length, invalid, ref, ..
                 i === half && styles.codeBoxGap,
                 !!value[i] && styles.codeBoxFilled,
                 current && styles.codeBoxCurrent,
-                invalid && styles.inputError,
+                invalid && !checking && styles.inputError,
+                checking && styles.codeBoxChecking,
               ]}
             >
-              <Text style={styles.codeDigit}>{value[i] ?? ''}</Text>
+              <Text style={[styles.codeDigit, checking && styles.codeDigitChecking]}>{value[i] ?? ''}</Text>
             </View>
           );
         })}
         <TextInput
           ref={ref}
           accessibilityLabel={label}
+          accessibilityState={{ busy: checking }}
           {...input}
+          editable={!checking && input.editable !== false}
           value={value}
           // No maxLength: a pasted "123 456" or "123-456" is longer than the code; onChangeText keeps the digits.
           onChangeText={onChangeText}
@@ -266,6 +274,15 @@ export function CodeInput({ label, value, onChangeText, length, invalid, ref, ..
           }}
           style={styles.codeInput}
         />
+      </View>
+      {/* Always rendered, so the layout doesn't jump when checking starts. */}
+      <View style={styles.codeStatus} accessibilityLiveRegion="polite">
+        {checking ? (
+          <>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.codeStatusText}>{t('auth.checking')}</Text>
+          </>
+        ) : null}
       </View>
     </View>
   );
@@ -358,6 +375,10 @@ const styles = StyleSheet.create({
   codeBoxGap: { marginLeft: spacing.md },
   codeBoxFilled: { borderColor: colors.primarySoft, backgroundColor: colors.primarySoft },
   codeBoxCurrent: { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.surface },
+  codeBoxChecking: { borderColor: colors.primarySoft, backgroundColor: colors.primarySoft, opacity: 0.6 },
+  codeDigitChecking: { color: colors.primaryDark },
+  codeStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: 20 },
+  codeStatusText: { fontSize: font.sm, color: colors.primaryDark, fontWeight: '500' },
   codeDigit: { fontSize: font.xl + 4, fontWeight: '600', color: colors.text, fontVariant: ['tabular-nums'] },
   // Nearly invisible rather than hidden, so the input still takes taps, focus and autofill.
   codeInput: {

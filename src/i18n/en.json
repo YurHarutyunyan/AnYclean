@@ -2,7 +2,17 @@
   "appName": "Havaqarar",
   "common": {
     "retry": "Try again",
+    "loading": "Loading…",
     "stepN": "Step {{n}}"
+  },
+  "states": {
+    "offlineTitle": "No connection",
+    "errorTitle": "Couldn't load",
+    "stale": "Couldn't refresh your orders. This is the last list we loaded.",
+    "staleOffline": "No connection. This is the last list we loaded.",
+    "pollFailed": "Can't refresh, retrying…",
+    "pollOffline": "No connection, retrying…",
+    "refreshFailed": "Couldn't refresh this order."
   },
   "auth": {
     "name": "Name",
@@ -16,6 +26,7 @@
     "codeSubtitle": "We sent a 6-digit code to {{phone}} in Telegram.",
     "code": "Code",
     "confirm": "Confirm",
+    "checking": "Checking the code…",
     "resend": "Send again",
     "resendIn_one": "Send again in {{count}} s",
     "resendIn_other": "Send again in {{count}} s",
@@ -228,6 +239,7 @@
     "change": "Change",
     "finding": "Finding the address…",
     "noAddress": "No address here. Move the pin onto a building.",
+    "lookupFailed": "Couldn't find the address. You can still use this place.",
     "myLocation": "Find me",
     "confirm": "Use this place",
     "locationDenied": "Allow location access to find you on the map, or move the map yourself.",

@@ -169,6 +169,21 @@ describe('rescheduling', () => {
     assert.equal(lastEvent(id).status, 'searching');
   });
 
+  it("doesn't keep her at a time a waiting order needs her for", () => {
+    const mariam = cleaner(); // the only cleaner
+    const a = order(at(TUE, 10));
+    assignCleaner(db, a, mariam);
+    const b = order(at(TUE, 15), { clientId: 2 }); // still waiting: Mariam is its only option
+    // She has no job at 15:00, but taking A there would leave B with nobody.
+    throwsCode(() => rescheduleOrder(db, CLIENT, a, at(TUE, 15), NOW), 'slot_unavailable');
+    assert.equal(row(a).scheduled_at, iso(at(TUE, 10)));
+    assert.equal(row(a).cleaner_id, mariam);
+    // A second cleaner covers B, so Mariam can keep A at 15:00.
+    cleaner();
+    assert.equal(rescheduleOrder(db, CLIENT, a, at(TUE, 15), NOW), 'kept_cleaner');
+    assert.equal(row(b).status, 'searching');
+  });
+
   it('keeps her when she works at the new time but not when it is outside her hours', () => {
     const mariam = cleaner({ 2: [9, 14] });
     cleaner(); // works any time

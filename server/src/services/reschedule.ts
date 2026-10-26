@@ -12,8 +12,8 @@ export type RescheduleResult = 'unchanged' | 'kept_cleaner' | 'searching';
 
 /**
  * Moves the client's order (still waiting for a cleaner, or assigned) to another start time, with the same
- * capacity rules as booking. An assigned order keeps its cleaner when she is free at the new time; otherwise it
- * goes back to waiting for a cleaner, and the time must have another free cleaner (else `slot_unavailable`).
+ * capacity rules as booking (else `slot_unavailable`), counting orders still waiting for a cleaner. An assigned
+ * order keeps its cleaner when she is free at the new time; otherwise it goes back to waiting for a cleaner.
  * Either way she must confirm again and gets a new reminder. The price follows the new time (weekend or not);
  * a card payment already made or started for the old amount can't change (`card_price_change`).
  * Moving less than FREE_CANCEL_HOURS before the old start is allowed but flagged "moved late" for the dispatcher.
@@ -40,14 +40,16 @@ export function rescheduleOrder(
   }
 
   const [start, end] = jobWindow({ scheduled_at: newAt, created_at: r.created_at, hours: r.hours });
+  // The booking capacity rule always applies, even when she keeps the order: other orders still waiting for a
+  // cleaner hold free cleaners, and hers may be the one a waiting order at the new time needs. When she is free,
+  // she counts among the free cleaners there, so passing this check means she can take it and the waiting orders
+  // still each have someone.
+  const order = { scheduledAt: newAt, apartmentSize: r.apartment_size, ...addons, district: r.district };
+  if (!slotAvailable(db, order, { exclude: id })) throw new HttpError(409, 'slot_unavailable');
   const keepCleaner =
     r.status === 'assigned' &&
     r.cleaner_id !== null &&
     cleanerIsFree(db, r.cleaner_id, { start, end, district: r.district, exclude: id });
-  if (!keepCleaner) {
-    const order = { scheduledAt: newAt, apartmentSize: r.apartment_size, ...addons, district: r.district };
-    if (!slotAvailable(db, order, { exclude: id })) throw new HttpError(409, 'slot_unavailable');
-  }
   const late = isLateChange({ scheduledAt: r.scheduled_at, status: r.status }, now);
   const status = keepCleaner ? 'assigned' : 'searching';
 

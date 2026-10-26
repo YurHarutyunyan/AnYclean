@@ -64,10 +64,12 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
     ).run(deletedUserId(db), userId);
     db.prepare('DELETE FROM verification_codes WHERE phone = ?').run(user.phone);
     // Her verification photos (ID, selfie, kit) go with the account. An application not taken up goes too; an
-    // approved cleaner stays on the books, unlinked.
+    // approved cleaner stays on the books, unlinked and switched off: without the app her free times are gone,
+    // and with no weekly hours she would count as free at any time. The dispatcher can switch her on again.
     const cleaner = db.prepare('SELECT id FROM cleaners WHERE user_id = ?').get(userId) as { id: number } | undefined;
     const documents = cleaner ? dropDocuments(db, cleaner.id) : [];
     db.prepare("DELETE FROM cleaners WHERE user_id = ? AND status != 'approved'").run(userId);
+    db.prepare('UPDATE cleaners SET active = 0 WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM push_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);

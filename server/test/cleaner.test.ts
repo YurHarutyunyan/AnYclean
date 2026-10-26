@@ -265,8 +265,8 @@ describe('cleaners in the app', () => {
     for (const key of keys) await photos.delete(key);
     assert.equal((await call('DELETE', '/auth/account', undefined, mariam)).status, 204);
     assert.equal(photos.files.size, 0);
-    // She stays on the books as a cleaner, without the photos.
-    assert.deepEqual(listCleaners(db).map((c) => [c.name, c.documents]), [['Mariam', []]]);
+    // She stays on the books as a cleaner, without the photos, switched off until the dispatcher says otherwise.
+    assert.deepEqual(listCleaners(db).map((c) => [c.name, c.documents, c.active, c.userId]), [['Mariam', [], false, null]]);
   });
 
   it("keeps verification photos in the daily photo cleanup", async () => {

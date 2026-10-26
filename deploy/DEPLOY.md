@@ -168,6 +168,44 @@ example UptimeRobot (free: 50 monitors, every 5 minutes) or Better Stack:
 
 It also catches what Sentry can't see: the server or Caddy being down, an expired certificate, a DNS mistake.
 
+## App crash reports (optional)
+
+The app can report crashes and errors to Sentry too (`@sentry/react-native`). It is off unless the build has
+`EXPO_PUBLIC_SENTRY_DSN`, and it never runs in Expo Go (use a development, preview or production build).
+It sends unhandled errors and screens that failed to draw (the user sees "Something went wrong — Restart"), tagged
+with the app version and language. Phone numbers, names, addresses, notes, sign-in codes, tokens, map coordinates,
+request contents and query strings are removed first (`src/lib/errorScrub.ts`); there is no performance tracing,
+no screenshots and no session replay.
+
+1. At sentry.io create a second project, platform **React Native** (e.g. `havaqarar-app`; keep the server's
+   project separate). Note its DSN, the organisation slug and the project slug. In the project's settings, under
+   Security & Privacy, turn on "Prevent storing of IP addresses" (and keep "Data scrubber" on).
+2. Create an Organization Auth Token (Settings → Auth Tokens); it may upload source maps and create releases.
+   It is a secret: never put it in the repository, `app.json` or `eas.json`.
+3. On expo.dev → the project → Environment variables, for the `preview` and `production` environments add:
+
+   | Variable | Visibility | Value |
+   | --- | --- | --- |
+   | `EXPO_PUBLIC_SENTRY_DSN` | plain text | the DSN (it ends up in the app; that is normal for a DSN) |
+   | `SENTRY_AUTH_TOKEN` | secret | the auth token |
+   | `SENTRY_ORG` | plain text | organisation slug |
+   | `SENTRY_PROJECT` | plain text | project slug, e.g. `havaqarar-app` |
+   | `EXPO_PUBLIC_SENTRY_ENVIRONMENT` | plain text | optional, e.g. `preview`; defaults to `production` (`development` in dev builds) |
+
+   (Or from the terminal: `npx eas-cli@latest env:set --name SENTRY_AUTH_TOKEN --value <token> --environment production --visibility secret`.)
+4. In `eas.json`, delete the `"env": { "SENTRY_DISABLE_AUTO_UPLOAD": "true" }` blocks of `preview` and
+   `production`. They are there so builds succeed while no Sentry token is set; once removed, every release
+   build uploads its JavaScript source maps (and iOS debug symbols) to Sentry, so stack traces show the real code.
+5. Build (`npx eas-cli@latest build --profile preview --platform android`), open the app, and check Sentry
+   for the app's first session. To test a report, temporarily throw an error in a screen of a preview build.
+
+After an over-the-air update (`eas update`), upload that update's source maps by hand:
+`npx eas-cli@latest update --branch production && npx sentry-expo-upload-sourcemaps dist`
+(with `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` in your shell or in `.env.local`, which git ignores).
+
+Locally, `EXPO_PUBLIC_SENTRY_DSN=<dsn> npx expo run:android` (or a development build) sends reports from a dev
+build; leave it unset normally.
+
 ## Everyday commands
 
 ```bash

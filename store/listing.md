@@ -289,7 +289,8 @@ Tracking: **No** (no data is used for tracking, no third-party ads or data broke
 | Purchases › Purchase History (orders, amounts) | Yes | Yes | No | App Functionality |
 | Identifiers › User ID (account id) | Yes | Yes | No | App Functionality |
 | Financial Info › Payment Info | **No** (the provider's page collects card data; Apple does not count data the provider collects) | | | |
-| Diagnostics, Usage Data, Contacts, Browsing, Search, Health, Sensitive Info | No | | | |
+| Diagnostics › Crash Data, Other Diagnostic Data | No while the build has no `EXPO_PUBLIC_SENTRY_DSN` (B9). With it: **Yes** | No (no user id is sent; personal data is scrubbed) | No | App Functionality, Analytics |
+| Usage Data, Contacts, Browsing, Search, Health, Sensitive Info | No | | | |
 
 Other App Store items:
 - Account deletion: in the app (Account › Delete account) — meets guideline 5.1.1(v).
@@ -321,7 +322,7 @@ General answers:
 | App activity › Other user-generated content (notes, ratings) | Yes | No | Optional | App functionality |
 | Financial info › Purchase history | Yes | No | Required | App functionality |
 | Financial info › Payment info | No (the provider's page) | | | |
-| App info and performance (crash logs, diagnostics) | No (until B3 Sentry) | | | |
+| App info and performance (crash logs, diagnostics) | No while the build has no `EXPO_PUBLIC_SENTRY_DSN` (B9). With it: Crash logs and Diagnostics **Yes** | No (Sentry is a service provider) | Required | Analytics (app stability) |
 | Device or other IDs | No (until E1 push tokens) | | | |
 | Messages, Contacts, Calendar, Health, Web browsing, Audio, Files | No | | | |
 

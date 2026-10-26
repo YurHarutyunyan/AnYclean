@@ -23,6 +23,7 @@ type ScheduleRow = {
   latitude: number | null;
   longitude: number | null;
   district: District | null;
+  city: string | null;
   apartment_size: ApartmentSize;
   deep: number;
   windows: number;
@@ -66,6 +67,7 @@ export function createRepeatOrders(
           address: s.address,
           location: s.latitude !== null && s.longitude !== null ? { lat: s.latitude, lng: s.longitude } : null,
           district: s.district,
+          city: s.city,
           scheduledAt: new Date(next).toISOString(),
           apartmentSize: s.apartment_size,
           deep: s.deep === 1,

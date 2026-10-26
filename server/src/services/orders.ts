@@ -46,6 +46,7 @@ type OrderRow = {
   latitude: number | null;
   longitude: number | null;
   district: District | null;
+  city: string | null;
   base_price: number;
   deep_price: number;
   windows_price: number;
@@ -83,6 +84,7 @@ function toSummary(r: OrderRow): OrderSummary {
     address: r.address,
     scheduledAt: r.scheduled_at,
     district: r.district,
+    city: r.city,
     hours: r.hours,
     total: r.total,
     createdAt: r.created_at,
@@ -179,10 +181,10 @@ export function insertOrder(
 ): number {
   const { lastInsertRowid } = db
     .prepare(
-      `INSERT INTO orders (client_id, address, latitude, longitude, district, scheduled_at, apartment_size, hours,
-         deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status,
+      `INSERT INTO orders (client_id, address, latitude, longitude, district, city, scheduled_at, apartment_size,
+         hours, deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status,
          payment_method, payment_status, repeat_id, repeat_no_capacity)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching', ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching', ?, ?, ?, ?)`,
     )
     .run(
       clientId,
@@ -190,6 +192,7 @@ export function insertOrder(
       input.location?.lat ?? null,
       input.location?.lng ?? null,
       input.district,
+      input.city || null,
       input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null,
       input.apartmentSize,
       price.hours,
@@ -221,9 +224,9 @@ function insertRepeat(db: DB, clientId: number, input: NewOrder & { scheduledAt:
   const nextAt = new Date(new Date(input.scheduledAt).getTime() + everyDays * 86_400_000).toISOString();
   const { lastInsertRowid } = db
     .prepare(
-      `INSERT INTO repeat_schedules (client_id, every_days, next_at, address, latitude, longitude, district,
+      `INSERT INTO repeat_schedules (client_id, every_days, next_at, address, latitude, longitude, district, city,
          apartment_size, deep, windows, notes, payment_method)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       clientId,
@@ -233,6 +236,7 @@ function insertRepeat(db: DB, clientId: number, input: NewOrder & { scheduledAt:
       input.location?.lat ?? null,
       input.location?.lng ?? null,
       input.district,
+      input.city || null,
       input.apartmentSize,
       input.deep ? 1 : 0,
       input.windows ? 1 : 0,

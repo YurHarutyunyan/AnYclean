@@ -1,14 +1,14 @@
-// Full-screen map: the client moves the map under the pin to the exact entrance.
+// Full-screen map: the client moves the map under the pin to the exact entrance. With ?locate=1 ("Use my current
+// location" on the order form) it starts at the phone's position.
 import * as ExpoLocation from 'expo-location';
-import { router, Stack } from 'expo-router';
-import { useRef, useState } from 'react';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import {
   type District,
-  DISTRICT_NAMES,
   districtFromText,
   isInArmenia,
   type Location,
@@ -19,6 +19,7 @@ import { Icon } from '@/components/Icon';
 import { MapPicker } from '@/components/MapPicker';
 import { Text } from '@/components/Text';
 import { IconBadge } from '@/components/ui';
+import { placeLabel } from '@/lib/orderFormat';
 import { YEREVAN_CENTER } from '@/lib/mapHtml';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, shadow, spacing } from '@/theme';
@@ -36,6 +37,7 @@ export default function MapScreen() {
   const centerRef = useRef<Location>(initial);
   const [address, setAddress] = useState(previous?.address ?? '');
   const [district, setDistrict] = useState<District | null>(previous?.district ?? null);
+  const [city, setCity] = useState<string | null>(previous?.city ?? null);
   const [resolving, setResolving] = useState(true);
   // The address lookup failed (e.g. no connection), as opposed to finding nothing under the pin.
   const [lookupFailed, setLookupFailed] = useState(false);
@@ -61,8 +63,21 @@ export default function MapScreen() {
     }
   };
 
+  // Opened from "Use my current location": find the phone once, when the screen first shows.
+  const { locate } = useLocalSearchParams<{ locate?: string }>();
+  const located = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (locate !== '1' || located.current) return;
+      located.current = true;
+      findMe();
+      // findMe only reads stable setters and t; run once.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [locate]),
+  );
+
   const confirm = () => {
-    setPlace({ location: center, address, district });
+    setPlace({ location: center, address, district, city });
     router.back();
   };
 
@@ -88,6 +103,7 @@ export default function MapScreen() {
             setLookupFailed(!!m.failed);
             // Outside Yerevan the province is the area; inside, the city district.
             setDistrict(provinceFromText(m.province) ?? districtFromText(m.area) ?? districtFromText(m.address));
+            setCity(m.city || null);
             setResolving(false);
           }
         }}
@@ -103,10 +119,8 @@ export default function MapScreen() {
             <Text style={[styles.address, !address && styles.addressEmpty]} numberOfLines={2}>
               {address || (resolving ? t('map.finding') : lookupFailed ? t('map.lookupFailed') : t('map.noAddress'))}
             </Text>
-            {district ? (
-              <Text style={styles.district}>
-                {DISTRICT_NAMES[district][lang as 'en' | 'hy' | 'ru'] ?? DISTRICT_NAMES[district].en}
-              </Text>
+            {district || city ? (
+              <Text style={styles.district}>{placeLabel(district, city, lang)}</Text>
             ) : null}
           </View>
         </View>

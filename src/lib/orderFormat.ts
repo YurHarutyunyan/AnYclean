@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import { YEREVAN_OFFSET_MS } from '@shared/booking';
+import { DISTRICT_NAMES, type District } from '@shared/districts';
 import type { OrderStatus } from '@shared/types';
 import type { IconName } from '@/components/Icon';
 
@@ -33,4 +34,10 @@ export function formatElapsed(ms: number): string {
   const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
   const s = String(total % 60).padStart(2, '0');
   return `${h}:${m}:${s}`;
+}
+
+/** "Kentron · Yerevan", "Kotayk · Abovyan": the area, then the town (left out when it repeats the area). */
+export function placeLabel(district: District | null, city: string | null, lang: string): string {
+  const area = district ? (DISTRICT_NAMES[district][lang as 'en' | 'hy' | 'ru'] ?? DISTRICT_NAMES[district].en) : '';
+  return [area, city && city !== area ? city : ''].filter(Boolean).join(' · ');
 }

@@ -3,10 +3,10 @@
 // EXPO_PUBLIC_YANDEX_GEOCODER_KEY); without a key it falls back to OpenStreetMap, which is fine for development.
 // The page sends JSON messages:
 //   { type: 'move', lat, lng }                      when the map stops moving
-//   { type: 'address', lat, lng, address, area, province }
+//   { type: 'address', lat, lng, address, area, province, city }
 //                                                   once the place under the pin is looked up (area: city
-//                                                   districts; province: the marz, or Yerevan; all empty if
-//                                                   nothing is there;
+//                                                   districts; province: the marz, or Yerevan; city: the town
+//                                                   or village; all empty if nothing is there;
 //                                                   `failed: true` if the lookup itself failed, e.g. offline)
 // and accepts { type: 'center', lat, lng } to move the map.
 import type { Location } from '@shared/districts';
@@ -21,7 +21,16 @@ export const YEREVAN_CENTER: Location = { lat: 40.1777, lng: 44.5126 };
 
 export type MapMessage =
   | { type: 'move'; lat: number; lng: number }
-  | { type: 'address'; lat: number; lng: number; address: string; area: string; province: string; failed?: boolean };
+  | {
+      type: 'address';
+      lat: number;
+      lng: number;
+      address: string;
+      area: string;
+      province: string;
+      city: string;
+      failed?: boolean;
+    };
 
 const PIN = `<svg width="40" height="52" viewBox="0 0 40 52" xmlns="http://www.w3.org/2000/svg">
   <path d="M20 51C20 51 38 31.5 38 19A18 18 0 0 0 2 19C2 31.5 20 51 20 51Z" fill="${colors.primary}"/>
@@ -40,7 +49,7 @@ const settle = (lat, lng) => {
   timer = setTimeout(() => lookup(lat, lng), 500);
 };
 const lookupFailed = (lat, lng) =>
-  send({ type: 'address', lat, lng, address: '', area: '', province: '', failed: true });
+  send({ type: 'address', lat, lng, address: '', area: '', province: '', city: '', failed: true });
 // Drops "Armenia, Yerevan, " so the address starts with the street.
 const shorten = (s) => s.replace(/^(Armenia|Армения|Հայաստան),\\s*/i, '').replace(/^(Yerevan|Ереван|Երևան),\\s*/i, '');
 window.addEventListener('message', (e) => {
@@ -69,6 +78,8 @@ const lookup = (lat, lng) => {
       send({
         type: 'address', lat, lng, address: found[0] ? shorten(found[0].Address.formatted) : '',
         area: names('district'), province: names('province', 'area'),
+        // The town or village ("Yerevan", "Абовян", "Village of Jrvezh"): the first locality, the house's own.
+        city: (parts.find((c) => c.kind === 'locality') || {}).name || '',
       });
     })
     .catch(() => lookupFailed(lat, lng));
@@ -109,7 +120,8 @@ const lookup = (lat, lng) => {
       const street = [a.road || a.pedestrian || a.neighbourhood, a.house_number].filter(Boolean).join(' ');
       const area = [a.city_district, a.suburb, a.quarter].filter(Boolean).join('; ');
       const province = [a.state, a.province, a.region].filter(Boolean).join('; ');
-      send({ type: 'address', lat, lng, address: street || shorten(d.display_name || ''), area, province });
+      const city = a.city || a.town || a.village || a.hamlet || '';
+      send({ type: 'address', lat, lng, address: street || shorten(d.display_name || ''), area, province, city });
     })
     .catch(() => lookupFailed(lat, lng));
 };

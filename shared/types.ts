@@ -106,6 +106,8 @@ export type OrderSummary = {
   address: string;
   scheduledAt: string | null;
   district: District | null;
+  /** The town or village the map found for the pin. */
+  city: string | null;
   /** Estimated length of the job. */
   hours: number;
   total: number;
@@ -169,6 +171,8 @@ export type CreateOrderBody = {
   /** The map pin, if the client set one. */
   location: Location | null;
   district: District | null;
+  /** The town or village the map found for the pin, e.g. "Yerevan", "Abovyan". */
+  city?: string | null;
   scheduledAt: string | null;
   apartmentSize: ApartmentSize;
   deep: boolean;

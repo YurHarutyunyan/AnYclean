@@ -248,6 +248,15 @@ describe('orders', () => {
     assert.equal((await call('GET', '/orders')).status, 401);
   });
 
+  it("keeps the town the map found, also for the repeat's next orders", async () => {
+    const token = await register();
+    const body = { ...order, district: 'kotayk', city: 'Abovyan', scheduledAt: nextWednesdayAt10(), repeatEvery: 7 };
+    const res = await call('POST', '/orders', body, token);
+    assert.equal(res.status, 201);
+    assert.deepEqual(db.prepare('SELECT city FROM orders WHERE id = ?').get(res.json.id), { city: 'Abovyan' });
+    assert.deepEqual(db.prepare('SELECT city FROM repeat_schedules').get(), { city: 'Abovyan' });
+  });
+
   it('computes the price on the server and lists the order', async () => {
     const token = await register();
     // A client-sent total is ignored: 2 rooms with windows on a weekday.

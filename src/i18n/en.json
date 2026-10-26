@@ -292,7 +292,9 @@
     "outside": "We only work in Armenia. Move the pin to your address.",
     "street": "Street and building",
     "details": "Apartment, entrance, floor",
-    "detailsPlaceholder": "Apt 12, entrance 2, floor 5"
+    "detailsPlaceholder": "Apt 12, entrance 2, floor 5",
+    "useMyLocation": "Use my current location",
+    "useMyLocationHint": "Opens the map at where you are now"
   },
   "payment": {
     "title": "Payment",

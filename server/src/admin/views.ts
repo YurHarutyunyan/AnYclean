@@ -392,7 +392,11 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], flash?: st
             <dt>When</dt>
             <dd>${when(o.scheduledAt)}</dd>
             <dt>Address</dt>
-            <dd>${o.address}${o.district ? html` <span class="muted">· ${districtName(o.district)}</span>` : ''}</dd>
+            <dd>
+              ${o.address}${[o.district ? districtName(o.district) : '', o.city ?? '']
+                .filter(Boolean)
+                .map((part) => html` <span class="muted">· ${part}</span>`)}
+            </dd>
             <dt>Map</dt>
             <dd>
               ${o.location ? html`<a href="${yandexMapsUrl(o.location)}" target="_blank" rel="noopener">Open the pin in Yandex Maps</a>` : html`<span class="muted">no pin</span>`}

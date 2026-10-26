@@ -35,6 +35,7 @@ const createSchema = z.object({
     .nullable()
     .default(null),
   district: z.enum(DISTRICTS).nullable().default(null),
+  city: z.string().trim().max(80).nullable().default(null),
   scheduledAt: z.iso.datetime({ offset: true }).nullable(),
   apartmentSize: z.enum(APARTMENT_SIZES),
   deep: z.boolean(),

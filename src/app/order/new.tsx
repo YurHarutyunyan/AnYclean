@@ -15,7 +15,6 @@ import {
   formatAMD,
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
-import { DISTRICT_NAMES } from '@shared/districts';
 import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
 import type { PaymentMethod } from '@shared/types';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
@@ -28,6 +27,7 @@ import { INCLUDED_SERVICES } from '@/data/catalog';
 import { api, ApiError, type PhotoFile } from '@/lib/api';
 import { bookableDates, isWeekend, slotToISO } from '@/lib/dates';
 import { selectionFeedback } from '@/lib/haptics';
+import { placeLabel } from '@/lib/orderFormat';
 import { enablePush } from '@/lib/push';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
@@ -70,7 +70,7 @@ export default function NewOrder() {
       .getOrder(Number(from))
       .then((o) => {
         if (!current) return;
-        if (o.location) setPlace({ location: o.location, address: o.address, district: o.district });
+        if (o.location) setPlace({ location: o.location, address: o.address, district: o.district, city: o.city });
         setAddress(o.address);
         setSize(o.apartmentSize);
         setAddons({ deep: o.deep, windows: o.windows });
@@ -123,6 +123,7 @@ export default function NewOrder() {
         address: [address.trim(), details.trim()].filter(Boolean).join(', '),
         location: place?.location ?? null,
         district: place?.district ?? null,
+        city: place?.city ?? null,
         scheduledAt,
         apartmentSize: size,
         deep: addons.deep,
@@ -194,14 +195,22 @@ export default function NewOrder() {
             <Text style={styles.label}>{place ? t('map.pinned') : t('map.pin')}</Text>
             <Text style={styles.sub} numberOfLines={2}>
               {place
-                ? place.district
-                  ? DISTRICT_NAMES[place.district][i18n.language as 'en' | 'hy' | 'ru']
-                  : place.address
+                ? placeLabel(place.district, place.city, i18n.language) || place.address
                 : t('map.pinHint')}
             </Text>
           </View>
           {place ? <Text style={styles.pinAction}>{t('map.change')}</Text> : null}
           <Icon name="chevronRight" color={place ? colors.textMuted : colors.primary} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={t('map.useMyLocationHint')}
+          onPress={() => router.push({ pathname: '/order/map', params: { locate: '1' } })}
+          hitSlop={4}
+          style={({ pressed }) => [styles.myLocation, pressed && styles.pressed]}
+        >
+          <Icon name="location" size={18} color={colors.primary} />
+          <Text style={styles.myLocationText}>{t('map.useMyLocation')}</Text>
         </Pressable>
         <Field
           label={t('map.street')}
@@ -369,6 +378,8 @@ export default function NewOrder() {
 }
 
 const styles = StyleSheet.create({
+  myLocation: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', minHeight: TOUCH_TARGET },
+  myLocationText: { fontSize: font.md, fontWeight: '600', color: colors.primary },
   flex: { flex: 1 },
   pressed: { opacity: 0.7 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

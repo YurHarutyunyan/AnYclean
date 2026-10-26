@@ -246,6 +246,11 @@ ALTER TABLE cleaners ADD COLUMN kit_items TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE cleaners ADD COLUMN decided_at TEXT;
 ALTER TABLE cleaners ADD COLUMN decided_by INTEGER REFERENCES dispatchers(id);
 `,
+  // The town or village of the order's address (from the map), shown to the dispatcher next to the district.
+  `
+ALTER TABLE orders ADD COLUMN city TEXT;
+ALTER TABLE repeat_schedules ADD COLUMN city TEXT;
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

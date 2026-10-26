@@ -251,9 +251,10 @@ Add to "How it works" step 5 and the short descriptions:
 ## Privacy answers
 
 Derived from the code: `server/src/db.ts` (what is stored), `server/src/routes` and `src/lib/api.ts` (what the
-app sends), `app.json` (permissions), `server/src/legal/privacy.ts` (the policy). Not in the app today, so
-**not** declared: push tokens (E1 not built), analytics, advertising ids, crash reporting (B3 not built),
-contacts, background location, card numbers. Update both forms when push notifications or Sentry are added.
+app sends), `app.json` (permissions), `server/src/legal/privacy.ts` (the policy). Push notifications (E1) store
+the phone's Expo push token, so it is declared as a device id. Crash reports (B9) are declared only for a build
+with `EXPO_PUBLIC_SENTRY_DSN` set. Not in the app, so **not** declared: analytics, advertising ids, contacts,
+background location, card numbers.
 
 ### What the app collects
 
@@ -268,6 +269,8 @@ contacts, background location, card numbers. Update both forms when push notific
 | Order history (size, extras, time, price, payment method and status) | `orders` | Run the order, accounting | Yes | Payment provider learns the amount for card orders |
 | Card details | Never touched: the provider's own page takes them | Payment | — | Collected by the payment provider, not by the app |
 | Session token | SecureStore on the phone, SHA-256 hash on the server | Keep you signed in | Yes | No |
+| Expo push token | `push_tokens`, `/push` (only after the user allows notifications) | Order status notifications | Yes | Expo and Apple/Google push services deliver the notification |
+| Crash reports (only with `EXPO_PUBLIC_SENTRY_DSN`) | `src/lib/errorTracking.ts` (Sentry), personal data scrubbed | App stability | No (no user id is sent) | Sentry (service provider) |
 | IP addresses in server logs | Reverse proxy / server logs, kept briefly | Security, abuse limits | Not used to identify | No |
 
 Note: the cleaner SMS (`reminderText` in `server/src/services/reminders.ts`) holds the address, district, map link, time,
@@ -288,6 +291,7 @@ Tracking: **No** (no data is used for tracking, no third-party ads or data broke
 | User Content › Other User Content (notes, rating comments) | Yes | Yes | No | App Functionality |
 | Purchases › Purchase History (orders, amounts) | Yes | Yes | No | App Functionality |
 | Identifiers › User ID (account id) | Yes | Yes | No | App Functionality |
+| Identifiers › Device ID (Expo push token) | Yes | Yes | No | App Functionality |
 | Financial Info › Payment Info | **No** (the provider's page collects card data; Apple does not count data the provider collects) | | | |
 | Diagnostics › Crash Data, Other Diagnostic Data | No while the build has no `EXPO_PUBLIC_SENTRY_DSN` (B9). With it: **Yes** | No (no user id is sent; personal data is scrubbed) | No | App Functionality, Analytics |
 | Usage Data, Contacts, Browsing, Search, Health, Sensitive Info | No | | | |
@@ -323,7 +327,7 @@ General answers:
 | Financial info › Purchase history | Yes | No | Required | App functionality |
 | Financial info › Payment info | No (the provider's page) | | | |
 | App info and performance (crash logs, diagnostics) | No while the build has no `EXPO_PUBLIC_SENTRY_DSN` (B9). With it: Crash logs and Diagnostics **Yes** | No (Sentry is a service provider) | Required | Analytics (app stability) |
-| Device or other IDs | No (until E1 push tokens) | | | |
+| Device or other IDs (Expo push token) | Yes | No (Expo, Apple and Google deliver it as service providers) | Optional (only if notifications are allowed) | App functionality |
 | Messages, Contacts, Calendar, Health, Web browsing, Audio, Files | No | | | |
 
 Ephemeral processing: GPS coordinates from "Find me" only move the map; the stored item is the pin the

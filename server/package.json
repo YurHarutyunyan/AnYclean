@@ -8,6 +8,7 @@
     "start": "tsx src/index.ts",
     "seed": "tsx scripts/seed.ts",
     "dispatch": "tsx scripts/dispatch.ts",
+    "photos": "tsx scripts/photos.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

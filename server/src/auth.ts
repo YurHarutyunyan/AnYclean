@@ -4,8 +4,12 @@ import { createMiddleware } from 'hono/factory';
 import type { User } from '../../shared/types';
 import { type DB, hashToken } from './db';
 import { HttpError } from './errors';
+import type { PhotoStorage } from './services/photoStorage';
+import type { PhotoSigner } from './services/photos';
 
-export type AppEnv = { Variables: { db: DB; user: User; token: string } };
+export type AppEnv = {
+  Variables: { db: DB; photos: PhotoStorage; photoSigner: PhotoSigner; user: User; token: string };
+};
 
 /** Sessions end this long after sign-in, so a lost phone or leaked token stops working. Signing in again is a code. */
 export const SESSION_DAYS = 180;
@@ -25,17 +29,23 @@ export function endSession(db: DB, token: string) {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
 }
 
+/** The signed-in user of an `Authorization: Bearer <token>` header, if the session is valid. */
+export function sessionUser(db: DB, header: string | undefined): { user: User; token: string } | null {
+  const token = header?.match(/^Bearer (\w+)$/)?.[1];
+  if (!token) return null;
+  const user = db
+    .prepare(
+      `SELECT users.id, users.name, users.phone FROM sessions
+       JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.created_at >= ?`,
+    )
+    .get(hashToken(token), cutoff()) as User | undefined;
+  return user ? { user, token } : null;
+}
+
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
-  const token = c.req.header('Authorization')?.match(/^Bearer (\w+)$/)?.[1];
-  const user = token
-    ? (c.var.db
-        .prepare(
-          `SELECT users.id, users.name, users.phone FROM sessions
-           JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.created_at >= ?`,
-        )
-        .get(hashToken(token), cutoff()) as User | undefined)
-    : undefined;
-  if (!token || !user) throw new HttpError(401, 'unauthorized');
+  const session = sessionUser(c.var.db, c.req.header('Authorization'));
+  if (!session) throw new HttpError(401, 'unauthorized');
+  const { user, token } = session;
   c.set('user', user);
   c.set('token', token);
   await next();

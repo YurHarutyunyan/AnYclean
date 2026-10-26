@@ -13,7 +13,7 @@ COPY server/tsconfig.json ./
 COPY server/src ./src
 COPY server/scripts ./scripts
 # One JavaScript file per entry point (shared code included); packages stay in node_modules.
-RUN npx esbuild src/index.ts scripts/dispatch.ts scripts/seed.ts \
+RUN npx esbuild src/index.ts scripts/dispatch.ts scripts/seed.ts scripts/photos.ts \
       --bundle --platform=node --format=esm --packages=external --outbase=. --outdir=dist \
   && npm prune --omit=dev
 

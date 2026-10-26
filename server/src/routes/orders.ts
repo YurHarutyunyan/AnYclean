@@ -1,7 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
 import { DISTRICTS, isInArmenia } from '../../../shared/districts';
@@ -10,19 +8,21 @@ import { PAYMENT_METHODS } from '../../../shared/types';
 import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
-import { addPhoto, cancelOrder, createOrder, getClientOrder, listClientOrders, rateOrder } from '../services/orders';
+import {
+  addPhoto,
+  assertCanAddPhoto,
+  cancelOrder,
+  createOrder,
+  getClientOrder,
+  listClientOrders,
+  rateOrder,
+} from '../services/orders';
+import { PHOTO_TYPES } from '../services/photoStorage';
+import { deletePhotoFiles } from '../services/photos';
 import { assertSlotAvailable } from '../services/slots';
 import { isAllowedReturnUrl, type PaymentProvider, refreshPayment, startPayment } from '../services/payments';
-import { UPLOAD_DIR } from '../uploads';
 
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
-const PHOTO_TYPES: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/heic': 'heic',
-  'image/heif': 'heif',
-};
 
 const createSchema = z.object({
   address: z.string().trim().min(MIN_ADDRESS_LENGTH).max(300),
@@ -44,6 +44,10 @@ const ratingSchema = z.object({
   stars: z.number().int().min(1).max(5),
   comment: z.string().trim().max(1000).nullish(),
 });
+
+/** The client's order with signed photo addresses (valid for some hours; the app refetches orders anyway). */
+const clientOrder = (c: Context<AppEnv>, id: number) =>
+  getClientOrder(c.var.db, c.var.user.id, id, (photoId, key) => c.var.photoSigner.url(photoId, key));
 
 const orderId = (raw: string) => {
   const id = Number(raw);
@@ -81,16 +85,16 @@ export const orderRoutes = (
       if (body.paymentMethod === 'card' && !payments) throw new HttpError(400, 'card_unavailable');
       assertSlotAvailable(c.var.db, body);
       const id = createOrder(c.var.db, c.var.user.id, body);
-      return c.json(getClientOrder(c.var.db, c.var.user.id, id), 201);
+      return c.json(clientOrder(c, id), 201);
     })
     .get('/', (c) => c.json(listClientOrders(c.var.db, c.var.user.id)))
     .get('/:id', async (c) => {
       const id = orderId(c.req.param('id'));
-      const order = getClientOrder(c.var.db, c.var.user.id, id);
+      const order = clientOrder(c, id);
       // While a card payment is open, check it now and then while the app polls, in case the notice was missed.
       if (payments && order.paymentStatus === 'pending' && shouldCheck(id)) {
         await refreshPayment(c.var.db, payments, id).catch((err) => console.error('Payment check failed', err));
-        return c.json(getClientOrder(c.var.db, c.var.user.id, id));
+        return c.json(clientOrder(c, id));
       }
       return c.json(order);
     })
@@ -104,29 +108,36 @@ export const orderRoutes = (
     })
     .post('/:id/photos', async (c) => {
       const id = orderId(c.req.param('id'));
-      // Check ownership before accepting the upload.
-      getClientOrder(c.var.db, c.var.user.id, id);
+      // Check ownership (and the photo limits) before accepting the upload.
+      assertCanAddPhoto(c.var.db, c.var.user.id, id);
       const body = await c.req.parseBody();
       const file = body.photo;
       if (!(file instanceof File)) throw new HttpError(400, 'invalid_input');
       const ext = PHOTO_TYPES[file.type];
       if (!ext) throw new HttpError(400, 'invalid_photo');
       if (file.size > MAX_PHOTO_BYTES) throw new HttpError(413, 'photo_too_large');
-      const name = `${randomBytes(16).toString('hex')}.${ext}`;
-      const path = `/uploads/${name}`;
-      addPhoto(c.var.db, c.var.user.id, id, path);
-      await writeFile(join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));
-      return c.json({ path }, 201);
+      const key = `${randomBytes(16).toString('hex')}.${ext}`;
+      // The file first, then the row: a row never points at a file that isn't there. If the row can't be written
+      // (the order closed or filled up meanwhile) the file goes again; anything left behind is cleaned up daily.
+      await c.var.photos.save(key, new Uint8Array(await file.arrayBuffer()), file.type);
+      let photoId: number;
+      try {
+        photoId = addPhoto(c.var.db, c.var.user.id, id, key);
+      } catch (err) {
+        await deletePhotoFiles(c.var.photos, [key]);
+        throw err;
+      }
+      return c.json({ path: c.var.photoSigner.url(photoId, key) }, 201);
     })
     .post('/:id/cancel', (c) => {
       const id = orderId(c.req.param('id'));
       cancelOrder(c.var.db, c.var.user.id, id);
-      return c.json(getClientOrder(c.var.db, c.var.user.id, id));
+      return c.json(clientOrder(c, id));
     })
     .post('/:id/rating', async (c) => {
       const id = orderId(c.req.param('id'));
       const body = ratingSchema.parse(await c.req.json());
       rateOrder(c.var.db, c.var.user.id, id, body.stars, body.comment || null);
-      return c.json(getClientOrder(c.var.db, c.var.user.id, id));
+      return c.json(clientOrder(c, id));
     });
 };

@@ -125,6 +125,16 @@ ALTER TABLE verification_codes ADD COLUMN sends_in_day INTEGER NOT NULL DEFAULT 
     const update = db.prepare('UPDATE sessions SET token_hash = ? WHERE token_hash = ?');
     for (const { token } of rows) update.run(hashToken(token), token);
   },
+  // Photos are private: rows keep the storage key (file name) instead of a public /uploads/... address,
+  // and the API serves them after an access check. job_runs remembers when daily jobs (photo cleanup) last ran.
+  `
+ALTER TABLE order_photos RENAME COLUMN path TO storage_key;
+UPDATE order_photos SET storage_key = substr(storage_key, 10) WHERE storage_key LIKE '/uploads/%';
+CREATE TABLE job_runs (
+  name TEXT PRIMARY KEY,
+  last_run_at INTEGER NOT NULL
+);
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

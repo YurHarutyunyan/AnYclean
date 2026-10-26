@@ -15,6 +15,7 @@ import {
   MAX_PHOTOS_PER_ORDER,
   setStatus,
 } from '../src/services/orders';
+import { memoryPhotoStorage } from '../src/services/photoStorage';
 import type { CodeSender } from '../src/services/verification';
 
 let db: DB;
@@ -70,7 +71,7 @@ function nextWednesdayAt10() {
 
 beforeEach(() => {
   db = openDb(':memory:');
-  app = createApp(db, { codeSender: sender });
+  app = createApp(db, { codeSender: sender, photos: memoryPhotoStorage() });
   sent.clear();
 });
 

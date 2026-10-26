@@ -55,7 +55,7 @@ export type OrderDetail = OrderSummary & {
   paymentStatus: PaymentStatus;
   cleaner: Cleaner | null;
   events: OrderEvent[];
-  /** Server paths such as /uploads/abc.jpg */
+  /** Server paths such as /photos/12?exp=...&sig=... (signed for a few hours; open them as API_URL + path) */
   photos: string[];
   rating: number | null;
   ratingComment: string | null;

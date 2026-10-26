@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
+import { addDays, slotToISO, yerevanDateKey } from '../../shared/booking';
 import { createApp } from '../src/app';
 import { hashToken, openDb, type DB } from '../src/db';
 import { deleteAccount } from '../src/services/account';
@@ -240,15 +241,15 @@ describe('notifications on order changes', () => {
   });
 
   it('says whether the cleaner stays when the client moves the order', async () => {
-    const hour = 3_600_000;
-    const later = (h: number) => new Date(Math.ceil(Date.now() / hour) * hour + h * hour).toISOString();
+    // A booking slot (10:00 Yerevan time) a few days from now.
+    const later = (days: number) => slotToISO(addDays(yerevanDateKey(), days), '10:00');
     const kept = await newOrder();
     assignCleaner(db, kept, addCleaner(db, 'Mariam', '+37493000000'));
     const moving = await newOrder();
     await delivered();
 
-    rescheduleOrder(db, 1, kept, later(72));
-    rescheduleOrder(db, 1, moving, later(96));
+    rescheduleOrder(db, 1, kept, later(3));
+    rescheduleOrder(db, 1, moving, later(4));
     assert.deepEqual(
       (await delivered()).map((m) => [m.title, m.body]),
       [

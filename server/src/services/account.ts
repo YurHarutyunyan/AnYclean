@@ -26,7 +26,7 @@ function deletedUserId(db: DB): number {
 }
 
 /**
- * Deletes the account: sessions, sign-in codes, photos and the user row. Orders are kept for accounting but
+ * Deletes the account: sessions, push tokens, sign-in codes, photos and the user row. Orders are kept for accounting but
  * stripped of the address, map pin, notes, rating comment and payment return addresses, and moved to the
  * placeholder user. Orders still waiting for a cleaner are cancelled first (a card payment already taken becomes
  * `refund_due`; the provider refunds it to the card by its payment id).
@@ -62,6 +62,7 @@ export async function deleteAccount(db: DB, userId: number) {
        WHERE client_id = ?`,
     ).run(deletedUserId(db), userId);
     db.prepare('DELETE FROM verification_codes WHERE phone = ?').run(user.phone);
+    db.prepare('DELETE FROM push_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);
     return paths.map((p) => p.path);

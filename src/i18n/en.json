@@ -259,5 +259,8 @@
     "failed": "The payment didn't go through. Try again.",
     "payNow": "Pay {{price}} by card",
     "refundDue": "Paid by card. The order was cancelled, so we'll refund you."
+  },
+  "push": {
+    "channel": "Order updates"
   }
 }

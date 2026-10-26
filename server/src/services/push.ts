@@ -1,0 +1,288 @@
+// Push notifications to the client's phone when an order changes, through the Expo push service.
+// The app registers its Expo push token (with its language) per session; signing out or an expired session
+// drops it. The transport is injectable: tests use a fake, production talks to exp.host.
+import { SESSION_DAYS } from '../auth';
+import type { DB } from '../db';
+
+export const PUSH_LANGUAGES = ['hy', 'ru', 'en'] as const;
+export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
+
+/** What happened to the order. Status changes made by the dispatcher, and the card payment's outcome. */
+export type PushEvent = 'assigned' | 'on_the_way' | 'in_progress' | 'done' | 'cancelled' | 'paid' | 'payment_failed';
+
+/** The app's Android notification channel (created in src/lib/push.ts). */
+export const ANDROID_CHANNEL = 'orders';
+
+/** Expo push tokens look like ExponentPushToken[xxxx] (older) or ExpoPushToken[xxxx]. */
+export const isExpoPushToken = (token: string) => /^Expo(nent)?PushToken\[[^\]\s]{1,200}\]$/.test(token);
+
+export type PushMessage = {
+  to: string;
+  title: string;
+  body: string;
+  /** `url` is the app route the notification opens. */
+  data: { url: string; orderId: number };
+  sound: 'default';
+  channelId: string;
+  priority: 'high';
+};
+
+type PushError = { status: 'error'; message?: string; details?: { error?: string } };
+export type PushTicket = { status: 'ok'; id: string } | PushError;
+export type PushReceipt = { status: 'ok' } | PushError;
+
+export type PushTransport = {
+  /** Sends at most SEND_BATCH messages; returns one ticket per message, in order. */
+  send: (messages: PushMessage[]) => Promise<PushTicket[]>;
+  /** Delivery receipts for at most RECEIPT_BATCH ticket ids; ids without a receipt yet are missing. */
+  receipts: (ids: string[]) => Promise<Record<string, PushReceipt>>;
+};
+
+/** Limits of the Expo push API. */
+export const SEND_BATCH = 100;
+export const RECEIPT_BATCH = 1000;
+/** Receipts are ready about 15 minutes after sending and kept for 24 hours. */
+export const RECEIPT_DELAY_MS = 15 * 60_000;
+const RECEIPT_TTL_MS = 24 * 3_600_000;
+
+const EXPO_API = 'https://exp.host/--/api/v2/push';
+
+/**
+ * The Expo push service. `accessToken` is needed once "enhanced push security" is on in the Expo dashboard.
+ * 429 and 5xx answers are retried with backoff; other failures throw.
+ */
+export function expoTransport({
+  accessToken,
+  fetch: doFetch = globalThis.fetch,
+  retryDelayMs = 1000,
+}: { accessToken?: string; fetch?: typeof globalThis.fetch; retryDelayMs?: number } = {}): PushTransport {
+  const post = async <T>(path: string, body: unknown): Promise<T> => {
+    for (let attempt = 0; ; attempt++) {
+      const res = await doFetch(`${EXPO_API}${path}`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Accept-Encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) return ((await res.json()) as { data: T }).data;
+      const retry = res.status === 429 || res.status >= 500;
+      if (!retry || attempt >= 2) throw new Error(`Expo push ${path}: HTTP ${res.status} ${await res.text()}`);
+      await new Promise((r) => setTimeout(r, retryDelayMs * 2 ** attempt));
+    }
+  };
+  return {
+    send: (messages) => post<PushTicket[]>('/send', messages),
+    receipts: (ids) => post<Record<string, PushReceipt>>('/getReceipts', { ids }),
+  };
+}
+
+// ---- Texts ----
+
+type TextArgs = { id: number; cleaner: string | null; refund: boolean };
+type Text = { title: string; body: (a: TextArgs) => string };
+
+const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
+  hy: {
+    assigned: {
+      title: 'Հավաքարարը նշանակված է',
+      body: (a) => (a.cleaner ? `Ձեր հավաքարարը՝ ${a.cleaner} (պատվեր #${a.id})։` : `Պատվեր #${a.id}`),
+    },
+    on_the_way: {
+      title: 'Հավաքարարը ճանապարհին է',
+      body: () => 'Խնդրում ենք համոզվել, որ դուռը բացող կա։',
+    },
+    in_progress: { title: 'Մաքրումը սկսվել է', body: (a) => `Պատվեր #${a.id}՝ հավաքարարը սկսել է աշխատանքը։` },
+    done: { title: 'Մաքրումն ավարտված է', body: () => 'Ինչպե՞ս անցավ մաքրումը։ Հպեք՝ գնահատելու համար։' },
+    cancelled: {
+      title: 'Պատվերը չեղարկված է',
+      body: (a) =>
+        `Ստիպված ենք եղել չեղարկել #${a.id} պատվերը։` +
+        (a.refund ? ' Քարտով վճարած գումարը կվերադարձնենք։' : ' Կարող եք նոր պատվեր կատարել ցանկացած պահի։'),
+    },
+    paid: { title: 'Վճարումը ստացված է', body: (a) => `#${a.id} պատվերը վճարված է քարտով։ Շնորհակալություն։` },
+    payment_failed: {
+      title: 'Վճարումը չանցավ',
+      body: (a) => `Պատվեր #${a.id}՝ քարտային վճարումը չանցավ։ Բացեք պատվերը՝ կրկին փորձելու համար։`,
+    },
+  },
+  ru: {
+    assigned: {
+      title: 'Клинер назначен',
+      body: (a) => (a.cleaner ? `Ваш клинер: ${a.cleaner} (заказ №${a.id}).` : `Заказ №${a.id}`),
+    },
+    on_the_way: { title: 'Клинер едет к вам', body: () => 'Пожалуйста, убедитесь, что кто-то сможет открыть дверь.' },
+    in_progress: { title: 'Уборка началась', body: (a) => `Заказ №${a.id}: клинер приступил к работе.` },
+    done: { title: 'Всё чисто!', body: () => 'Как прошла уборка? Нажмите, чтобы оценить.' },
+    cancelled: {
+      title: 'Заказ отменён',
+      body: (a) =>
+        `Нам пришлось отменить заказ №${a.id}.` +
+        (a.refund ? ' Оплату картой мы вернём.' : ' Вы можете оформить новый заказ в любое время.'),
+    },
+    paid: { title: 'Оплата получена', body: (a) => `Заказ №${a.id} оплачен картой. Спасибо!` },
+    payment_failed: {
+      title: 'Оплата не прошла',
+      body: (a) => `Заказ №${a.id}: оплата картой не прошла. Откройте заказ, чтобы попробовать снова.`,
+    },
+  },
+  en: {
+    assigned: {
+      title: 'Cleaner assigned',
+      body: (a) => (a.cleaner ? `${a.cleaner} will clean your home (order #${a.id}).` : `Order #${a.id}`),
+    },
+    on_the_way: { title: 'Your cleaner is on the way', body: () => 'Please make sure someone can open the door.' },
+    in_progress: { title: 'Cleaning has started', body: (a) => `Order #${a.id}: the cleaner has started work.` },
+    done: { title: 'All clean!', body: () => 'How was the cleaning? Tap to rate it.' },
+    cancelled: {
+      title: 'Order cancelled',
+      body: (a) =>
+        `We had to cancel order #${a.id}.` +
+        (a.refund ? " We'll refund your card payment." : ' You can book again at any time.'),
+    },
+    paid: { title: 'Payment received', body: (a) => `Order #${a.id} is paid by card. Thank you!` },
+    payment_failed: {
+      title: "Payment didn't go through",
+      body: (a) => `Order #${a.id}: the card payment failed. Open the order to try again.`,
+    },
+  },
+};
+
+export function pushText(language: PushLanguage, event: PushEvent, args: TextArgs) {
+  const text = TEXTS[language][event];
+  return { title: text.title, body: text.body(args) };
+}
+
+// ---- Tokens ----
+
+/** Registers (or moves) a device's token to this session. One device = one token = one signed-in client. */
+export function registerToken(db: DB, userId: number, sessionHash: string, token: string, language: PushLanguage) {
+  db.prepare(
+    `INSERT INTO push_tokens (token, user_id, session_hash, language) VALUES (?, ?, ?, ?)
+     ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, session_hash = excluded.session_hash,
+       language = excluded.language, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  ).run(token, userId, sessionHash, language);
+}
+
+/** Removes the token if it belongs to this client (another client's token is left alone). */
+export function unregisterToken(db: DB, userId: number, token: string) {
+  db.prepare('DELETE FROM push_tokens WHERE token = ? AND user_id = ?').run(token, userId);
+}
+
+function removeToken(db: DB, token: string) {
+  db.prepare('DELETE FROM push_tokens WHERE token = ?').run(token);
+}
+
+// ---- Sending ----
+
+/** The transport per database, set by createApp; none means push is off (most tests, scripts). */
+const transports = new WeakMap<DB, { transport: PushTransport; pending: Set<Promise<void>> }>();
+
+export function setPushTransport(db: DB, transport: PushTransport | null) {
+  if (transport) transports.set(db, { transport, pending: new Set() });
+  else transports.delete(db);
+}
+
+/** Resolves when every notification started so far has been sent (tests, and the CLI before exiting). */
+export async function pushIdle(db: DB) {
+  const entry = transports.get(db);
+  while (entry?.pending.size) await Promise.all(entry.pending);
+}
+
+type OrderInfo = { client_id: number; cleaner_name: string | null; payment_status: string };
+
+/**
+ * Tells the order's client what happened, on every device signed in to the account, each in its own language.
+ * Call after the change is committed. Never throws and never waits for the network: sending runs in the
+ * background, and a failed push is only logged (the app still shows the status when opened).
+ */
+export function notifyOrder(db: DB, orderId: number, event: PushEvent) {
+  const entry = transports.get(db);
+  if (!entry) return;
+  try {
+    const order = db
+      .prepare(
+        `SELECT orders.client_id, orders.payment_status, cleaners.name AS cleaner_name FROM orders
+         LEFT JOIN cleaners ON cleaners.id = orders.cleaner_id WHERE orders.id = ?`,
+      )
+      .get(orderId) as OrderInfo | undefined;
+    if (!order) return;
+    const cutoff = new Date(Date.now() - SESSION_DAYS * 86_400_000).toISOString();
+    const tokens = db
+      .prepare(
+        `SELECT push_tokens.token, push_tokens.language FROM push_tokens
+         JOIN sessions ON sessions.token_hash = push_tokens.session_hash
+         WHERE push_tokens.user_id = ? AND sessions.created_at >= ?`,
+      )
+      .all(order.client_id, cutoff) as { token: string; language: PushLanguage }[];
+    if (!tokens.length) return;
+    const args = { id: orderId, cleaner: order.cleaner_name, refund: order.payment_status === 'refund_due' };
+    const messages = tokens.map(({ token, language }): PushMessage => {
+      const lang = PUSH_LANGUAGES.includes(language) ? language : 'hy';
+      return {
+        to: token,
+        ...pushText(lang, event, args),
+        data: { url: `/order/${orderId}`, orderId },
+        sound: 'default',
+        channelId: ANDROID_CHANNEL,
+        priority: 'high',
+      };
+    });
+    const job = sendMessages(db, entry.transport, messages)
+      .catch((err) => console.error('Push failed', err))
+      .finally(() => entry.pending.delete(job));
+    entry.pending.add(job);
+  } catch (err) {
+    console.error('Push failed', err);
+  }
+}
+
+/** Sends in batches. A token Expo calls DeviceNotRegistered is dropped; others wait for their receipt. */
+export async function sendMessages(db: DB, transport: PushTransport, messages: PushMessage[], now = Date.now()) {
+  for (let i = 0; i < messages.length; i += SEND_BATCH) {
+    const batch = messages.slice(i, i + SEND_BATCH);
+    const tickets = await transport.send(batch);
+    tickets.forEach((ticket, j) => {
+      const token = batch[j].to;
+      if (ticket.status === 'ok') {
+        db.prepare('INSERT OR IGNORE INTO push_receipts (id, token, sent_at) VALUES (?, ?, ?)').run(
+          ticket.id,
+          token,
+          now,
+        );
+      } else if (ticket.details?.error === 'DeviceNotRegistered') {
+        removeToken(db, token);
+      } else {
+        console.error('Push not accepted', token, ticket.details?.error ?? ticket.message);
+      }
+    });
+  }
+}
+
+/**
+ * Reads delivery receipts at least 15 minutes old and drops tokens of uninstalled apps (DeviceNotRegistered).
+ * Receipts Expo no longer keeps (after 24 hours) are forgotten. Run every few minutes.
+ */
+export async function checkReceipts(db: DB, transport = transports.get(db)?.transport, now = Date.now()) {
+  if (!transport) return;
+  db.prepare('DELETE FROM push_receipts WHERE sent_at < ?').run(now - RECEIPT_TTL_MS);
+  const due = db
+    .prepare('SELECT id, token FROM push_receipts WHERE sent_at <= ? ORDER BY sent_at')
+    .all(now - RECEIPT_DELAY_MS) as { id: string; token: string }[];
+  for (let i = 0; i < due.length; i += RECEIPT_BATCH) {
+    const batch = due.slice(i, i + RECEIPT_BATCH);
+    const receipts = await transport.receipts(batch.map((r) => r.id));
+    for (const { id, token } of batch) {
+      const receipt = receipts[id];
+      if (!receipt) continue; // not ready yet: asked again next time, until it expires
+      if (receipt.status === 'error') {
+        if (receipt.details?.error === 'DeviceNotRegistered') removeToken(db, token);
+        else console.error('Push not delivered', token, receipt.details?.error ?? receipt.message);
+      }
+      db.prepare('DELETE FROM push_receipts WHERE id = ?').run(id);
+    }
+  }
+}

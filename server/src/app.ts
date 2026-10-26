@@ -15,9 +15,11 @@ import { legalRoutes } from './legal/render';
 import { authRoutes } from './routes/auth';
 import { MAX_PHOTO_BYTES, orderRoutes } from './routes/orders';
 import { paymentRoutes } from './routes/payments';
+import { pushRoutes } from './routes/push';
 import { slotRoutes } from './routes/slots';
 import { smsRoutes } from './routes/sms';
 import type { PaymentProvider } from './services/payments';
+import { type PushTransport, setPushTransport } from './services/push';
 import { type CodeSender, devSender } from './services/verification';
 import { UPLOAD_DIR } from './uploads';
 
@@ -33,6 +35,7 @@ export function createApp(
     trustProxy = false,
     publicUrl,
     webOrigins = [],
+    push = null,
   }: {
     log?: boolean;
     /** How sign-in codes are delivered (Telegram in production). */
@@ -50,8 +53,11 @@ export function createApp(
     publicUrl?: string;
     /** The app's web origins, e.g. https://havaqarar.am: their pages may be payment return addresses. */
     webOrigins?: readonly string[];
+    /** Where push notifications go (the Expo push service in production, a fake in tests); null means none. */
+    push?: PushTransport | null;
   } = {},
 ) {
+  setPushTransport(db, push);
   const app = new Hono<AppEnv>();
   // The SMS webhook secret travels in the query string; keep it out of the log.
   if (log) app.use(logger((line, ...rest) => console.log(line.replace(/secret=[^&\s]*/g, 'secret=***'), ...rest)));
@@ -74,6 +80,7 @@ export function createApp(
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));
   app.route('/slots', slotRoutes());
+  app.route('/push', pushRoutes());
   if (payments) app.route('/payments', paymentRoutes(payments));
   if (smsSecret) app.route('/sms', smsRoutes(smsSecret));
   // No password configured means no dispatcher panel.

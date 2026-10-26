@@ -125,6 +125,24 @@ ALTER TABLE verification_codes ADD COLUMN sends_in_day INTEGER NOT NULL DEFAULT 
     const update = db.prepare('UPDATE sessions SET token_hash = ? WHERE token_hash = ?');
     for (const { token } of rows) update.run(hashToken(token), token);
   },
+  // Expo push tokens of the app, one per device, tied to the session that registered it: signing out (or the
+  // session expiring) stops notifications on that phone. Tickets wait in push_receipts for their delivery receipt.
+  `
+CREATE TABLE push_tokens (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_hash TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
+  language TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX push_tokens_user ON push_tokens(user_id);
+CREATE INDEX push_tokens_session ON push_tokens(session_hash);
+CREATE TABLE push_receipts (
+  id TEXT PRIMARY KEY,
+  token TEXT NOT NULL,
+  sent_at INTEGER NOT NULL
+);
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

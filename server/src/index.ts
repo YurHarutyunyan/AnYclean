@@ -3,7 +3,7 @@ import { serve } from '@hono/node-server';
 import { createApp, defaultPhotoStorage } from './app';
 import { openDb } from './db';
 import { scheduler, SCHEDULER_INTERVAL_MS } from './scheduler';
-import { type ErrorReporter, sentryReporter } from './services/errorReporting';
+import { crashAndExit, type ErrorReporter, sentryReporter } from './services/errorReporting';
 import { testProvider } from './services/payments';
 import { checkReceipts, expoTransport } from './services/push';
 import type { PhotoStorage } from './services/photoStorage';
@@ -36,7 +36,7 @@ const webOrigins = (process.env.APP_WEB_ORIGINS ?? '')
 const push = expoTransport({ accessToken: process.env.EXPO_ACCESS_TOKEN || undefined });
 
 // Error tracking: only when SENTRY_DSN is set. Errors are always printed in the log as well.
-let reportError: ErrorReporter | undefined;
+let reportError: (ErrorReporter & { flush(): Promise<void> }) | undefined;
 try {
   reportError = process.env.SENTRY_DSN
     ? sentryReporter(process.env.SENTRY_DSN, { environment: process.env.SENTRY_ENVIRONMENT || 'production' })
@@ -49,6 +49,8 @@ process.on('unhandledRejection', (err) => {
   console.error('Unhandled rejection', err);
   reportError?.(err, { source: 'unhandled' });
 });
+// The process may be in a broken state after an uncaught exception: report it, then exit to be restarted.
+process.on('uncaughtException', (err) => void crashAndExit(err, reportError));
 
 // Photos: an S3-compatible bucket when PHOTOS_S3_BUCKET is set, otherwise the server disk (UPLOAD_DIR).
 let photos: PhotoStorage;

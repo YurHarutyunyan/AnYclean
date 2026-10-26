@@ -6,6 +6,7 @@ import { createApp } from '../src/app';
 import { openDb } from '../src/db';
 import {
   cleanContext,
+  crashAndExit,
   type ErrorContext,
   parseDsn,
   parseStack,
@@ -134,5 +135,26 @@ describe('error reports', () => {
     }
     assert.equal(errors.length, 1);
   });
-});
 
+  it('reports an uncaught exception, waits for it to be sent, then exits with 1', async () => {
+    const events: string[] = [];
+    const reporter = Object.assign((err: unknown, ctx?: ErrorContext) => events.push(`report ${ctx?.source}`), {
+      flush: async () => {
+        await new Promise((r) => setTimeout(r, 20));
+        events.push('flushed');
+      },
+    });
+    await crashAndExit(new Error('boom'), reporter, { exit: (code) => events.push(`exit ${code}`) });
+    assert.deepEqual(events, ['report uncaught', 'flushed', 'exit 1']);
+  });
+
+  it('exits after the flush limit when Sentry hangs, and without a reporter', async () => {
+    const codes: number[] = [];
+    const hung = Object.assign(() => {}, { flush: () => new Promise<void>(() => {}) });
+    const started = Date.now();
+    await crashAndExit(new Error('boom'), hung, { exit: (c) => codes.push(c), flushMs: 50 });
+    assert.ok(Date.now() - started < 1000);
+    await crashAndExit(new Error('boom'), undefined, { exit: (c) => codes.push(c) });
+    assert.deepEqual(codes, [1, 1]);
+  });
+});

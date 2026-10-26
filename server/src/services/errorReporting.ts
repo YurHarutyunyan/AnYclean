@@ -140,3 +140,31 @@ export function sentryReporter(
     },
   });
 }
+
+/** How long a crashing server waits for its last report to reach Sentry before exiting. */
+export const CRASH_FLUSH_MS = 2_000;
+
+/**
+ * For an uncaught exception: logs it, reports it, waits for the report to be sent (at most `flushMs`, so a hung
+ * network can't keep a broken process alive), then exits with code 1 for the supervisor to restart it.
+ */
+export async function crashAndExit(
+  err: unknown,
+  reporter: (ErrorReporter & { flush?: () => Promise<void> }) | undefined,
+  { exit = (code: number) => process.exit(code), flushMs = CRASH_FLUSH_MS }: { exit?: (code: number) => void; flushMs?: number } = {},
+) {
+  console.error('Uncaught exception, exiting', err);
+  try {
+    reporter?.(err, { source: 'uncaught' });
+    if (reporter?.flush) {
+      let timer: NodeJS.Timeout | undefined;
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, flushMs);
+      });
+      await Promise.race([reporter.flush(), timeout]).finally(() => clearTimeout(timer));
+    }
+  } catch (e) {
+    console.error('Could not report the crash', e);
+  }
+  exit(1);
+}

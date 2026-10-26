@@ -1,6 +1,7 @@
 // The map runs as a small web page (WebView on phones, iframe on web) so it works in Expo Go.
-// With EXPO_PUBLIC_YANDEX_MAPS_KEY it uses Yandex Maps; without a key it falls back to OpenStreetMap,
-// which is fine for development. The page sends JSON messages:
+// With EXPO_PUBLIC_YANDEX_MAPS_KEY it uses Yandex Maps (JS API v3, and the HTTP Geocoder for addresses, with
+// EXPO_PUBLIC_YANDEX_GEOCODER_KEY); without a key it falls back to OpenStreetMap, which is fine for development.
+// The page sends JSON messages:
 //   { type: 'move', lat, lng }                      when the map stops moving
 //   { type: 'address', lat, lng, address, area, province }
 //                                                   once the place under the pin is looked up (area: city
@@ -12,6 +13,8 @@ import type { Location } from '@shared/districts';
 import { colors } from '@/theme';
 
 export const YANDEX_MAPS_KEY = process.env.EXPO_PUBLIC_YANDEX_MAPS_KEY || '';
+/** Yandex gives the Geocoder its own key; one key with both products linked also works. */
+const YANDEX_GEOCODER_KEY = process.env.EXPO_PUBLIC_YANDEX_GEOCODER_KEY || YANDEX_MAPS_KEY;
 
 /** Republic Square. */
 export const YEREVAN_CENTER: Location = { lat: 40.1777, lng: 44.5126 };
@@ -49,29 +52,45 @@ window.addEventListener('message', (e) => {
 
 function yandex(center: Location, lang: string) {
   const ymLang = lang === 'ru' ? 'ru_RU' : 'en_US';
+  const key = encodeURIComponent(YANDEX_MAPS_KEY);
+  const geocoderKey = encodeURIComponent(YANDEX_GEOCODER_KEY);
   return `
-<script src="https://api-maps.yandex.ru/2.1/?apikey=${encodeURIComponent(YANDEX_MAPS_KEY)}&lang=${ymLang}"></script>
+<script src="https://api-maps.yandex.ru/v3/?apikey=${key}&lang=${ymLang}"></script>
 <script>${COMMON}
-let map;
+// The HTTP Geocoder returns every object under a point, from the house up to the country, each with
+// its address split into parts: districts and the province are read from those parts.
 const lookup = (lat, lng) => {
-  Promise.all([
-    ymaps.geocode([lat, lng], { results: 1 }),
-    ymaps.geocode([lat, lng], { kind: 'district', results: 3 }),
-    ymaps.geocode([lat, lng], { kind: 'province', results: 2 }),
-  ]).then(([house, districts, provinces]) => {
-    const first = house.geoObjects.get(0);
-    const lines = (res) => { const out = []; res.geoObjects.each((g) => out.push(g.getAddressLine())); return out.join('; '); };
-    send({
-      type: 'address', lat, lng, address: first ? shorten(first.getAddressLine()) : '',
-      area: lines(districts), province: lines(provinces),
-    });
-  }).catch(() => lookupFailed(lat, lng));
+  fetch('https://geocode-maps.yandex.ru/v1/?apikey=${geocoderKey}&lang=${ymLang}&format=json&results=10&geocode=' + lng + ',' + lat)
+    .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+    .then((d) => {
+      const found = d.response.GeoObjectCollection.featureMember.map((f) => f.GeoObject.metaDataProperty.GeocoderMetaData);
+      const parts = found.flatMap((g) => g.Address.Components);
+      const names = (...kinds) => [...new Set(parts.filter((c) => kinds.includes(c.kind)).map((c) => c.name))].join('; ');
+      send({
+        type: 'address', lat, lng, address: found[0] ? shorten(found[0].Address.formatted) : '',
+        area: names('district'), province: names('province', 'area'),
+      });
+    })
+    .catch(() => lookupFailed(lat, lng));
 };
-window.setCenter = (lat, lng) => map && map.setCenter([lat, lng], 17, { duration: 300 });
-ymaps.ready(() => {
-  map = new ymaps.Map('map', { center: [${center.lat}, ${center.lng}], zoom: 16, controls: ['zoomControl'] },
-    { suppressMapOpenBlock: true, yandexMapDisablePoiInteractivity: true });
-  map.events.add('actionend', () => { const c = map.getCenter(); settle(c[0], c[1]); });
+let map;
+// Coordinates are [lng, lat] in this API.
+window.setCenter = (lat, lng) => map && map.update({ location: { center: [lng, lat], zoom: 17, duration: 300 } });
+// onUpdate fires on every frame; settle once the map has been still for a moment (after inertia or an animation).
+let still;
+ymaps3.ready.then(() => {
+  const { YMap, YMapDefaultSchemeLayer, YMapListener } = ymaps3;
+  map = new YMap(document.getElementById('map'), {
+    location: { center: [${center.lng}, ${center.lat}], zoom: 16 },
+    behaviors: ['drag', 'pinchZoom', 'scrollZoom', 'dblClick'],
+  });
+  map.addChild(new YMapDefaultSchemeLayer({}));
+  map.addChild(new YMapListener({
+    onUpdate: ({ location, mapInAction }) => {
+      clearTimeout(still);
+      if (!mapInAction) still = setTimeout(() => settle(location.center[1], location.center[0]), 150);
+    },
+  }));
   settle(${center.lat}, ${center.lng});
 });
 </script>`;

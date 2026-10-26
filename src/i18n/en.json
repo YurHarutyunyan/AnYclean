@@ -246,6 +246,7 @@
     "pending": "Waiting for your card payment.",
     "failed": "The payment didn't go through. Try again.",
     "payNow": "Pay {{price}} by card",
-    "refundDue": "Paid by card. The order was cancelled, so we'll refund you."
+    "refundDue": "Paid by card. The order was cancelled, so we'll refund you.",
+    "refunded": "Paid by card. The order was cancelled and the money was sent back to your card. Banks can take a few days to show it."
   }
 }

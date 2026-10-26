@@ -26,7 +26,6 @@ import { INCLUDED_SERVICES } from '@/data/catalog';
 import { api, ApiError, type PhotoFile } from '@/lib/api';
 import { isWeekend, slotsFor, slotToISO, upcomingDates } from '@/lib/dates';
 import { useSlots } from '@/lib/useSlots';
-import { errorMessage } from '@/lib/errorMessage';
 import { selectionFeedback } from '@/lib/haptics';
 import { useDayLabel } from '@/lib/useDayLabel';
 import { usePickedPlace } from '@/store/pickedPlace';
@@ -52,7 +51,7 @@ export default function NewOrder() {
   const [photos, setPhotos] = useState<PhotoFile[]>([]);
   const [showIncluded, setShowIncluded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
@@ -110,7 +109,7 @@ export default function NewOrder() {
         : null;
 
   const submit = async () => {
-    if (missing || !size) return;
+    if (missing || !size || submitting) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -148,7 +147,7 @@ export default function NewOrder() {
         setTime(null);
         freeSlots.retry();
       }
-      setError(errorMessage(t, err));
+      setError(err);
       setSubmitting(false);
     }
   };
@@ -160,7 +159,8 @@ export default function NewOrder() {
       onSubmit={submit}
       submitDisabled={!!missing}
       submitLoading={submitting}
-      hint={error ?? missing ?? undefined}
+      error={error}
+      hint={missing ?? undefined}
       footerExtra={
         price ? (
           <View style={styles.priceRow}>

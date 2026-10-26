@@ -8,12 +8,13 @@ import { Ararat } from '@/components/Ararat';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { ErrorState, ListSkeleton, Notice } from '@/components/states';
 import { Text } from '@/components/Text';
 import { SectionTitle } from '@/components/ui';
 import { BASE_PRICES, formatAMD } from '@shared/pricing';
 import { isFinal, type OrderSummary } from '@shared/types';
 import { api } from '@/lib/api';
-import { errorMessage } from '@/lib/errorMessage';
+import { isOffline } from '@/lib/errorMessage';
 import { formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
 import { useAuth } from '@/store/authStore';
 import { colors, continuous, font, fonts, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
@@ -25,17 +26,22 @@ export default function Home() {
   const { t } = useTranslation();
   const user = useAuth((s) => s.user);
   const [orders, setOrders] = useState<OrderSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
+  // On failure the last loaded list stays on screen.
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       setOrders(await api.listOrders());
       setError(null);
     } catch (err) {
-      setError(errorMessage(t, err));
+      setError(err);
+    } finally {
+      setLoading(false);
     }
-  }, [t]);
+  }, []);
 
   // Refresh whenever the screen comes back into view (e.g. after placing an order).
   useFocusEffect(
@@ -90,10 +96,20 @@ export default function Home() {
           <Ararat />
         </View>
 
-        {error ? (
-          <Text style={styles.error} selectable>
-            {error}
-          </Text>
+        {orders === null ? (
+          // First load: a placeholder where the orders go, or what went wrong with a way to try again.
+          error ? (
+            <ErrorState error={error} onRetry={load} retrying={loading} />
+          ) : (
+            <ListSkeleton />
+          )
+        ) : error ? (
+          <Notice
+            tone="quiet"
+            text={isOffline(error) ? t('states.staleOffline') : t('states.stale')}
+            icon={isOffline(error) ? 'offline' : 'warning'}
+            action={{ label: t('common.retry'), onPress: load, loading }}
+          />
         ) : null}
 
         {active.map((o) => (
@@ -253,5 +269,4 @@ const styles = StyleSheet.create({
   },
   stepNumberText: { fontFamily: fonts.display, fontSize: font.md, color: colors.primary },
   stepText: { flex: 1, fontSize: font.md, lineHeight: 21, color: colors.text },
-  error: { color: colors.danger, fontSize: font.sm, textAlign: 'center' },
 });

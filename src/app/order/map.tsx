@@ -30,6 +30,8 @@ export default function MapScreen() {
   const [address, setAddress] = useState(previous?.address ?? '');
   const [district, setDistrict] = useState<District | null>(previous?.district ?? null);
   const [resolving, setResolving] = useState(true);
+  // The address lookup failed (e.g. no connection), as opposed to finding nothing under the pin.
+  const [lookupFailed, setLookupFailed] = useState(false);
   const [recenter, setRecenter] = useState<Location | null>(null);
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -76,6 +78,7 @@ export default function MapScreen() {
             const latest = centerRef.current;
             if (Math.abs(m.lat - latest.lat) > SAME_SPOT || Math.abs(m.lng - latest.lng) > SAME_SPOT) return;
             setAddress(m.address);
+            setLookupFailed(!!m.failed);
             setDistrict(districtFromText(m.area) ?? districtFromText(m.address));
             setResolving(false);
           }
@@ -90,7 +93,7 @@ export default function MapScreen() {
           </View>
           <View style={styles.flex}>
             <Text style={[styles.address, !address && styles.addressEmpty]} numberOfLines={2}>
-              {address || (resolving ? t('map.finding') : t('map.noAddress'))}
+              {address || (resolving ? t('map.finding') : lookupFailed ? t('map.lookupFailed') : t('map.noAddress'))}
             </Text>
             {district ? (
               <Text style={styles.district}>

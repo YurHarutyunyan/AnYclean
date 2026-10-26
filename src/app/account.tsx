@@ -6,9 +6,9 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/Button';
 import { Icon, type IconName } from '@/components/Icon';
+import { ErrorNotice } from '@/components/states';
 import { Text } from '@/components/Text';
 import { Card, IconBadge, Section } from '@/components/ui';
-import { errorMessage } from '@/lib/errorMessage';
 import { type LegalDoc, openLegal } from '@/lib/legal';
 import { useAuth } from '@/store/authStore';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
@@ -70,39 +70,27 @@ function DeleteAccount() {
   const deleteAccount = useAuth((s) => s.deleteAccount);
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   // On success the guarded routes swap and the sign-in screen appears.
+  // On failure the confirmation stays open with the error, so the same button is the retry.
   const remove = async () => {
     setLoading(true);
     setError(null);
     try {
       await deleteAccount();
     } catch (err) {
-      setError(errorMessage(t, err));
+      setError(err);
       setLoading(false);
-      setConfirming(false);
     }
   };
 
   if (!confirming) {
     return (
       <View style={styles.deleteArea}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            setError(null);
-            setConfirming(true);
-          }}
-          style={styles.deleteLink}
-        >
+        <Pressable accessibilityRole="button" onPress={() => setConfirming(true)} style={styles.deleteLink}>
           <Text style={styles.deleteText}>{t('account.delete')}</Text>
         </Pressable>
-        {error ? (
-          <Text style={styles.error} selectable accessibilityRole="alert">
-            {error}
-          </Text>
-        ) : null}
       </View>
     );
   }
@@ -112,8 +100,17 @@ function DeleteAccount() {
         {t('account.deleteTitle')}
       </Text>
       <Text style={styles.confirmText}>{t('account.deleteText')}</Text>
+      <ErrorNotice error={error} style={styles.noticeOnTint} />
       <View style={styles.buttons}>
-        <Button label={t('account.keep')} variant="secondary" onPress={() => setConfirming(false)} />
+        <Button
+          label={t('account.keep')}
+          variant="secondary"
+          disabled={loading}
+          onPress={() => {
+            setError(null);
+            setConfirming(false);
+          }}
+        />
         <Button label={t('account.delete')} onPress={remove} loading={loading} style={styles.danger} />
       </View>
     </Card>
@@ -147,7 +144,8 @@ const styles = StyleSheet.create({
   deleteArea: { gap: spacing.xs, marginTop: spacing.md },
   deleteLink: { minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   deleteText: { color: colors.danger, fontSize: font.md, fontWeight: '600' },
-  error: { color: colors.danger, fontSize: font.sm, textAlign: 'center' },
+  // The confirmation card is already tinted red, so the error strip inside it sits on white.
+  noticeOnTint: { backgroundColor: colors.surface },
   confirm: { gap: spacing.md, borderColor: colors.danger, backgroundColor: colors.dangerSoft, marginTop: spacing.md },
   confirmTitle: { fontSize: font.lg, fontWeight: '600', color: colors.text },
   confirmText: { fontSize: font.md, lineHeight: 21, color: colors.text },

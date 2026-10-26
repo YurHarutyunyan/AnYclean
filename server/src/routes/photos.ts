@@ -14,7 +14,7 @@ export const photoId = (raw: string) => {
 };
 
 /** Streams a stored photo. Missing rows or files are a plain 404. */
-export async function photoResponse(c: Context<AppEnv>, row: PhotoRow | undefined) {
+export async function photoResponse<E extends AppEnv>(c: Context<E>, row: PhotoRow | undefined) {
   const photo = row ? await c.var.photos.read(row.storage_key) : null;
   if (!row || !photo) throw new HttpError(404, 'not_found');
   return new Response(photo.body, {

@@ -5,23 +5,14 @@ import type { ApartmentSize } from '../../shared/pricing';
 import { createApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
 import { addCleaner, assignCleaner, cleanerOptions, createOrder, getDispatchOrder } from '../src/services/orders';
+import { signedIn } from './panel';
 
 let db: DB;
 let app: ReturnType<typeof createApp>;
+let client: Awaited<ReturnType<typeof signedIn>>;
 
-const AUTH = `Basic ${Buffer.from('admin:pw').toString('base64')}`;
-
-function get(path: string, auth = AUTH) {
-  return app.request(path, { headers: { Authorization: auth } });
-}
-
-function post(path: string, form: Record<string, string>, origin = 'http://localhost') {
-  return app.request(`http://localhost${path}`, {
-    method: 'POST',
-    headers: { Authorization: AUTH, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(form).toString(),
-  });
-}
+const get = (path: string) => client.get(path);
+const post = (path: string, form: Record<string, string>, origin?: string) => client.post(path, form, origin);
 
 function addClient() {
   return Number(
@@ -50,15 +41,18 @@ function order(clientId: number, scheduledAt: string | null = at10(3), apartment
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   db = openDb(':memory:');
   app = createApp(db, { adminPassword: 'pw' });
+  client = await signedIn(app);
 });
 
 describe('dispatcher panel', () => {
-  it('is off without a password and needs the password when on', async () => {
+  it('is off without a password and needs a login when on', async () => {
     assert.equal((await createApp(db).request('/admin')).status, 404);
-    assert.equal((await get('/admin', 'Basic bm9wZQ==')).status, 401);
+    const anonymous = await app.request('/admin');
+    assert.equal(anonymous.status, 303);
+    assert.equal(anonymous.headers.get('Location'), '/admin/login');
     assert.equal((await get('/admin')).status, 200);
   });
 

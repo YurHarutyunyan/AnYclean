@@ -3,6 +3,7 @@
 import { normalizePhone } from '../../shared/validation';
 import { openDb } from '../src/db';
 import { HttpError } from '../src/errors';
+import { addDispatcher, setDispatcherPassword } from '../src/services/dispatchers';
 import { addCleaner, assignCleaner, listAllOrders, listCleaners, setStatus } from '../src/services/orders';
 import { expoTransport, pushIdle, setPushTransport } from '../src/services/push';
 
@@ -11,7 +12,8 @@ const USAGE = `Commands:
   cleaners                            list cleaners
   add-cleaner <name> <phone>          add a cleaner
   assign <orderId> <cleanerId>        assign a cleaner (status → assigned)
-  status <orderId> <status>           on_the_way | in_progress | done | cancelled`;
+  status <orderId> <status>           on_the_way | in_progress | done | cancelled
+  set-password <login> <password>     panel login: set a dispatcher's password (adds the login if new)`;
 
 const STATUSES = ['on_the_way', 'in_progress', 'done', 'cancelled'] as const;
 
@@ -60,6 +62,18 @@ try {
       if (!status) throw new Error(USAGE);
       setStatus(db, orderId, status);
       console.log(`Order #${orderId} → ${status}`);
+      break;
+    }
+    case 'set-password': {
+      // For when every panel password is forgotten (ADMIN_PASSWORD only works while no dispatcher exists).
+      const [username, password] = args;
+      if (!username || !password) throw new Error(USAGE);
+      const existing = db
+        .prepare('SELECT id FROM dispatchers WHERE username = ? AND removed_at IS NULL')
+        .get(username) as { id: number } | undefined;
+      if (existing) await setDispatcherPassword(db, existing.id, password);
+      else await addDispatcher(db, username, password);
+      console.log(`Panel login "${username}" ${existing ? 'has a new password (signed out everywhere)' : 'added'}`);
       break;
     }
     default:

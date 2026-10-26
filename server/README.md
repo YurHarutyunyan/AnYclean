@@ -38,12 +38,29 @@ written in `src/legal/`. They are drafts for a lawyer to review; `[placeholders]
 
 ## Dispatching
 
-The dispatcher panel is at http://localhost:3000/admin (user `admin`). It lists open orders soonest first,
+The dispatcher panel is at http://localhost:3000/admin. It lists open orders soonest first,
 suggests cleaners (free ones first, then by rating, warning about overlapping jobs), assigns them,
 moves orders through the statuses, and manages cleaners. It is on only when `ADMIN_PASSWORD` is set;
 `npm run dev` sets it to `admin`. In production use a long password and HTTPS.
 
-The CLI does the same from a terminal:
+- **Logins.** Each dispatcher has their own login (Dispatchers page: add, remove, change your password; passwords
+  are scrypt hashes, at least 10 characters). While no dispatcher exists, `ADMIN_PASSWORD` is the password of the
+  login `admin`; once one exists, changing the variable changes nothing. Sessions are an HttpOnly, SameSite=Strict
+  cookie for `/admin` (Secure when the request came over HTTPS: directly, through the proxy with `TRUST_PROXY=1`
+  and `X-Forwarded-Proto`, or at the https `PUBLIC_URL`), last 7 days and end at logout, on removal or when the
+  password changes. Posts from other sites are refused (Origin / Sec-Fetch-Site check). After 10 wrong passwords
+  an address must wait 15 minutes. The order history shows which dispatcher made each assignment and status change.
+- **Orders.** Search by address or phone (client's or cleaner's, typed any way) and filter by status, job date
+  (Yerevan days), district and cleaner. **Today** shows each cleaner's jobs for a day in time order with address,
+  map link and phones, plus that day's orders still without a cleaner.
+- **Refunds.** Cancelled card orders that were paid (`refund_due`). After sending the money back through the payment
+  provider, "Mark refunded" sets the payment to `refunded` (who and when are kept); the app tells the client.
+- **Cash.** Done cash orders whose money the cleaner still holds, per cleaner; "Cash received from cleaner" records
+  who received it and when.
+- **Earnings.** Per cleaner for a period (by the job's date): done jobs, their order totals and the cleaner's share,
+  `CLEANER_SHARE_PERCENT` of the total (default 50).
+
+The CLI does most of it from a terminal (status changes made here are recorded without a dispatcher name):
 
 ```bash
 npm run dispatch -- orders                     # all orders
@@ -51,6 +68,7 @@ npm run dispatch -- cleaners
 npm run dispatch -- add-cleaner "Name" +37491000000
 npm run dispatch -- assign <orderId> <cleanerId>
 npm run dispatch -- status <orderId> on_the_way|in_progress|done|cancelled
+npm run dispatch -- set-password <login> <password>   # reset a forgotten panel password (adds the login if new)
 ```
 
 ## Cleaners: districts, hours, reminders

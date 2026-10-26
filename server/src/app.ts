@@ -45,6 +45,7 @@ export function createApp(
     photos = defaultPhotoStorage(),
     photoSecret,
     reportError,
+    cleanerSharePercent = 50,
   }: {
     log?: boolean;
     /** How sign-in codes are delivered (Telegram in production). */
@@ -55,7 +56,10 @@ export function createApp(
     payments?: PaymentProvider | null;
     /** Shared secret for the SMS provider's incoming-message webhook; no secret, no webhook. */
     smsSecret?: string;
+    /** Switches the dispatcher panel on; the first "admin" login while no dispatcher account exists. */
     adminPassword?: string;
+    /** The cleaner's share of an order's total, in percent (panel earnings page). */
+    cleanerSharePercent?: number;
     /** Behind a reverse proxy: take the client address from X-Forwarded-For (for sign-in code limits). */
     trustProxy?: boolean;
     /** This server's public address, e.g. https://api.havaqarar.am (default: the address each request came to). */
@@ -112,7 +116,7 @@ export function createApp(
   if (payments) app.route('/payments', paymentRoutes(payments));
   if (smsSecret) app.route('/sms', smsRoutes(smsSecret));
   // No password configured means no dispatcher panel.
-  if (adminPassword) app.route('/admin', adminRoutes(adminPassword));
+  if (adminPassword) app.route('/admin', adminRoutes(adminPassword, { trustProxy, publicUrl, cleanerSharePercent }));
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   app.onError((err, c) => {

@@ -10,7 +10,7 @@ import type { PhotoStorage } from './services/photoStorage';
 import { consoleNotifier } from './services/reminders';
 import { s3ConfigFromEnv, s3PhotoStorage } from './services/s3';
 import { devSender, telegramSender } from './services/verification';
-import { checkStartup } from './startup';
+import { checkStartup, parseSharePercent } from './startup';
 
 const port = Number(process.env.PORT ?? 3000);
 const adminPassword = process.env.ADMIN_PASSWORD || undefined;
@@ -66,6 +66,9 @@ const startup = checkStartup({
   showCodes,
   publicUrl,
 });
+// The cleaner's share of each order's total, for the panel's earnings page.
+const cleanerSharePercent = parseSharePercent(process.env.CLEANER_SHARE_PERCENT);
+if (cleanerSharePercent === null) startup.errors.push('CLEANER_SHARE_PERCENT must be a number from 0 to 100');
 for (const warning of startup.warnings) console.warn(`\n  !!! WARNING: ${warning}\n`);
 if (startup.errors.length) {
   for (const error of startup.errors) console.error(`Not starting: ${error}`);
@@ -87,6 +90,7 @@ const app = createApp(db, {
   photos,
   photoSecret: process.env.PHOTO_URL_SECRET || undefined,
   reportError,
+  cleanerSharePercent: cleanerSharePercent ?? 50,
 });
 
 // Delivery receipts of push notifications: drop the tokens of phones that uninstalled the app.
@@ -103,7 +107,7 @@ serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
   console.log(`Havaqarar API on http://localhost:${info.port}`);
   console.log(
     adminPassword
-      ? `Dispatcher panel: http://localhost:${info.port}/admin (user: admin)`
+      ? `Dispatcher panel: http://localhost:${info.port}/admin (first login: admin + ADMIN_PASSWORD)`
       : 'Dispatcher panel off: set ADMIN_PASSWORD to enable it',
   );
   console.log(`Photos: ${photos.name}`);

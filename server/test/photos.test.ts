@@ -29,7 +29,6 @@ const sender: CodeSender = {
     return {};
   },
 };
-const ADMIN = `Basic ${Buffer.from('admin:pw').toString('base64')}`;
 const key = (n: number, ext = 'jpg') => `${n.toString(16).padStart(32, '0')}.${ext}`;
 
 async function call(method: string, path: string, body?: unknown, token?: string) {
@@ -143,11 +142,18 @@ describe('private photos', () => {
     const token = await register();
     const id = await placeOrder(token);
     await upload(token, id);
-    const page = await (await app.request(`/admin/orders/${id}`, { headers: { Authorization: ADMIN } })).text();
+    // Sign in to the panel as the bootstrap admin (ADMIN_PASSWORD) and use its session cookie.
+    const signIn = await app.request('http://localhost/admin/login', {
+      method: 'POST',
+      headers: { Origin: 'http://localhost', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ username: 'admin', password: 'pw' }).toString(),
+    });
+    const cookie = (signIn.headers.get('Set-Cookie') ?? '').split(';')[0];
+    const page = await (await app.request(`http://localhost/admin/orders/${id}`, { headers: { Cookie: cookie } })).text();
     const src = page.match(/<img src="(\/admin\/photos\/\d+)"/)?.[1];
     assert.ok(src);
-    assert.equal((await app.request(src, { headers: { Authorization: ADMIN } })).status, 200);
-    assert.equal((await app.request(src)).status, 401);
+    assert.equal((await app.request(`http://localhost${src}`, { headers: { Cookie: cookie } })).status, 200);
+    assert.notEqual((await app.request(`http://localhost${src}`)).status, 200);
   });
 
   it('removes the file when the row cannot be written', async () => {

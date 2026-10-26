@@ -64,8 +64,11 @@ export type OrderDetail = OrderSummary & {
 /** Cash to the cleaner after the job, or card in the app before it. */
 export const PAYMENT_METHODS = ['cash', 'card'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-/** `not_required` for cash orders. `refund_due`: paid by card, but the order was cancelled. */
-export type PaymentStatus = 'not_required' | 'pending' | 'paid' | 'failed' | 'refund_due';
+/**
+ * `not_required` for cash orders. `refund_due`: paid by card, but the order was cancelled.
+ * `refunded`: the dispatcher has sent that money back.
+ */
+export type PaymentStatus = 'not_required' | 'pending' | 'paid' | 'failed' | 'refund_due' | 'refunded';
 
 export type CreateOrderBody = {
   address: string;

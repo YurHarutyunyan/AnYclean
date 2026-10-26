@@ -153,6 +153,31 @@ CREATE TABLE job_runs (
   last_run_at INTEGER NOT NULL
 );
 `,
+  // Separate dispatcher logins instead of one shared password, and who made each change.
+  // Removed dispatchers keep their row (removed_at set) so the order history still shows their name.
+  `
+CREATE TABLE dispatchers (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  removed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE TABLE dispatcher_sessions (
+  token_hash TEXT PRIMARY KEY,
+  dispatcher_id INTEGER NOT NULL REFERENCES dispatchers(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+ALTER TABLE order_events ADD COLUMN dispatcher_id INTEGER REFERENCES dispatchers(id);
+`,
+  // Refunds the dispatcher has paid back (payment_status 'refunded'), and cash the cleaner has handed over.
+  `
+ALTER TABLE orders ADD COLUMN refunded_at TEXT;
+ALTER TABLE orders ADD COLUMN refunded_by INTEGER REFERENCES dispatchers(id);
+ALTER TABLE orders ADD COLUMN cash_received_at TEXT;
+ALTER TABLE orders ADD COLUMN cash_received_by INTEGER REFERENCES dispatchers(id);
+CREATE INDEX orders_job_time ON orders(COALESCE(scheduled_at, created_at));
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

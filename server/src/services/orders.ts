@@ -1,4 +1,5 @@
-// Order logic shared by the client API and the dispatcher CLI (and later the dispatcher panel).
+// Order logic shared by the client API, the dispatcher panel and the dispatcher CLI.
+import { addDays, slotToISO } from '../../../shared/booking';
 import { type District, isDistrict } from '../../../shared/districts';
 import { calculatePrice, type ApartmentSize } from '../../../shared/pricing';
 import {
@@ -9,6 +10,7 @@ import {
   type Cleaner,
   type CreateOrderBody,
   type OrderDetail,
+  type OrderEvent,
   type OrderStatus,
   type OrderSummary,
 } from '../../../shared/types';
@@ -50,6 +52,10 @@ type OrderRow = {
   created_at: string;
   cleaner_confirmation: Confirmation | null;
   reminder_sent_at: string | null;
+  refunded_at: string | null;
+  refunded_by: number | null;
+  cash_received_at: string | null;
+  cash_received_by: number | null;
 };
 
 /** The cleaner's answer to the job: asked when assigned, confirmed or declined by phone/SMS. */
@@ -74,19 +80,24 @@ function getRow(db: DB, id: number): OrderRow {
   return row;
 }
 
-function addEvent(db: DB, orderId: number, status: OrderStatus) {
-  db.prepare('INSERT INTO order_events (order_id, status) VALUES (?, ?)').run(orderId, status);
+/** Records a status change; `dispatcherId` is who made it in the panel (null: the client, the CLI or the server). */
+function addEvent(db: DB, orderId: number, status: OrderStatus, dispatcherId: number | null = null) {
+  db.prepare('INSERT INTO order_events (order_id, status, dispatcher_id) VALUES (?, ?, ?)').run(
+    orderId,
+    status,
+    dispatcherId,
+  );
 }
 
 /** Cancels an order. A card payment already taken becomes `refund_due`, so the dispatcher sees it. */
-export function markCancelled(db: DB, orderId: number) {
+export function markCancelled(db: DB, orderId: number, dispatcherId: number | null = null) {
   db.transaction(() => {
     db.prepare(
       `UPDATE orders SET status = 'cancelled',
          payment_status = CASE WHEN payment_status = 'paid' THEN 'refund_due' ELSE payment_status END
        WHERE id = ?`,
     ).run(orderId);
-    addEvent(db, orderId, 'cancelled');
+    addEvent(db, orderId, 'cancelled', dispatcherId);
   })();
 }
 
@@ -149,27 +160,79 @@ export function listClientOrders(db: DB, clientId: number): OrderSummary[] {
   return rows.map(toSummary);
 }
 
-export function listAllOrders(
-  db: DB,
-  { openOnly = false } = {},
-): (OrderSummary & {
+export type DispatchListOrder = OrderSummary & {
   clientName: string;
   clientPhone: string;
   cleanerId: number | null;
   cleanerName: string | null;
   confirmation: Confirmation | null;
+  paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
-})[] {
-  // Open orders: soonest first, so the next job is on top. All orders: newest first.
+};
+
+/** What the dispatcher's order list can be narrowed to. Dates are Yerevan days (inclusive) of the job's time. */
+export type OrderFilters = {
+  /** `open`: not done or cancelled. Default: all. */
+  status?: OrderStatus | 'open' | 'all';
+  from?: string;
+  to?: string;
+  district?: District;
+  /** A cleaner's id, or `none` for orders without one. */
+  cleaner?: number | 'none';
+  /** Part of the address, or of the client's or cleaner's phone (any spacing, 0… or +374…). */
+  q?: string;
+  limit?: number;
+};
+
+/** When the job is: its scheduled time, or when it was ordered for "as soon as possible". */
+export const JOB_TIME = 'COALESCE(orders.scheduled_at, orders.created_at)';
+
+/** The first instant of a Yerevan day, in the stored form (UTC ISO), so it compares with stored times. */
+export const dayStartISO = (dateKey: string) => new Date(slotToISO(dateKey, '00:00')).toISOString();
+
+const likeEscape = (s: string) => s.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+
+/**
+ * Orders for the dispatcher. Open orders come soonest first, so the next job is on top; anything else newest first.
+ */
+export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] {
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+  const add = (sql: string, ...values: (string | number)[]) => {
+    where.push(sql);
+    params.push(...values);
+  };
+  if (f.status === 'open') add(`orders.status NOT IN ${CLOSED}`);
+  else if (f.status && f.status !== 'all') add('orders.status = ?', f.status);
+  if (f.from) add(`${JOB_TIME} >= ?`, dayStartISO(f.from));
+  if (f.to) add(`${JOB_TIME} < ?`, dayStartISO(addDays(f.to, 1)));
+  if (f.district) add('orders.district = ?', f.district);
+  if (f.cleaner === 'none') add('orders.cleaner_id IS NULL');
+  else if (f.cleaner) add('orders.cleaner_id = ?', f.cleaner);
+  const q = f.q?.trim();
+  if (q) {
+    const terms = ["orders.address LIKE ? ESCAPE '\\'"];
+    const values = [`%${likeEscape(q)}%`];
+    // Phones are stored as +374XXXXXXXX; people type 091 23 45 67 or 374….
+    const digits = q.replace(/\D/g, '');
+    if (digits.length >= 3) {
+      const national = `%${digits.startsWith('0') ? `374${digits.slice(1)}` : digits}%`;
+      terms.push("REPLACE(users.phone, '+', '') LIKE ?", "REPLACE(COALESCE(cleaners.phone, ''), '+', '') LIKE ?");
+      values.push(national, national);
+    }
+    add(`(${terms.join(' OR ')})`, ...values);
+  }
+  const order = f.status === 'open' ? `ORDER BY ${JOB_TIME}` : 'ORDER BY orders.id DESC';
   const rows = db
     .prepare(
       `SELECT orders.*, users.name AS client_name, users.phone AS client_phone, cleaners.name AS cleaner_name
        FROM orders
        JOIN users ON users.id = orders.client_id
        LEFT JOIN cleaners ON cleaners.id = orders.cleaner_id
-       ${openOnly ? "WHERE orders.status NOT IN ('done', 'cancelled') ORDER BY COALESCE(orders.scheduled_at, orders.created_at)" : 'ORDER BY orders.id DESC'}`,
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ${order}
+       ${f.limit ? `LIMIT ${Math.floor(f.limit)}` : ''}`,
     )
-    .all() as (OrderRow & { client_name: string; client_phone: string; cleaner_name: string | null })[];
+    .all(...params) as (OrderRow & { client_name: string; client_phone: string; cleaner_name: string | null })[];
   return rows.map((r) => ({
     ...toSummary(r),
     clientName: r.client_name,
@@ -177,8 +240,13 @@ export function listAllOrders(
     cleanerId: r.cleaner_id,
     cleanerName: r.cleaner_name,
     confirmation: r.cleaner_confirmation,
+    paymentMethod: r.payment_method,
     paymentStatus: r.payment_status,
   }));
+}
+
+export function listAllOrders(db: DB, { openOnly = false } = {}): DispatchListOrder[] {
+  return searchOrders(db, { status: openOnly ? 'open' : 'all' });
 }
 
 /** Returns the order only if it belongs to the client; other people's orders look like they don't exist. */
@@ -194,12 +262,24 @@ export function getClientOrder(db: DB, clientId: number, id: number, photoUrl = 
   return toDetail(db, r, photoUrl);
 }
 
-export type DispatchOrder = OrderDetail & {
+export type DispatchOrder = Omit<OrderDetail, 'events'> & {
   clientName: string;
   clientPhone: string;
   confirmation: Confirmation | null;
   reminderSentAt: string | null;
+  /** `by`: the dispatcher who made the change in the panel. */
+  events: (OrderEvent & { by: string | null })[];
+  refundedAt: string | null;
+  refundedBy: string | null;
+  cashReceivedAt: string | null;
+  cashReceivedBy: string | null;
 };
+
+const dispatcherName = (db: DB, id: number | null) =>
+  id === null
+    ? null
+    : ((db.prepare('SELECT username FROM dispatchers WHERE id = ?').get(id) as { username: string } | undefined)
+        ?.username ?? null);
 
 /** Any order, with the client's contact details, for the dispatcher. */
 export function getDispatchOrder(db: DB, id: number): DispatchOrder {
@@ -214,6 +294,17 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
     clientPhone: client.phone,
     confirmation: r.cleaner_confirmation,
     reminderSentAt: r.reminder_sent_at,
+    events: db
+      .prepare(
+        `SELECT order_events.status, order_events.at, dispatchers.username AS by FROM order_events
+         LEFT JOIN dispatchers ON dispatchers.id = order_events.dispatcher_id
+         WHERE order_id = ? ORDER BY order_events.id`,
+      )
+      .all(id) as DispatchOrder['events'],
+    refundedAt: r.refunded_at,
+    refundedBy: dispatcherName(db, r.refunded_by),
+    cashReceivedAt: r.cash_received_at,
+    cashReceivedBy: dispatcherName(db, r.cash_received_by),
   };
 }
 
@@ -303,7 +394,7 @@ function assertTransition(r: OrderRow, to: OrderStatus) {
   if (!ALLOWED_TRANSITIONS[r.status].includes(to)) throw new HttpError(409, 'invalid_transition');
 }
 
-export function assignCleaner(db: DB, orderId: number, cleanerId: number) {
+export function assignCleaner(db: DB, orderId: number, cleanerId: number, dispatcherId: number | null = null) {
   const r = getRow(db, orderId);
   assertTransition(r, 'assigned');
   const cleaner = db.prepare('SELECT active FROM cleaners WHERE id = ?').get(cleanerId) as
@@ -313,7 +404,7 @@ export function assignCleaner(db: DB, orderId: number, cleanerId: number) {
     db.prepare(
       "UPDATE orders SET status = 'assigned', cleaner_id = ?, cleaner_confirmation = 'pending', reminder_sent_at = NULL WHERE id = ?",
     ).run(cleanerId, orderId);
-    addEvent(db, orderId, 'assigned');
+    addEvent(db, orderId, 'assigned', dispatcherId);
   })();
   notifyOrder(db, orderId, 'assigned');
 }
@@ -322,18 +413,49 @@ export function assignCleaner(db: DB, orderId: number, cleanerId: number) {
  * Moves an order along the flow (dispatcher). Assigning goes through assignCleaner; the client cancels through
  * cancelOrder. The client gets a push notification, including when the dispatcher cancels.
  */
-export function setStatus(db: DB, orderId: number, to: Exclude<OrderStatus, 'assigned' | 'searching'>) {
+export function setStatus(
+  db: DB,
+  orderId: number,
+  to: Exclude<OrderStatus, 'assigned' | 'searching'>,
+  dispatcherId: number | null = null,
+) {
   const r = getRow(db, orderId);
   assertTransition(r, to);
   if (to === 'cancelled') {
-    markCancelled(db, orderId);
+    markCancelled(db, orderId, dispatcherId);
   } else {
     db.transaction(() => {
       db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, orderId);
-      addEvent(db, orderId, to);
+      addEvent(db, orderId, to, dispatcherId);
     })();
   }
   notifyOrder(db, orderId, to);
+}
+
+/** The dispatcher has sent a cancelled order's card payment back: `refund_due` becomes `refunded`. */
+export function markRefunded(db: DB, orderId: number, dispatcherId: number) {
+  getRow(db, orderId);
+  const { changes } = db
+    .prepare(
+      `UPDATE orders SET payment_status = 'refunded', refunded_by = ?,
+         refunded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ? AND payment_status = 'refund_due'`,
+    )
+    .run(dispatcherId, orderId);
+  if (!changes) throw new HttpError(409, 'not_refund_due');
+}
+
+/** The cleaner has handed the cash for a done cash order to the office. */
+export function markCashReceived(db: DB, orderId: number, dispatcherId: number) {
+  getRow(db, orderId);
+  const { changes } = db
+    .prepare(
+      `UPDATE orders SET cash_received_by = ?, cash_received_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ? AND status = 'done' AND payment_method = 'cash' AND cleaner_id IS NOT NULL
+         AND cash_received_at IS NULL`,
+    )
+    .run(dispatcherId, orderId);
+  if (!changes) throw new HttpError(409, 'cash_not_due');
 }
 
 /** Working hours per weekday (0 = Sunday), as [from, to] in whole hours, Yerevan time. Missing day = day off. */

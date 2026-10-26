@@ -255,6 +255,8 @@ function PaymentCard({
   const failed = order.paymentStatus === 'failed';
   // Paid, but the order was cancelled afterwards: the money goes back.
   const refundDue = order.paymentStatus === 'refund_due';
+  // The dispatcher has sent the money back.
+  const refunded = order.paymentStatus === 'refunded';
 
   return (
     <Card style={{ gap: spacing.md }}>
@@ -278,6 +280,8 @@ function PaymentCard({
         <PaymentNote icon="checkCircle" color={colors.fresh} text={t('payment.paid')} />
       ) : refundDue ? (
         <PaymentNote icon="card" color={colors.textMuted} text={t('payment.refundDue')} />
+      ) : refunded ? (
+        <PaymentNote icon="checkCircle" color={colors.textMuted} text={t('payment.refunded')} />
       ) : due ? (
         <View style={[styles.due, failed && styles.dueFailed]}>
           <PaymentNote

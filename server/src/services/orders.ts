@@ -182,10 +182,16 @@ export function listAllOrders(
 }
 
 /** Returns the order only if it belongs to the client; other people's orders look like they don't exist. */
-export function getClientOrder(db: DB, clientId: number, id: number): OrderDetail {
+/** How a photo's address is written in an order: `(row id, storage key) => address`. */
+export type PhotoUrl = (id: number, key: string) => string;
+/** Opened with the client's sign-in; the routes hand out signed addresses instead (see services/photos.ts). */
+const clientPhotoPath: PhotoUrl = (id) => `/photos/${id}`;
+const panelPhotoPath: PhotoUrl = (id) => `/admin/photos/${id}`;
+
+export function getClientOrder(db: DB, clientId: number, id: number, photoUrl = clientPhotoPath): OrderDetail {
   const r = getRow(db, id);
   if (r.client_id !== clientId) throw new HttpError(404, 'not_found');
-  return toDetail(db, r);
+  return toDetail(db, r, photoUrl);
 }
 
 export type DispatchOrder = OrderDetail & {
@@ -203,7 +209,7 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
     phone: string;
   };
   return {
-    ...toDetail(db, r),
+    ...toDetail(db, r, panelPhotoPath),
     clientName: client.name,
     clientPhone: client.phone,
     confirmation: r.cleaner_confirmation,
@@ -211,7 +217,7 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
   };
 }
 
-function toDetail(db: DB, r: OrderRow): OrderDetail {
+function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
   const id = r.id;
   const cleaner = r.cleaner_id
     ? (db.prepare('SELECT id, name, phone, rating FROM cleaners WHERE id = ?').get(r.cleaner_id) as Cleaner)
@@ -220,8 +226,11 @@ function toDetail(db: DB, r: OrderRow): OrderDetail {
     .prepare('SELECT status, at FROM order_events WHERE order_id = ? ORDER BY id')
     .all(id) as OrderDetail['events'];
   const photos = (
-    db.prepare('SELECT path FROM order_photos WHERE order_id = ? ORDER BY id').all(id) as { path: string }[]
-  ).map((p) => p.path);
+    db.prepare('SELECT id, storage_key FROM order_photos WHERE order_id = ? ORDER BY id').all(id) as {
+      id: number;
+      storage_key: string;
+    }[]
+  ).map((p) => photoUrl(p.id, p.storage_key));
   return {
     ...toSummary(r),
     apartmentSize: r.apartment_size,
@@ -243,14 +252,25 @@ function toDetail(db: DB, r: OrderRow): OrderDetail {
   };
 }
 
-export function addPhoto(db: DB, clientId: number, orderId: number, path: string) {
+/** Refuses a photo for someone else's order, a closed order or one that already has the most photos. */
+export function assertCanAddPhoto(db: DB, clientId: number, orderId: number) {
   const r = getRow(db, orderId);
   if (r.client_id !== clientId) throw new HttpError(404, 'not_found');
   // Photos belong to a new order; otherwise cancel-and-reorder would bypass the open-order limit for uploads.
   if (r.status === 'done' || r.status === 'cancelled') throw new HttpError(409, 'order_closed');
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM order_photos WHERE order_id = ?').get(orderId) as { n: number };
   if (n >= MAX_PHOTOS_PER_ORDER) throw new HttpError(400, 'too_many_photos');
-  db.prepare('INSERT INTO order_photos (order_id, path) VALUES (?, ?)').run(orderId, path);
+}
+
+/** Records a stored photo (checked again, in case another upload finished meanwhile). Returns the row id. */
+export function addPhoto(db: DB, clientId: number, orderId: number, storageKey: string): number {
+  return db.transaction(() => {
+    assertCanAddPhoto(db, clientId, orderId);
+    return Number(
+      db.prepare('INSERT INTO order_photos (order_id, storage_key) VALUES (?, ?)').run(orderId, storageKey)
+        .lastInsertRowid,
+    );
+  })();
 }
 
 export function cancelOrder(db: DB, clientId: number, id: number) {

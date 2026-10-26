@@ -4,6 +4,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { createApp } from '../src/app';
 import { hashToken, openDb, type DB } from '../src/db';
 import { deleteAccount } from '../src/services/account';
+import { memoryPhotoStorage } from '../src/services/photoStorage';
 import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
 import { testProvider, type TestProvider } from '../src/services/payments';
 import {
@@ -162,7 +163,7 @@ describe('push token registration', () => {
     addSession(1, anna2);
     await call('POST', '/push/tokens', anna, { token: PHONE_A, language: 'hy' });
     await call('POST', '/push/tokens', anna2, { token: PHONE_B, language: 'hy' });
-    await deleteAccount(db, 1);
+    await deleteAccount(db, 1, memoryPhotoStorage());
     assert.deepEqual(tokens(), []);
   });
 });

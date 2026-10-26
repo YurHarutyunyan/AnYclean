@@ -8,6 +8,8 @@ import { isDistrict } from '../../../shared/districts';
 import { normalizePhone } from '../../../shared/validation';
 import type { AppEnv } from '../auth';
 import { HttpError } from '../errors';
+import { photoId, photoResponse } from '../routes/photos';
+import { getPhoto } from '../services/photos';
 import {
   addCleaner,
   assignCleaner,
@@ -67,6 +69,8 @@ export function adminRoutes(password: string) {
         const show = c.req.query('show') === 'all' ? 'all' : 'open';
         return c.html(ordersPage(listAllOrders(c.var.db, { openOnly: show === 'open' }), show));
       })
+      // Any order's photos, for the dispatcher (behind the panel password like every page here).
+      .get('/photos/:id', (c) => photoResponse(c, getPhoto(c.var.db, photoId(c.req.param('id')))))
       .get('/orders/:id', (c) => {
         const orderId = id(c.req.param('id'));
         const order = getDispatchOrder(c.var.db, orderId);

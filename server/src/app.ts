@@ -1,4 +1,4 @@
-import { serveStatic } from '@hono/node-server/serve-static';
+import { resolve } from 'node:path';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
@@ -16,12 +16,18 @@ import { authRoutes } from './routes/auth';
 import { MAX_PHOTO_BYTES, orderRoutes } from './routes/orders';
 import { paymentRoutes } from './routes/payments';
 import { pushRoutes } from './routes/push';
+import { photoRoutes } from './routes/photos';
 import { slotRoutes } from './routes/slots';
 import { smsRoutes } from './routes/sms';
+import type { ErrorReporter } from './services/errorReporting';
 import type { PaymentProvider } from './services/payments';
 import { type PushTransport, setPushTransport } from './services/push';
+import { localPhotoStorage, type PhotoStorage } from './services/photoStorage';
+import { photoSigner } from './services/photos';
 import { type CodeSender, devSender } from './services/verification';
-import { UPLOAD_DIR } from './uploads';
+
+/** Where photos go when nothing else is configured: UPLOAD_DIR (default ./uploads). */
+export const defaultPhotoStorage = () => localPhotoStorage(resolve(process.env.UPLOAD_DIR ?? 'uploads'));
 
 export function createApp(
   db: DB,
@@ -36,6 +42,9 @@ export function createApp(
     publicUrl,
     webOrigins = [],
     push = null,
+    photos = defaultPhotoStorage(),
+    photoSecret,
+    reportError,
   }: {
     log?: boolean;
     /** How sign-in codes are delivered (Telegram in production). */
@@ -55,6 +64,12 @@ export function createApp(
     webOrigins?: readonly string[];
     /** Where push notifications go (the Expo push service in production, a fake in tests); null means none. */
     push?: PushTransport | null;
+    /** Where customer photos are kept (server disk or an S3-compatible bucket). */
+    photos?: PhotoStorage;
+    /** Key for signing photo addresses; random by default (addresses then end with a restart; the app refetches). */
+    photoSecret?: string;
+    /** Sends unexpected errors to error tracking (Sentry); they are logged either way. */
+    reportError?: ErrorReporter;
   } = {},
 ) {
   setPushTransport(db, push);
@@ -69,32 +84,35 @@ export function createApp(
   });
   const smallLimit = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) });
   app.use((c, next) => (/^\/orders\/[^/]+\/photos$/.test(c.req.path) ? photoLimit : smallLimit)(c, next));
+  const signer = photoSigner(photoSecret);
   app.use(async (c, next) => {
     c.set('db', db);
+    c.set('photos', photos);
+    c.set('photoSigner', signer);
     await next();
   });
 
-  app.get('/health', (c) => c.json({ ok: true }));
+  // For Docker's health check and an outside uptime monitor: also fails when the database can't be read.
+  app.get('/health', (c) => {
+    try {
+      db.prepare('SELECT 1').get();
+      return c.json({ ok: true });
+    } catch (err) {
+      console.error('Health check: database failed', err);
+      return c.json({ ok: false, error: 'database' }, 503);
+    }
+  });
   app.route('/auth', authRoutes(codeSender, { showCode: showCodes, trustProxy }));
   app.route('/legal', legalRoutes());
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));
   app.route('/slots', slotRoutes());
   app.route('/push', pushRoutes());
+  app.route('/photos', photoRoutes());
   if (payments) app.route('/payments', paymentRoutes(payments));
   if (smsSecret) app.route('/sms', smsRoutes(smsSecret));
   // No password configured means no dispatcher panel.
   if (adminPassword) app.route('/admin', adminRoutes(adminPassword));
-  // Photo names are random, so the URL itself is the access check for now.
-  app.use('/uploads/*', async (c, next) => {
-    await next();
-    // Uploaded bytes are not checked to be images: never let a browser guess another type.
-    c.header('X-Content-Type-Options', 'nosniff');
-  });
-  app.use(
-    '/uploads/*',
-    serveStatic({ root: UPLOAD_DIR, rewriteRequestPath: (path) => path.replace(/^\/uploads/, '') }),
-  );
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   app.onError((err, c) => {
@@ -108,6 +126,8 @@ export function createApp(
     }
     if (err instanceof SyntaxError) return c.json({ error: 'invalid_input' }, 400);
     console.error(err);
+    // Only the method and path: never the query string (secrets, signatures), headers or body.
+    reportError?.(err, { source: 'http', method: c.req.method, path: c.req.path });
     return c.json({ error: 'server_error' }, 500);
   });
   return app;

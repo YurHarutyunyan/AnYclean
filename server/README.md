@@ -115,6 +115,39 @@ once from the ticket or from the delivery receipt checked every 15 minutes.
 
 Data lives in `data/havaqarar.db` and photos in `uploads/` (both git-ignored; `DB_FILE` and `UPLOAD_DIR` move them).
 
+## Photos
+
+Photos are private. Each row of `order_photos` keeps a storage key (`<32 hex>.jpg`); the files are in a
+`PhotoStorage` (`src/services/photoStorage.ts`): the folder `UPLOAD_DIR` by default, or an S3-compatible bucket
+(Cloudflare R2 and others) when `PHOTOS_S3_BUCKET` is set (`src/services/s3.ts`, a small signed-request client with no
+SDK; photos go under `photos/` in the bucket, which stays private).
+
+Orders list photos as `/photos/<id>?exp=..&sig=..`: signed for 6–12 hours, so an image view can open them without
+the sign-in (the app shows `API_URL + path`). `/photos/<id>` without a signature needs the owner's sign-in;
+another client gets `404`. The panel shows them at `/admin/photos/<id>` behind its password. The old public
+`/uploads/...` addresses are gone; rows that stored them were turned into keys by a migration.
+
+Once a day (from the 5-minute scheduler, remembered in `job_runs`) the server deletes files no row points to
+(older than an hour) and rows of orders that no longer exist. `npm run photos -- cleanup` does it now;
+`npm run photos -- copy-to-s3` copies photos from the disk to the bucket when switching.
+
+| Variable | Meaning |
+| --- | --- |
+| `PHOTOS_S3_BUCKET` | Bucket for photos; empty = server disk (`UPLOAD_DIR`). |
+| `PHOTOS_S3_ENDPOINT` | e.g. `https://<account-id>.r2.cloudflarestorage.com` |
+| `PHOTOS_S3_REGION` | Default `auto` (R2). |
+| `PHOTOS_S3_ACCESS_KEY_ID`, `PHOTOS_S3_SECRET_ACCESS_KEY` | A key for that bucket only. |
+| `PHOTO_URL_SECRET` | Key for signing photo addresses; random at each start when empty. |
+
+## Errors and health
+
+`GET /health` answers `{ ok: true }`, or `503 { ok: false, error: 'database' }` when the database can't be read.
+With `SENTRY_DSN` set, unexpected errors (`500` answers) and failed scheduled jobs are sent to Sentry
+(`src/services/errorReporting.ts`, plain HTTP, no SDK): error type, scrubbed message, stack, and
+`{ source, method, path }` or `{ source, job }`. Phone numbers, tokens, secrets and e-mail addresses are removed;
+query strings, headers and bodies are never sent. At most 30 reports a minute. `SENTRY_ENVIRONMENT` names the server
+(default `production`).
+
 ## Production
 
 `deploy/` has the Docker setup (API, Caddy for HTTPS, Litestream backups) and `deploy/DEPLOY.md` the steps.

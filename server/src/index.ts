@@ -1,10 +1,14 @@
 import { serve } from '@hono/node-server';
 
-import { createApp } from './app';
+import { createApp, defaultPhotoStorage } from './app';
 import { openDb } from './db';
+import { scheduler, SCHEDULER_INTERVAL_MS } from './scheduler';
+import { type ErrorReporter, sentryReporter } from './services/errorReporting';
 import { testProvider } from './services/payments';
 import { checkReceipts, expoTransport } from './services/push';
-import { consoleNotifier, sendReminders } from './services/reminders';
+import type { PhotoStorage } from './services/photoStorage';
+import { consoleNotifier } from './services/reminders';
+import { s3ConfigFromEnv, s3PhotoStorage } from './services/s3';
 import { devSender, telegramSender } from './services/verification';
 import { checkStartup } from './startup';
 
@@ -31,6 +35,31 @@ const webOrigins = (process.env.APP_WEB_ORIGINS ?? '')
 // security" is on for the project in the Expo dashboard.
 const push = expoTransport({ accessToken: process.env.EXPO_ACCESS_TOKEN || undefined });
 
+// Error tracking: only when SENTRY_DSN is set. Errors are always printed in the log as well.
+let reportError: ErrorReporter | undefined;
+try {
+  reportError = process.env.SENTRY_DSN
+    ? sentryReporter(process.env.SENTRY_DSN, { environment: process.env.SENTRY_ENVIRONMENT || 'production' })
+    : undefined;
+} catch (err) {
+  console.error(`Not starting: ${(err as Error).message}`);
+  process.exit(1);
+}
+process.on('unhandledRejection', (err) => {
+  console.error('Unhandled rejection', err);
+  reportError?.(err, { source: 'unhandled' });
+});
+
+// Photos: an S3-compatible bucket when PHOTOS_S3_BUCKET is set, otherwise the server disk (UPLOAD_DIR).
+let photos: PhotoStorage;
+try {
+  const s3 = s3ConfigFromEnv(process.env);
+  photos = s3 ? s3PhotoStorage(s3) : defaultPhotoStorage();
+} catch (err) {
+  console.error(`Not starting: ${(err as Error).message}`);
+  process.exit(1);
+}
+
 const startup = checkStartup({
   production: process.env.NODE_ENV === 'production',
   adminPassword,
@@ -55,28 +84,19 @@ const app = createApp(db, {
   publicUrl,
   webOrigins,
   push,
+  photos,
+  photoSecret: process.env.PHOTO_URL_SECRET || undefined,
+  reportError,
 });
 
 // Delivery receipts of push notifications: drop the tokens of phones that uninstalled the app.
 setInterval(() => checkReceipts(db).catch((err) => console.error('Push receipts failed', err)), 15 * 60_000);
 
-// Reminders to cleaners. Printed in the log until an SMS provider is connected.
-const notifier = consoleNotifier;
-// A slow run (SMS provider timing out) must not overlap the next one and text the same cleaner twice.
-let reminding = false;
-const remind = async () => {
-  if (reminding) return;
-  reminding = true;
-  try {
-    await sendReminders(db, notifier);
-  } catch (err) {
-    console.error('Reminders failed', err);
-  } finally {
-    reminding = false;
-  }
-};
-setInterval(remind, 5 * 60_000);
-remind();
+// Every 5 minutes: reminders to cleaners (printed in the log until an SMS provider is connected),
+// and once a day the cleanup of orphaned photos. A slow run never overlaps the next one.
+const tick = scheduler({ db, notifier: consoleNotifier, photos, reportError });
+setInterval(() => void tick(), SCHEDULER_INTERVAL_MS);
+void tick();
 
 // 0.0.0.0 so phones on the same Wi-Fi can reach it.
 serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
@@ -86,6 +106,8 @@ serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
       ? `Dispatcher panel: http://localhost:${info.port}/admin (user: admin)`
       : 'Dispatcher panel off: set ADMIN_PASSWORD to enable it',
   );
+  console.log(`Photos: ${photos.name}`);
+  console.log(reportError ? 'Error tracking: Sentry' : 'Error tracking off (set SENTRY_DSN to enable it)');
   console.log(payments ? `Card payments: ${payments.name} provider (no real money)` : 'Card payments off (cash only)');
   console.log(
     telegramToken

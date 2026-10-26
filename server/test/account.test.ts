@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
 
 import type { CodeSender } from '../src/services/verification';
 
-// Photos land in a temporary folder; set before the app (and its upload folder) is loaded.
-process.env.UPLOAD_DIR = mkdtempSync(join(tmpdir(), 'havaqarar-uploads-'));
-const { createApp } = await import('../src/app');
-const { openDb } = await import('../src/db');
-const { addCleaner, assignCleaner, setStatus } = await import('../src/services/orders');
-const { DELETED_USER_PHONE } = await import('../src/services/account');
-const { UPLOAD_DIR } = await import('../src/uploads');
+import { createApp } from '../src/app';
+import { openDb } from '../src/db';
+import { DELETED_USER_PHONE } from '../src/services/account';
+import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
+import { localPhotoStorage } from '../src/services/photoStorage';
+
+// Photos land in a temporary folder.
+const UPLOAD_DIR = mkdtempSync(join(tmpdir(), 'havaqarar-uploads-'));
 
 let db: ReturnType<typeof openDb>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test rows are read loosely
@@ -75,12 +76,15 @@ async function uploadPhoto(token: string, orderId: number) {
     body: form,
   });
   assert.equal(res.status, 201);
-  return join(UPLOAD_DIR, basename(((await res.json()) as { path: string }).path));
+  const { path } = (await res.json()) as { path: string };
+  const id = Number(path.match(/^\/photos\/(\d+)\?/)?.[1]);
+  const { storage_key } = one('SELECT storage_key FROM order_photos WHERE id = ?', id);
+  return join(UPLOAD_DIR, storage_key);
 }
 
 beforeEach(() => {
   db = openDb(':memory:');
-  app = createApp(db, { codeSender: sender });
+  app = createApp(db, { codeSender: sender, photos: localPhotoStorage(UPLOAD_DIR) });
   sent.clear();
 });
 

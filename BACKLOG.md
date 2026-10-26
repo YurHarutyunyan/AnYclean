@@ -23,13 +23,27 @@ Status: `todo` · `doing` · `done` · `blocked (owner)`
 | # | Item | Agent | Status |
 |---|------|-------|--------|
 | B1 | Deploy kit: Dockerfile, Caddy (HTTPS), Litestream backups, `.env.example`, DEPLOY.md, health checks | developer | done |
-| B2 | Photo storage outside the server disk (S3-compatible), with cleanup of orphaned files | developer | todo |
-| B3 | Error tracking and uptime monitoring hooks (Sentry DSN optional via env) | developer | todo |
+| B2 | Photo storage outside the server disk (S3-compatible), with cleanup of orphaned files | developer | done |
+| B3 | Error tracking and uptime monitoring hooks (Sentry DSN optional via env) | developer | done |
+| B9 | App-side error tracking (Sentry React Native SDK; needs a native package and a development build) | developer | todo |
 | B4 | Store-ready app config: bundle ids, `eas.json` build profiles, version numbers | developer | done |
 | B5 | App icon and splash screen in the tuff/ink identity | designer | done |
 | B6 | Store listings: descriptions and screenshots in hy/ru/en | ui-ux, designer | done |
 | B7 | Domain, VPS, Apple and Google developer accounts, Google 14-day closed test | owner | blocked (owner) |
 | B8 | `npm run remote` survives Expo tunnel drops (auto-restart Expo when its tunnel fails) | developer | done |
+
+**B2 notes.** Photos are private: served by the API at `/photos/<id>` with a signed address (6–12 hours) or the
+owner's sign-in, and in the panel at `/admin/photos/<id>`; the public `/uploads/` route is gone (old paths in the
+database were migrated to storage keys, so old app builds keep working: they show `API_URL + path`).
+Storage is the server disk by default or a private S3-compatible bucket (`PHOTOS_S3_*`, works with R2). A daily
+cleanup removes orphaned files and rows. Disk photos are copied nightly to the backup bucket by the `photo-backup`
+job and restored by `restore.sh`. Owner: decide disk or bucket; if bucket, create it and fill `PHOTOS_S3_*`
+(DEPLOY.md, "Photos in a bucket"). Possible later: the app could send its sign-in header with image requests
+instead of relying on signed addresses.
+
+**B3 notes.** Optional Sentry for server errors and failed scheduled jobs (`SENTRY_DSN`), with personal data
+scrubbed; `/health` checks the database; DEPLOY.md explains an UptimeRobot monitor. Owner: create the Sentry
+project and the uptime monitor. App-side crash reporting is B9.
 
 **B4 notes.** Bundle id and package are `am.havaqarar.app` (cannot be changed after the first store upload).
 `eas.json` has `development` (dev client, internal), `preview` (internal: Android APK, iOS ad hoc) and

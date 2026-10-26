@@ -1,11 +1,9 @@
 // Deleting a client's account (Apple and Google require it in the app).
-import { unlink } from 'node:fs/promises';
-import { basename, join } from 'node:path';
-
 import type { DB } from '../db';
 import { HttpError } from '../errors';
-import { UPLOAD_DIR } from '../uploads';
 import { markCancelled } from './orders';
+import type { PhotoStorage } from './photoStorage';
+import { deletePhotoFiles } from './photos';
 
 /**
  * Orders of deleted accounts move to this one placeholder user, so totals stay in the books without anyone's
@@ -32,8 +30,8 @@ function deletedUserId(db: DB): number {
  * `refund_due`; the provider refunds it to the card by its payment id).
  * Refuses with `active_order` while a cleaner is assigned or working.
  */
-export async function deleteAccount(db: DB, userId: number) {
-  const photos = db.transaction(() => {
+export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage) {
+  const keys = db.transaction(() => {
     const { n } = db
       .prepare(
         `SELECT COUNT(*) AS n FROM orders WHERE client_id = ? AND status IN (${ACTIVE_STATUSES.map(() => '?').join(', ')})`,
@@ -51,9 +49,9 @@ export async function deleteAccount(db: DB, userId: number) {
 
     const paths = db
       .prepare(
-        'SELECT order_photos.path FROM order_photos JOIN orders ON orders.id = order_photos.order_id WHERE orders.client_id = ?',
+        'SELECT order_photos.storage_key FROM order_photos JOIN orders ON orders.id = order_photos.order_id WHERE orders.client_id = ?',
       )
-      .all(userId) as { path: string }[];
+      .all(userId) as { storage_key: string }[];
     db.prepare('DELETE FROM order_photos WHERE order_id IN (SELECT id FROM orders WHERE client_id = ?)').run(userId);
 
     db.prepare(
@@ -65,15 +63,10 @@ export async function deleteAccount(db: DB, userId: number) {
     db.prepare('DELETE FROM push_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);
-    return paths.map((p) => p.path);
+    return paths.map((p) => p.storage_key);
   })();
 
-  // Files go after the rows, so a failed delete never leaves rows pointing at missing files.
-  await Promise.all(
-    photos.map((path) =>
-      unlink(join(UPLOAD_DIR, basename(path))).catch((err: NodeJS.ErrnoException) => {
-        if (err.code !== 'ENOENT') console.error('Could not delete photo', path, err);
-      }),
-    ),
-  );
+  // Files go after the rows, so a failed delete never leaves rows pointing at missing files
+  // (a file that fails to delete is removed by the daily cleanup).
+  await deletePhotoFiles(photos, keys);
 }

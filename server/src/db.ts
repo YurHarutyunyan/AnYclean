@@ -143,6 +143,16 @@ CREATE TABLE push_receipts (
   sent_at INTEGER NOT NULL
 );
 `,
+  // Photos are private: rows keep the storage key (file name) instead of a public /uploads/... address,
+  // and the API serves them after an access check. job_runs remembers when daily jobs (photo cleanup) last ran.
+  `
+ALTER TABLE order_photos RENAME COLUMN path TO storage_key;
+UPDATE order_photos SET storage_key = substr(storage_key, 10) WHERE storage_key LIKE '/uploads/%';
+CREATE TABLE job_runs (
+  name TEXT PRIMARY KEY,
+  last_run_at INTEGER NOT NULL
+);
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

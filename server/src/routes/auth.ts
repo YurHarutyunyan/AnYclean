@@ -82,7 +82,7 @@ export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = 
     .get('/me', requireUser, (c) => c.json({ user: c.var.user }))
     // Deletes the account and its personal data; orders stay, anonymised. `active_order` while a cleaner is on it.
     .delete('/account', requireUser, async (c) => {
-      await deleteAccount(c.var.db, c.var.user.id);
+      await deleteAccount(c.var.db, c.var.user.id, c.var.photos);
       return c.body(null, 204);
     });
 }

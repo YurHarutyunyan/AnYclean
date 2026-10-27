@@ -315,6 +315,27 @@ describe('automatic dispatch', () => {
       assert.equal(offeredTo(id).filter((o) => o.name === 'Anna').length, 1);
     });
 
+    it('tells the dispatcher and the client when the offers have run out', async () => {
+      const { anna, mariam, client, id } = await setup();
+      const status = async () => (await call('GET', `/orders/${id}`, client)).json.searchingManually;
+      assert.equal(await status(), false);
+      const { get } = await signedIn(app);
+      const orders = async () => (await get('/admin')).text();
+      assert.ok(!(await orders()).includes('by hand'));
+      for (const c of [anna, mariam]) {
+        const [o] = await offers(c.token);
+        await call('POST', `/cleaner/offers/${o.offerId}/decline`, c.token);
+      }
+      assert.equal(await status(), true);
+      const html = await orders();
+      assert.ok(html.includes('1 order needs a cleaner by hand'));
+      assert.ok(html.includes(`/admin/orders/${id}`));
+      // Assigning by hand clears it.
+      assignCleaner(db, id, anna.id);
+      assert.equal(await status(), false);
+      assert.ok(!(await orders()).includes('by hand'));
+    });
+
     it('picks up a round a restart left without an open offer', async () => {
       const { anna, id } = await setup();
       // The server stopped after the round began but before the first offer.

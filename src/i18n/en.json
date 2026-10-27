@@ -162,7 +162,8 @@
     "searching": {
       "short": "Finding a cleaner",
       "title": "Finding a cleaner…",
-      "text": "We'll assign a cleaner shortly. You can leave this screen."
+      "text": "We'll assign a cleaner shortly. You can leave this screen.",
+      "manualText": "No cleaner nearby could take it right away. Our dispatcher is finding one for you personally and will call you if needed."
     },
     "assigned": {
       "short": "Cleaner assigned",

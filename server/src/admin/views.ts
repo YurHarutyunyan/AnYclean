@@ -287,6 +287,7 @@ export function ordersPage(
   f: OrderFilters,
   cleaners: CleanerProfile[],
   truncated = false,
+  manual: DispatchListOrder[] = [],
 ): Html {
   const status = f.status ?? 'open';
   const tab = (s: string, label: string) =>
@@ -297,6 +298,23 @@ export function ordersPage(
   return layout(
     'Orders',
     html`<h1>Orders</h1>
+      ${
+        manual.length
+          ? html`<div class="card" style="border-color:var(--warn)">
+              <strong class="busy">${manual.length} ${manual.length === 1 ? 'order needs' : 'orders need'} a cleaner by hand</strong>
+              <span class="muted">(nobody free within 25 km took it)</span>
+              <ul>
+                ${manual.map(
+                  (o) =>
+                    html`<li>
+                      <a href="/admin/orders/${o.id}">#${o.id}</a> ${when(o.scheduledAt)} · ${o.address} ·
+                      <a href="tel:${o.clientPhone}">${o.clientPhone}</a>
+                    </li>`,
+                )}
+              </ul>
+            </div>`
+          : ''
+      }
       <div class="tabs">${tab('open', 'Open')}${tab('all', 'All')}</div>
       <form class="card filters" method="get" action="/admin">
         <label
@@ -362,6 +380,7 @@ export function ordersPage(
                       ${o.paymentStatus === 'refunded' ? html`<div class="muted">Refunded</div>` : ''}
                       ${o.lateChange === 'cancelled' ? html`<div class="busy">Late cancellation</div>` : ''}
                       ${o.lateChange === 'moved' ? html`<div class="busy">Moved late</div>` : ''}
+                      ${o.dispatchEnded ? html`<div class="busy">Needs a cleaner by hand</div>` : ''}
                       ${o.repeatNoCapacity && o.status === 'searching' ? html`<div class="busy">Repeat: no free cleaner</div>` : ''}
                       ${o.repeatId !== null ? html`<div class="muted">Repeat booking</div>` : ''}
                     </td>

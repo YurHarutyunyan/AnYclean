@@ -38,6 +38,7 @@ import {
   markRefunded,
   type OrderFilters,
   searchOrders,
+  ordersNeedingManualAssignment,
   setCleanerActive,
   setConfirmation,
   setStatus,
@@ -230,7 +231,13 @@ export function adminRoutes(
         const filters = parseFilters(c.req.query());
         const orders = searchOrders(c.var.db, { ...filters, limit: LIST_LIMIT + 1 });
         return c.html(
-          ordersPage(orders.slice(0, LIST_LIMIT), filters, listCleaners(c.var.db), orders.length > LIST_LIMIT),
+          ordersPage(
+            orders.slice(0, LIST_LIMIT),
+            filters,
+            listCleaners(c.var.db),
+            orders.length > LIST_LIMIT,
+            ordersNeedingManualAssignment(c.var.db),
+          ),
         );
       })
       .get('/today', (c) => {

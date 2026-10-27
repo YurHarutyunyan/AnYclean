@@ -185,6 +185,8 @@ export type OrderDetail = OrderSummary & {
   repeat: Repeat | null;
   /** While the cleaner is on her way and her phone shares where she is; null otherwise. */
   cleanerOnTheWay: CleanerOnTheWay | null;
+  /** Automatic dispatch found nobody free; a dispatcher is looking for a cleaner by hand. */
+  searchingManually: boolean;
 };
 
 /** Cash to the cleaner after the job, or card in the app before it. */

@@ -299,6 +299,8 @@ export type DispatchListOrder = OrderSummary & {
   lateChange: LateChange | null;
   repeatId: number | null;
   repeatNoCapacity: boolean;
+  /** Automatic offers ran out (searching orders only): nobody free within 25 km took it. */
+  dispatchEnded: string | null;
 };
 
 /** What the dispatcher's order list can be narrowed to. Dates are Yerevan days (inclusive) of the job's time. */
@@ -376,7 +378,15 @@ export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] 
     lateChange: r.late_change,
     repeatId: r.repeat_id,
     repeatNoCapacity: r.repeat_no_capacity === 1,
+    dispatchEnded: r.status === 'searching' ? r.dispatch_ended : null,
   }));
+}
+
+/** Orders the automatic offers gave up on: a dispatcher has to find a cleaner. Oldest first. */
+export function ordersNeedingManualAssignment(db: DB): DispatchListOrder[] {
+  return searchOrders(db, { status: 'searching' })
+    .filter((o) => o.dispatchEnded !== null)
+    .sort((a, b) => a.id - b.id);
 }
 
 export function listAllOrders(db: DB, { openOnly = false } = {}): DispatchListOrder[] {
@@ -484,6 +494,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
     ratingComment: r.rating_comment,
     repeat: r.repeat_id === null ? null : getRepeat(db, r.repeat_id),
     cleanerOnTheWay: onTheWay(r),
+    searchingManually: r.status === 'searching' && r.dispatch_ended !== null,
   };
 }
 

@@ -113,7 +113,7 @@ export default function OrderStatus() {
         <Text style={styles.heroTitle} accessibilityRole="header" accessibilityLiveRegion="polite">
           {t(`status.${order.status}.title`)}
         </Text>
-        <Text style={styles.heroText}>{t(`status.${order.status}.text`)}</Text>
+        <Text style={styles.heroText}>{order.searchingManually ? t('status.searching.manualText') : t(`status.${order.status}.text`)}</Text>
         {order.status === 'in_progress' ? <Elapsed since={eventTime(order, 'in_progress')} /> : null}
       </View>
 

@@ -76,7 +76,7 @@ export const privacy: Record<'en' | 'hy' | 'ru', LegalDoc> = {
         [
           'Sign-in codes: valid for 5 minutes and made unusable once used; the phone number and send counts are kept for abuse limits.',
           'Password, if you set one: stored only as a one-way hash that can’t be turned back into the password, until you change it or delete your account.',
-          'If you apply to work as a cleaner: your selfie, ID photos and kit photo are seen only by our dispatchers to check who you are. They are kept while you work with us and deleted if we turn the application down or you delete your account.',
+          'If you apply to work as a cleaner: your selfie, ID photos and kit photo are seen only by our dispatchers to check who you are; the selfie and the ID are required to send the application. They are kept while you work with us and deleted if we turn the application down, you leave the application unsent for 14 days, or you delete your account.',
           'If you work as a cleaner: the home pin you set is used to offer you the nearest jobs and is seen only by our dispatchers. While you are on your way to a client, your phone sends its location (also in the background), and that client sees where you are and about when you will arrive. We keep only the latest position, and only until you start cleaning.',
           'Sign-in sessions: until you sign out, and never longer than 180 days.',
           'Push token: until you sign out, the session ends, the app is removed from your phone or you delete your account.',

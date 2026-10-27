@@ -6,7 +6,7 @@ import { createApp } from '../src/app';
 import { hashToken, openDb, type DB } from '../src/db';
 import { deleteAccount } from '../src/services/account';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
-import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
+import { addCleaner, assignCleaner, setConfirmation, setStatus } from '../src/services/orders';
 import { testProvider, type TestProvider } from '../src/services/payments';
 import { createRepeatOrders } from '../src/services/repeats';
 import { rescheduleOrder } from '../src/services/reschedule';
@@ -325,6 +325,25 @@ describe('notifications on order changes', () => {
     const id = await newOrder();
     setStatus(db, id, 'cancelled');
     assert.deepEqual(await delivered(), []);
+  });
+});
+
+describe('cleaner cancels', () => {
+  it('tells the client, in their language, that another cleaner is being found', async () => {
+    addSession(1, anna2);
+    await call('POST', '/push/tokens', anna, { token: PHONE_A, language: 'en' });
+    await call('POST', '/push/tokens', anna2, { token: PHONE_B, language: 'ru' });
+    const id = await newOrder();
+    assignCleaner(db, id, addCleaner(db, 'Mariam', '+37493000000'));
+    await delivered();
+
+    setConfirmation(db, id, 'declined');
+    const sent = Object.fromEntries((await delivered()).map((m) => [m.to, m]));
+    assert.equal(sent[PHONE_A].title, 'Finding you another cleaner');
+    assert.ok(sent[PHONE_A].body.includes('an operator may call you'));
+    assert.deepEqual(sent[PHONE_A].data, { url: `/order/${id}`, orderId: id });
+    assert.equal(sent[PHONE_B].title, 'Ищем другого клинера');
+    assert.equal(Object.keys(sent).length, 2);
   });
 });
 

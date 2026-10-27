@@ -11,7 +11,8 @@ export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
 
 /**
  * What happened to the order. Status changes made by the dispatcher, the card payment's outcome, and
- * `repeat_pay`: a repeat booking created the next card-paid order, which the client still has to pay.
+ * `repeat_pay`: a repeat booking created the next card-paid order, which the client still has to pay, and
+ * `cleaner_cancelled`: the assigned cleaner can't come, so the order is searching again.
  */
 export type PushEvent =
   | 'assigned'
@@ -22,7 +23,8 @@ export type PushEvent =
   | 'rescheduled'
   | 'paid'
   | 'payment_failed'
-  | 'repeat_pay';
+  | 'repeat_pay'
+  | 'cleaner_cancelled';
 
 /** The app's Android notification channel (created in src/lib/push.ts). */
 export const ANDROID_CHANNEL = 'orders';
@@ -134,6 +136,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Հաջորդ մաքրումն ամրագրված է',
       body: (a) => `Պատվեր #${a.id}՝ ${a.date}, ժամը ${a.time}։ Խնդրում ենք վճարել քարտով հավելվածում։`,
     },
+    cleaner_cancelled: {
+      title: 'Փնտրում ենք նոր հավաքարար',
+      body: (a) => `Պատվեր #${a.id}՝ նախորդ հավաքարարը չի կարող գալ։ Մենք ձեզ համար այլ հավաքարար ենք փնտրում, օպերատորը կարող է զանգահարել ձեզ։`,
+    },
   },
   ru: {
     assigned: {
@@ -165,6 +171,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Следующая уборка забронирована',
       body: (a) => `Заказ №${a.id} на ${a.date} в ${a.time}. Пожалуйста, оплатите картой в приложении.`,
     },
+    cleaner_cancelled: {
+      title: 'Ищем другого клинера',
+      body: (a) => `Заказ №${a.id}: клинер не сможет приехать. Мы ищем вам другого, оператор может вам позвонить.`,
+    },
   },
   en: {
     assigned: {
@@ -195,6 +205,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
     repeat_pay: {
       title: 'Next cleaning booked',
       body: (a) => `Order #${a.id} on ${a.date} ${a.time}. Please pay by card in the app.`,
+    },
+    cleaner_cancelled: {
+      title: 'Finding you another cleaner',
+      body: (a) => `Order #${a.id}: your cleaner can't come. We are finding you another cleaner; an operator may call you.`,
     },
   },
 };

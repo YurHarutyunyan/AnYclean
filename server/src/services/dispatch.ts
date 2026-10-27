@@ -8,7 +8,7 @@ import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { JOB_COLUMNS, type JobRow, toJob } from './cleanerJobs';
 import { addEvent, assignCleaner, getRow, jobWindow, listCleaners, withdrawOffers } from './orders';
-import { notifyCleaner } from './push';
+import { notifyCleaner, notifyOrder } from './push';
 import { cleanerIsFree } from './slots';
 
 /** How far the search widens, in km. Cleaners further than the last step are never asked automatically. */
@@ -130,6 +130,8 @@ export function returnToDispatch(db: DB, orderId: number, now = Date.now()) {
       now,
     );
   })();
+  // The client hears that she isn't coming and that a new search has started (the cleaner knows: it's her answer).
+  notifyOrder(db, orderId, 'cleaner_cancelled');
   const r = getRow(db, orderId);
   if (r.payment_method !== 'card' || r.payment_status === 'paid') offerNext(db, orderId, now);
 }

@@ -84,7 +84,8 @@ describe('forgot password', () => {
     for (let i = 0; i < 5; i++) assert.equal((await reset(wrong)).json.error, 'invalid_code');
     assert.equal((await reset(right)).json.error, 'too_many_attempts');
 
-    const t0 = new Date('2026-10-27T10:00:00Z');
+    // An hour after the codes above, which were made with the real clock.
+    const t0 = new Date();
     await requestReset(db, sender, anna.email, 'en', new Date(t0.getTime() + 3_600_000));
     const code = lastCode();
     assert.throws(() => checkReset(db, anna.email, code, new Date(t0.getTime() + 3_600_000 + 16 * 60_000)), {

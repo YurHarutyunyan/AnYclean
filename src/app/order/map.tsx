@@ -14,11 +14,12 @@ import {
   type Location,
   provinceFromText,
 } from '@shared/districts';
+import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { MapPicker } from '@/components/MapPicker';
 import { Text } from '@/components/Text';
-import { IconBadge } from '@/components/ui';
+import { Field, IconBadge } from '@/components/ui';
 import { placeLabel } from '@/lib/orderFormat';
 import { YEREVAN_CENTER } from '@/lib/mapHtml';
 import { usePickedPlace } from '@/store/pickedPlace';
@@ -43,6 +44,8 @@ export default function MapScreen() {
   const [resolving, setResolving] = useState(true);
   // The address lookup failed (e.g. no connection), as opposed to finding nothing under the pin.
   const [lookupFailed, setLookupFailed] = useState(false);
+  // Typed by hand when no address could be found for the pin (no connection, or nothing under it).
+  const [manualAddress, setManualAddress] = useState('');
   const [recenter, setRecenter] = useState<Location | null>(null);
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -78,12 +81,15 @@ export default function MapScreen() {
   );
 
   const confirm = () => {
-    setPlace({ location: center, address, district, city });
+    setPlace({ location: center, address: address.trim() || manualAddress.trim(), district, city });
     router.back();
   };
 
   const lang = i18n.language;
   const inArmenia = isInArmenia(center.lat, center.lng);
+  // Without a found address the pin is kept, but Confirm needs one typed here: never save an empty address.
+  const needsManual = !resolving && !address.trim();
+  const manualOk = manualAddress.trim().length >= MIN_ADDRESS_LENGTH;
 
   return (
     <View style={styles.flex}>
@@ -125,6 +131,16 @@ export default function MapScreen() {
             ) : null}
           </View>
         </View>
+        {needsManual ? (
+          <Field
+            label={t('map.street')}
+            placeholder={t('order.addressPlaceholder')}
+            value={manualAddress}
+            onChangeText={setManualAddress}
+            autoComplete="street-address"
+            textContentType="fullStreetAddress"
+          />
+        ) : null}
         {[notice, inArmenia ? null : t('map.outside')].map((text) =>
           text ? (
             <View key={text} style={styles.notice} accessibilityRole="alert">
@@ -135,7 +151,7 @@ export default function MapScreen() {
         )}
         <View style={styles.buttons}>
           <Button label={t('map.myLocation')} icon="location" variant="secondary" onPress={findMe} loading={locating} />
-          <Button label={t('map.confirm')} onPress={confirm} disabled={!inArmenia || resolving} style={styles.flex} />
+          <Button label={t('map.confirm')} onPress={confirm} disabled={!inArmenia || resolving || (needsManual && !manualOk)} style={styles.flex} />
         </View>
       </SafeAreaView>
     </View>

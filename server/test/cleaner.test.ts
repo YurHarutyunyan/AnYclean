@@ -53,7 +53,7 @@ async function verify(token: string) {
 }
 
 async function signUp(phone = '091123456', name = 'Anna') {
-  const res = await call('POST', '/auth/password/register', { phone, password: 'secret-pass', name });
+  const res = await call('POST', '/auth/password/register', { phone, email: `u${phone}@example.com`, password: 'secret-pass', name });
   assert.equal(res.status, 201);
   return res.json.token as string;
 }
@@ -184,7 +184,7 @@ describe('cleaners in the app', () => {
   it("doesn't take a period of today that is already over", () => {
     const user = db.prepare("INSERT INTO users (phone, name, password_hash) VALUES ('+37491000000', 'A', '')").run();
     const userId = Number(user.lastInsertRowid);
-    applyAsCleaner(db, { id: userId, name: 'A', phone: '+37491000000', hasPassword: false }, application);
+    applyAsCleaner(db, { id: userId, name: 'A', phone: '+37491000000', email: null, hasPassword: false }, application);
     const today = yerevanDateKey();
     const evening = new Date(at(today, 20));
     assert.throws(() => addFreePeriods(db, userId, { dates: [today], from: 9, to: 18 }, evening), {

@@ -36,7 +36,7 @@ async function call(method: string, path: string, token: string | null, body?: u
 }
 
 async function signUp(phone: string, name: string, pushToken?: string) {
-  const res = await call('POST', '/auth/password/register', null, { phone, password: 'secret-pass', name });
+  const res = await call('POST', '/auth/password/register', null, { phone, email: `u${phone}@example.com`, password: 'secret-pass', name });
   const token = res.json.token as string;
   if (pushToken) await call('POST', '/push/tokens', token, { token: pushToken, language: 'en' });
   return token;

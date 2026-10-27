@@ -1113,13 +1113,13 @@ export function clientsPage(phone: string, client: ClientAccount | null, flash?:
             : html`<div class="card">
                 <h2 style="margin-top:0">${client.name}</h2>
                 <p>
-                  <a href="tel:${client.phone}">${client.phone}</a> · since ${appliedFormat.format(new Date(client.createdAt))}
+                  <a href="tel:${client.phone}">${client.phone}</a>${client.email ? html` · ${client.email}` : ''} · since ${appliedFormat.format(new Date(client.createdAt))}
                   · <a href="/admin/orders?status=all&q=${encodeURIComponent(client.phone)}">${client.orders} orders</a>
                   (${client.openOrders} open)
                 </p>
                 <p class="muted">
                   ${client.phoneVerified ? 'Phone proved with a Telegram code.' : 'Signed up with a password: the phone was never proved.'}
-                  ${client.hasPassword ? 'Has a password.' : 'No password: signs in with Telegram codes.'}
+                  ${client.hasPassword ? 'Has a password (signs in with email + password).' : 'No password: signs in with Telegram codes.'}
                 </p>
                 <form method="post" action="/admin/clients/${client.id}/password" style="display:flex; gap:8px; flex-wrap:wrap">
                   <input type="hidden" name="phone" value="${phone}" />

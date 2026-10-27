@@ -9,6 +9,7 @@ export type ClientAccount = {
   id: number;
   name: string;
   phone: string;
+  email: string | null;
   hasPassword: boolean;
   /** Proved the phone with a Telegram code at some point (a password sign-up doesn't). */
   phoneVerified: boolean;
@@ -23,7 +24,7 @@ export function findClient(db: DB, phone: string): ClientAccount | null {
   if (!normalized) return null;
   const row = db
     .prepare(
-      `SELECT users.id, users.name, users.phone, users.password_hash, users.phone_verified, users.created_at,
+      `SELECT users.id, users.name, users.phone, users.email, users.password_hash, users.phone_verified, users.created_at,
          (SELECT COUNT(*) FROM orders WHERE client_id = users.id) AS orders,
          (SELECT COUNT(*) FROM orders WHERE client_id = users.id AND status NOT IN ('done', 'cancelled')) AS open_orders
        FROM users WHERE phone = ?`,
@@ -33,6 +34,7 @@ export function findClient(db: DB, phone: string): ClientAccount | null {
         id: number;
         name: string;
         phone: string;
+        email: string | null;
         password_hash: string;
         phone_verified: number;
         created_at: string;
@@ -45,6 +47,7 @@ export function findClient(db: DB, phone: string): ClientAccount | null {
     id: row.id,
     name: row.name,
     phone: row.phone,
+    email: row.email,
     hasPassword: row.password_hash !== '',
     phoneVerified: row.phone_verified === 1,
     createdAt: row.created_at,

@@ -14,7 +14,7 @@ const login = async (password: string, name?: string) => {
   const res = await app.request(name ? '/auth/password/register' : '/auth/password/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone: '091123456', password, name }),
+    body: JSON.stringify({ phone: '091123456', email: 'anna@example.com', password, name }),
   });
   return { status: res.status, json: await res.json() };
 };

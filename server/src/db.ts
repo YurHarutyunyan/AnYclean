@@ -286,6 +286,12 @@ ALTER TABLE orders ADD COLUMN cleaner_lat REAL;
 ALTER TABLE orders ADD COLUMN cleaner_lng REAL;
 ALTER TABLE orders ADD COLUMN cleaner_position_at INTEGER;
 `,
+  // The alternative to Telegram codes is email + password (a forgotten password is reset by a code sent to the
+  // email). The phone stays on every account as the contact number for the cleaner and the dispatcher.
+  `
+ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE;
+CREATE UNIQUE INDEX users_email ON users(email) WHERE email IS NOT NULL;
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

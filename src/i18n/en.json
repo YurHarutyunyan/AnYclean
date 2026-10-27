@@ -38,16 +38,19 @@
     "consent": "By continuing you agree to the <terms>Terms</terms> and <privacy>Privacy policy</privacy>.",
     "usePassword": "Sign in with password",
     "useCode": "Sign in with a Telegram code",
-    "passwordSubtitle": "Enter your number and the password of your account.",
+    "passwordSubtitle": "Enter the email and password of your account.",
     "password": "Password",
     "passwordHint_one": "At least {{count}} character",
     "passwordHint_other": "At least {{count}} characters",
     "createWithPassword": "Create an account",
     "registerTitle": "Create an account",
-    "registerSubtitle": "Your name, phone number and a password. No Telegram needed.",
+    "registerSubtitle": "Your name, email, phone number and a password. No Telegram needed.",
     "passwordTitle": "Sign in with password",
     "signIn": "Sign in",
-    "createThisAccount": "Create an account with this number"
+    "createThisAccount": "Create an account with this number",
+    "email": "Email",
+    "emailPlaceholder": "you@example.com",
+    "phoneContactHint": "The cleaner and our dispatcher call this number."
   },
   "home": {
     "hello": "Hello",
@@ -241,8 +244,11 @@
     "job_declined": "You declined this job. Call the office if you can come after all.",
     "offer_gone": "This job was given to someone else meanwhile.",
     "offer_expired": "Too late: this offer has run out.",
-    "no_account": "There is no account with this number yet.",
-    "unknown_route": "This doesn’t work on the server yet. Please try again a little later."
+    "no_account": "There is no account with this email yet.",
+    "unknown_route": "This doesn’t work on the server yet. Please try again a little later.",
+    "invalid_email": "Enter a valid email address",
+    "email_taken": "This email already has an account. Sign in instead.",
+    "email_required": "Enter your email"
   },
   "account": {
     "title": "Account",
@@ -267,7 +273,8 @@
     "cancel": "Cancel",
     "work": "Work",
     "workAsCleaner": "Work as a cleaner",
-    "workHint": "Apply, set your free time, go on duty"
+    "workHint": "Apply, set your free time, go on duty",
+    "emailHint": "Used to sign in, and to reset your password if you forget it."
   },
   "a11y": {
     "increase": "Increase {{item}}",

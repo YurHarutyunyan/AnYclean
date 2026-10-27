@@ -12,12 +12,12 @@ type AuthState = {
   bootstrap: () => Promise<void>;
   /** Signs in with the code sent to the phone; `name` is needed only for a new account. */
   verify: (phone: string, code: string, name?: string) => Promise<void>;
-  /** Signs in with phone + password. */
-  signInWithPassword: (phone: string, password: string) => Promise<void>;
-  /** Creates an account with a password and signs in. */
-  register: (name: string, phone: string, password: string) => Promise<void>;
-  /** Sets or changes the password; other devices are signed out. */
-  setPassword: (password: string) => Promise<void>;
+  /** Signs in with email + password. */
+  signInWithPassword: (email: string, password: string) => Promise<void>;
+  /** Creates an account with an email and a password and signs in. */
+  register: (name: string, email: string, phone: string, password: string) => Promise<void>;
+  /** Sets or changes the password (and the email, if the account has none); other devices are signed out. */
+  setPassword: (password: string, email?: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Deletes the account on the server, then signs out here. Throws if the server refuses. */
   deleteAccount: () => Promise<void>;
@@ -64,12 +64,12 @@ export const useAuth = create<AuthState>()((set, get) => {
 
     verify: async (phone, code, name) => start(await api.verifyCode({ phone, code, name: name || undefined })),
 
-    signInWithPassword: async (phone, password) => start(await api.passwordLogin({ phone, password })),
+    signInWithPassword: async (email, password) => start(await api.passwordLogin({ email, password })),
 
-    register: async (name, phone, password) => start(await api.register({ name, phone, password })),
+    register: async (name, email, phone, password) => start(await api.register({ name, email, phone, password })),
 
-    setPassword: async (password) => {
-      const { user } = await api.setPassword(password);
+    setPassword: async (password, email) => {
+      const { user } = await api.setPassword(password, email);
       set({ user });
     },
 

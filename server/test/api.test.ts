@@ -5,7 +5,7 @@ import { beforeEach, describe, it } from 'node:test';
 import Database from 'better-sqlite3';
 
 import { createApp } from '../src/app';
-import { CODES_PER_IP_PER_HOUR, PASSWORD_TRIES_PER_PHONE_PER_HOUR } from '../src/routes/auth';
+import { CODES_PER_IP_PER_HOUR, PASSWORD_TRIES_PER_EMAIL_PER_HOUR } from '../src/routes/auth';
 import { migrate, openDb, type DB } from '../src/db';
 import {
   addCleaner,
@@ -75,70 +75,88 @@ beforeEach(() => {
   sent.clear();
 });
 
-describe('password sign-in', () => {
+describe('email + password sign-in', () => {
   const login = (body: object) => call('POST', '/auth/password/login', body);
   const signUp = (body: object) => call('POST', '/auth/password/register', body);
+  const anna = { name: 'Anna', email: 'Anna@Example.com', phone: '091123456', password: 'secret-pass' };
 
-  it('registers with a name, then signs in with phone + password', async () => {
-    const up = await signUp({ phone: '091123456', password: 'secret-pass', name: 'Anna' });
+  it('registers with name, email, phone and password, then signs in with email + password', async () => {
+    const up = await signUp(anna);
     assert.equal(up.status, 201);
-    assert.deepEqual(up.json.user, { id: 1, name: 'Anna', phone: '+37491123456', hasPassword: true });
-    const again = await login({ phone: '+374 91 123456', password: 'secret-pass' });
+    assert.deepEqual(up.json.user, { id: 1, name: 'Anna', phone: '+37491123456', email: 'anna@example.com', hasPassword: true });
+    const again = await login({ email: ' ANNA@example.com ', password: 'secret-pass' });
     assert.equal(again.status, 200);
     assert.equal((await call('GET', '/auth/me', undefined, again.json.token)).json.user.name, 'Anna');
-    const wrong = await login({ phone: '091123456', password: 'not-the-one' });
+    const wrong = await login({ email: 'anna@example.com', password: 'not-the-one' });
     assert.deepEqual([wrong.status, wrong.json.error], [401, 'wrong_password']);
   });
 
-  it('says when a number has no account, or already has one', async () => {
-    const none = await login({ phone: '091123456', password: 'secret-pass' });
+  it('says when an email has no account, or is taken', async () => {
+    const none = await login({ email: 'anna@example.com', password: 'secret-pass' });
     assert.deepEqual([none.status, none.json.error], [404, 'no_account']);
-    await signUp({ phone: '091123456', password: 'secret-pass', name: 'Anna' });
-    const twice = await signUp({ phone: '091123456', password: 'other-pass', name: 'Mallory' });
-    assert.deepEqual([twice.status, twice.json.error], [409, 'phone_taken']);
+    await signUp(anna);
+    const twice = await signUp({ ...anna, phone: '091654321' });
+    assert.deepEqual([twice.status, twice.json.error], [409, 'email_taken']);
+    const samePhone = await signUp({ ...anna, email: 'other@example.com' });
+    assert.deepEqual([samePhone.status, samePhone.json.error], [409, 'phone_taken']);
   });
 
-  it('needs a name and a long enough password to register', async () => {
-    const short = await signUp({ phone: '091123456', password: 'short', name: 'Anna' });
+  it('needs a name, a real email and a long enough password to register', async () => {
+    const short = await signUp({ ...anna, password: 'short' });
     assert.deepEqual([short.status, short.json.error], [400, 'weak_password']);
-    const noName = await signUp({ phone: '091123456', password: 'secret-pass', name: '  ' });
+    const noName = await signUp({ ...anna, name: '  ' });
     assert.deepEqual([noName.status, noName.json.error], [400, 'name_required']);
+    const badEmail = await signUp({ ...anna, email: 'anna-at-example' });
+    assert.deepEqual([badEmail.status, badEmail.json.error], [400, 'invalid_email']);
+    const badPhone = await signUp({ ...anna, phone: '12345' });
+    assert.deepEqual([badPhone.status, badPhone.json.error], [400, 'invalid_phone']);
   });
 
   it("can't take a phone that signed up with a code", async () => {
     await register();
-    const res = await signUp({ phone: '091123456', password: 'secret-pass', name: 'Mallory' });
+    const res = await signUp(anna);
     assert.deepEqual([res.status, res.json.error], [409, 'phone_taken']);
-    const signIn = await login({ phone: '091123456', password: 'secret-pass' });
-    assert.deepEqual([signIn.status, signIn.json.error], [409, 'password_not_set']);
   });
 
-  it('lets a code user set a password, ending their other sessions', async () => {
+  it('lets a code user add an email and a password, ending their other sessions', async () => {
     const first = await register();
     await call('POST', '/auth/code', { phone: '091123456' }).catch(() => {});
     db.prepare('UPDATE verification_codes SET sent_at = 0').run();
     const second = await register();
-    const set = await call('POST', '/auth/password', { password: 'secret-pass' }, second);
-    assert.equal(set.json.user.hasPassword, true);
+    const noEmail = await call('POST', '/auth/password', { password: 'secret-pass' }, second);
+    assert.deepEqual([noEmail.status, noEmail.json.error], [400, 'email_required']);
+    const set = await call('POST', '/auth/password', { password: 'secret-pass', email: 'Anna@Example.com' }, second);
+    assert.deepEqual([set.json.user.email, set.json.user.hasPassword], ['anna@example.com', true]);
     assert.equal((await call('GET', '/auth/me', undefined, first)).status, 401);
     assert.equal((await call('GET', '/auth/me', undefined, second)).status, 200);
-    assert.equal((await login({ phone: '091123456', password: 'secret-pass' })).status, 200);
+    assert.equal((await login({ email: 'anna@example.com', password: 'secret-pass' })).status, 200);
+    // Changing only the password keeps the email.
+    const change = await call('POST', '/auth/password', { password: 'another-pass' }, second);
+    assert.equal(change.json.user.email, 'anna@example.com');
   });
 
-  it("gives the account to the phone's owner when they enter a code", async () => {
-    const squatter = (await signUp({ phone: '091123456', password: 'secret-pass', name: 'Mallory' })).json.token;
+  it("refuses an email another account has", async () => {
+    await signUp(anna);
+    const token = await register('091654321', 'Mariam');
+    const res = await call('POST', '/auth/password', { password: 'secret-pass', email: 'anna@example.com' }, token);
+    assert.deepEqual([res.status, res.json.error], [409, 'email_taken']);
+  });
+
+  it("gives the account to the phone's owner when they enter a code, email and all", async () => {
+    const squatter = (await signUp(anna)).json.token;
     await register('091123456', 'Anna');
     assert.equal((await call('GET', '/auth/me', undefined, squatter)).status, 401);
-    const res = await login({ phone: '091123456', password: 'secret-pass' });
-    assert.deepEqual([res.status, res.json.error], [409, 'password_not_set']);
+    const res = await login({ email: 'anna@example.com', password: 'secret-pass' });
+    assert.deepEqual([res.status, res.json.error], [404, 'no_account']);
+    assert.deepEqual(db.prepare('SELECT email FROM users').get(), { email: null });
   });
 
-  it('limits wrong passwords per phone', async () => {
-    await signUp({ phone: '091123456', password: 'secret-pass', name: 'Anna' });
-    for (let i = 0; i < PASSWORD_TRIES_PER_PHONE_PER_HOUR; i++) {
-      assert.equal((await login({ phone: '091123456', password: `wrong-${i}-pass` })).status, 401);
+  it('limits wrong passwords per email', async () => {
+    await signUp(anna);
+    for (let i = 0; i < PASSWORD_TRIES_PER_EMAIL_PER_HOUR; i++) {
+      assert.equal((await login({ email: 'anna@example.com', password: `wrong-${i}-pass` })).status, 401);
     }
-    const res = await login({ phone: '091123456', password: 'secret-pass' });
+    const res = await login({ email: 'anna@example.com', password: 'secret-pass' });
     assert.deepEqual([res.status, res.json.error], [429, 'too_many_password_tries']);
   });
 });
@@ -147,7 +165,7 @@ describe('auth', () => {
   it('signs up with a code, then signs in again without a name', async () => {
     const token = await register('+374 91 12-34-56');
     const me = await call('GET', '/auth/me', undefined, token);
-    assert.deepEqual(me.json.user, { id: 1, name: 'Anna', phone: '+37491123456', hasPassword: false });
+    assert.deepEqual(me.json.user, { id: 1, name: 'Anna', phone: '+37491123456', email: null, hasPassword: false });
 
     // The code is used up after signing in.
     const reused = await call('POST', '/auth/verify', { phone: '091123456', code: sent.get('+37491123456') });

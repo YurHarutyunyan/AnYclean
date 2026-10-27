@@ -1,10 +1,11 @@
 // Sign-in and sign-up in one flow: phone number → code from Telegram → (name, for a new account).
-// For people without Telegram: sign in with phone + password, or create an account with name, phone and password.
+// For people without Telegram: sign in with email + password, or create an account with name, email, phone and
+// password. A forgotten password is reset on its own page (forgot-password.tsx).
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance } from 'react-native';
 import { Trans, useTranslation } from 'react-i18next';
 
-import { isValidPhone, MIN_PASSWORD_LENGTH } from '@shared/validation';
+import { isValidEmail, isValidPhone, MIN_PASSWORD_LENGTH } from '@shared/validation';
 import { AuthScreen } from '@/components/AuthScreen';
 import { Text } from '@/components/Text';
 import { CodeInput, Field } from '@/components/ui';
@@ -26,6 +27,7 @@ export default function Login() {
   const [mode, setMode] = useState<Mode>('code');
   const [step, setStep] = useState<Step>('phone');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -37,6 +39,8 @@ export default function Login() {
   const [error, setError] = useState<unknown>(null);
   const codeRef = useRef<TextInputInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
+  const phoneRef = useRef<TextInputInstance>(null);
+  const emailRef = useRef<TextInputInstance>(null);
   const passwordRef = useRef<TextInputInstance>(null);
   // Set while a code is being checked, so a second change event (iOS autofill can send two) doesn't check it again.
   const verifying = useRef(false);
@@ -49,9 +53,14 @@ export default function Login() {
   }, [step, now, resendAt]);
   const resendIn = Math.max(0, Math.ceil((resendAt - now) / 1000));
 
-  const phoneError = submitted && step === 'phone' && !isValidPhone(phone) ? t('errors.invalid_phone') : undefined;
+  const phoneError =
+    submitted && step === 'phone' && mode !== 'password' && !isValidPhone(phone)
+      ? t('errors.invalid_phone')
+      : undefined;
   const nameError =
     submitted && (step === 'name' || mode === 'register') && !name.trim() ? t('errors.name_required') : undefined;
+  const emailError =
+    submitted && step === 'phone' && mode !== 'code' && !isValidEmail(email) ? t('errors.invalid_email') : undefined;
   const passwordError =
     submitted && step === 'phone' && mode !== 'code'
       ? !password
@@ -108,10 +117,10 @@ export default function Login() {
   const submitPassword = async () => {
     setSubmitted(true);
     setError(null);
-    if (!isValidPhone(phone) || !password) return;
+    if (!isValidEmail(email) || !password) return;
     setLoading(true);
     try {
-      await signInWithPassword(phone, password);
+      await signInWithPassword(email, password);
     } catch (err) {
       setLoading(false);
       setError(err);
@@ -122,10 +131,10 @@ export default function Login() {
   const submitRegister = async () => {
     setSubmitted(true);
     setError(null);
-    if (!name.trim() || !isValidPhone(phone) || password.length < MIN_PASSWORD_LENGTH) return;
+    if (!name.trim() || !isValidEmail(email) || !isValidPhone(phone) || password.length < MIN_PASSWORD_LENGTH) return;
     setLoading(true);
     try {
-      await register(name.trim(), phone, password);
+      await register(name.trim(), email, phone, password);
     } catch (err) {
       setLoading(false);
       setError(err);
@@ -153,7 +162,7 @@ export default function Login() {
     )
       .filter((l) => l.mode !== current)
       .map((l) => ({ label: l.label, onPress: () => switchMode(l.mode) }));
-  // An unknown number on the password screen: offer to create the account right there.
+  // An unknown email on the password screen: offer to create the account right there.
   const noAccount = error instanceof ApiError && error.code === 'no_account';
 
   const changeNumber = () => {
@@ -162,6 +171,24 @@ export default function Login() {
     setError(null);
     setDevCode(null);
   };
+
+  const emailField = (next: typeof phoneRef) => (
+    <Field
+      ref={emailRef}
+      label={t('auth.email')}
+      placeholder={t('auth.emailPlaceholder')}
+      value={email}
+      onChangeText={setEmail}
+      error={emailError}
+      keyboardType="email-address"
+      autoCapitalize="none"
+      autoCorrect={false}
+      autoComplete="email"
+      textContentType="emailAddress"
+      returnKeyType="next"
+      onSubmitEditing={() => next.current?.focus()}
+    />
+  );
 
   if (step === 'phone' && mode === 'register') {
     return (
@@ -183,13 +210,17 @@ export default function Login() {
           autoComplete="name"
           textContentType="name"
           returnKeyType="next"
+          onSubmitEditing={() => emailRef.current?.focus()}
         />
+        {emailField(phoneRef)}
         <Field
+          ref={phoneRef}
           label={t('auth.phone')}
           placeholder={t('auth.phonePlaceholder')}
           value={phone}
           onChangeText={setPhone}
           error={phoneError}
+          hint={t('auth.phoneContactHint')}
           keyboardType="phone-pad"
           autoComplete="tel"
           textContentType="telephoneNumber"
@@ -234,18 +265,7 @@ export default function Login() {
             : modeLinks('password')
         }
       >
-        <Field
-          label={t('auth.phone')}
-          placeholder={t('auth.phonePlaceholder')}
-          value={phone}
-          onChangeText={setPhone}
-          error={phoneError}
-          keyboardType="phone-pad"
-          autoComplete="tel"
-          textContentType="telephoneNumber"
-          returnKeyType="next"
-          onSubmitEditing={() => passwordRef.current?.focus()}
-        />
+        {emailField(passwordRef)}
         <Field
           ref={passwordRef}
           label={t('auth.password')}

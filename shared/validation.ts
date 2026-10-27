@@ -17,3 +17,13 @@ export const MIN_ADDRESS_LENGTH = 5;
 /** Client account passwords: at least this long (no other rules), at most MAX_PASSWORD_LENGTH. */
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 128;
+
+/** An email address as stored: trimmed and lower-case, or null if it can't be one. Deliberately loose: a typo is caught by the reset code never arriving. */
+export function normalizeEmail(email: string): string | null {
+  const value = email.trim().toLowerCase();
+  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) ? value : null;
+}
+
+export function isValidEmail(email: string): boolean {
+  return normalizeEmail(email) !== null;
+}

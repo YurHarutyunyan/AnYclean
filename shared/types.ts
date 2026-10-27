@@ -25,8 +25,11 @@ export function isFinal(status: OrderStatus): boolean {
   return status === 'done' || status === 'cancelled';
 }
 
-/** `hasPassword`: the account can also sign in with phone + password. */
-export type User = { id: number; name: string; phone: string; hasPassword: boolean };
+/**
+ * `phone` is the contact number (the cleaner and dispatcher call it). `email` + `hasPassword`: the account can also
+ * sign in with email + password (null while no email is set).
+ */
+export type User = { id: number; name: string; phone: string; email: string | null; hasPassword: boolean };
 export type AuthResponse = { token: string; user: User };
 
 export type Cleaner = { id: number; name: string; phone: string; rating: number };

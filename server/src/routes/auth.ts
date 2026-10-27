@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import type { AuthResponse } from '../../../shared/types';
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, normalizePhone } from '../../../shared/validation';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, normalizeEmail, normalizePhone } from '../../../shared/validation';
 import {
   type AppEnv,
   clientAddress,
@@ -27,6 +27,15 @@ const phone = z.string().transform((value, ctx) => {
   return normalized;
 });
 
+const email = z.string().transform((value, ctx) => {
+  const normalized = normalizeEmail(value);
+  if (!normalized) {
+    ctx.addIssue({ code: 'custom', message: 'invalid_email' });
+    return z.NEVER;
+  }
+  return normalized;
+});
+
 const name = z.string().trim().max(80).optional();
 
 const verifySchema = z.object({
@@ -43,8 +52,9 @@ const password = z.string().transform((value, ctx) => {
   return value;
 });
 
-const passwordLoginSchema = z.object({ phone, password: z.string().max(MAX_PASSWORD_LENGTH) });
+const passwordLoginSchema = z.object({ email, password: z.string().max(MAX_PASSWORD_LENGTH) });
 const registerSchema = z.object({
+  email,
   phone,
   password,
   name: z
@@ -58,10 +68,10 @@ const registerSchema = z.object({
 export const CODES_PER_IP_PER_HOUR = 30;
 /** Wrong passwords and password sign-ups from one address, against guessing and mass sign-ups. */
 export const PASSWORD_TRIES_PER_IP_PER_HOUR = 30;
-/** Wrong passwords for one phone, so a password can't be guessed from many addresses either. */
-export const PASSWORD_TRIES_PER_PHONE_PER_HOUR = 10;
+/** Wrong passwords for one email, so a password can't be guessed from many addresses either. */
+export const PASSWORD_TRIES_PER_EMAIL_PER_HOUR = 10;
 
-const USER_COLUMNS = 'id, name, phone, password_hash';
+const USER_COLUMNS = 'id, name, phone, email, password_hash';
 
 /** Counts per key in one-hour windows, kept in memory (a restart forgets them). */
 function hourlyCounter(limit: number) {
@@ -91,10 +101,11 @@ function endOtherSessions(db: DB, userId: number, keep?: string) {
 /**
  * Sign-in and sign-up are the same flow: ask for a code, then verify it.
  * A new phone also needs a name; without one, verify answers `name_required` and keeps the code valid.
- * Phone + password is for people without Telegram: `/password/register` (name, phone, password) makes the account,
- * `/password/login` signs in. Neither proves the phone is theirs: so a phone that already has an account can't be
- * registered again (`phone_taken`), and a code entered for a password-only account wipes that password and its
- * sessions (whoever has the phone owns the account). A signed-in user sets a password with
+ * Email + password is for people without Telegram: `/password/register` (name, email, phone, password) makes the
+ * account, `/password/login` signs in with email + password. The phone stays as the contact number but isn't proved
+ * by a password sign-up: so a phone that already has an account can't be registered again (`phone_taken`), and a
+ * code entered for a password-only account wipes that password, its email and its sessions (whoever has the phone
+ * owns the account). A signed-in user sets a password with
  * `POST /password`; a forgotten one is replaced the same way after signing in with a code.
  * `showCode` (test mode only) returns the code in the response so it can be shown in the app.
  * `trustProxy`: the server is behind a reverse proxy, so the client address is the last X-Forwarded-For entry.
@@ -102,7 +113,7 @@ function endOtherSessions(db: DB, userId: number, keep?: string) {
 export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = false } = {}) {
   const sendsByIp = hourlyCounter(CODES_PER_IP_PER_HOUR);
   const passwordTriesByIp = hourlyCounter(PASSWORD_TRIES_PER_IP_PER_HOUR);
-  const passwordTriesByPhone = hourlyCounter(PASSWORD_TRIES_PER_PHONE_PER_HOUR);
+  const passwordTriesByEmail = hourlyCounter(PASSWORD_TRIES_PER_EMAIL_PER_HOUR);
   return new Hono<AppEnv>()
     .post('/code', async (c) => {
       const body = z.object({ phone }).parse(await c.req.json());
@@ -128,12 +139,21 @@ export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = 
         const { lastInsertRowid } = db
           .prepare("INSERT INTO users (phone, name, password_hash) VALUES (?, ?, '')")
           .run(body.phone, body.name);
-        user = { id: Number(lastInsertRowid), name: body.name, phone: body.phone, password_hash: '', phone_verified: 1 };
+        user = {
+          id: Number(lastInsertRowid),
+          name: body.name,
+          phone: body.phone,
+          email: null,
+          password_hash: '',
+          phone_verified: 1,
+        };
       } else if (!user.phone_verified) {
-        // The phone's owner takes over an account someone made with a password: that password and its sessions go.
-        db.prepare("UPDATE users SET phone_verified = 1, password_hash = '' WHERE id = ?").run(user.id);
+        // The phone's owner takes over an account someone made with a password: that password, the email (so it
+        // can't be used to reset the password again) and the sessions go.
+        db.prepare("UPDATE users SET phone_verified = 1, password_hash = '', email = NULL WHERE id = ?").run(user.id);
         endOtherSessions(db, user.id);
         user.password_hash = '';
+        user.email = null;
       }
       consumeCode(db, body.phone);
       const res: AuthResponse = { token: createSession(db, user.id), user: toUser(user) };
@@ -143,17 +163,17 @@ export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = 
       const body = passwordLoginSchema.parse(await c.req.json());
       const db = c.var.db;
       const ip = clientAddress(c, trustProxy);
-      if (passwordTriesByIp.full(ip) || passwordTriesByPhone.full(body.phone)) {
+      if (passwordTriesByIp.full(ip) || passwordTriesByEmail.full(body.email)) {
         throw new HttpError(429, 'too_many_password_tries');
       }
-      const user = db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE phone = ?`).get(body.phone) as
+      const user = db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email = ?`).get(body.email) as
         | UserRow
         | undefined;
       if (!user) throw new HttpError(404, 'no_account');
       if (!user.password_hash) throw new HttpError(409, 'password_not_set');
       if (!(await verifyPassword(body.password, user.password_hash))) {
         passwordTriesByIp.add(ip);
-        passwordTriesByPhone.add(body.phone);
+        passwordTriesByEmail.add(body.email);
         throw new HttpError(401, 'wrong_password');
       }
       const res: AuthResponse = { token: createSession(db, user.id), user: toUser(user) };
@@ -164,26 +184,45 @@ export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = 
       const db = c.var.db;
       const ip = clientAddress(c, trustProxy);
       if (passwordTriesByIp.full(ip)) throw new HttpError(429, 'too_many_password_tries');
+      if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(body.email)) throw new HttpError(409, 'email_taken');
       if (db.prepare('SELECT 1 FROM users WHERE phone = ?').get(body.phone)) throw new HttpError(409, 'phone_taken');
       const hash = await hashPassword(body.password);
       passwordTriesByIp.add(ip);
-      // Two sign-ups racing for one phone: the second finds the row made while it was hashing.
-      const { changes, lastInsertRowid } = db
-        .prepare('INSERT OR IGNORE INTO users (phone, name, password_hash, phone_verified) VALUES (?, ?, ?, 0)')
-        .run(body.phone, body.name, hash);
-      if (!changes) throw new HttpError(409, 'phone_taken');
-      const user = { id: Number(lastInsertRowid), name: body.name, phone: body.phone, password_hash: hash };
+      // Two sign-ups racing for one email or phone: the second finds the row made while it was hashing.
+      let inserted: { changes: number; lastInsertRowid: number | bigint };
+      try {
+        inserted = db
+          .prepare(
+            'INSERT OR IGNORE INTO users (phone, email, name, password_hash, phone_verified) VALUES (?, ?, ?, ?, 0)',
+          )
+          .run(body.phone, body.email, body.name, hash);
+      } catch {
+        throw new HttpError(409, 'email_taken');
+      }
+      if (!inserted.changes) throw new HttpError(409, 'phone_taken');
+      const user = {
+        id: Number(inserted.lastInsertRowid),
+        name: body.name,
+        phone: body.phone,
+        email: body.email,
+        password_hash: hash,
+      };
       const res: AuthResponse = { token: createSession(db, user.id), user: toUser(user) };
       return c.json(res, 201);
     })
-    // Sets or changes the signed-in user's password. Other sessions end: a changed password locks out old ones.
+    // Sets or changes the signed-in user's password (and email: needed once, for signing in and for a forgotten
+    // password). Other sessions end: a changed password locks out old ones.
     .post('/password', requireUser, async (c) => {
-      const body = z.object({ password }).parse(await c.req.json());
-      const hash = await hashPassword(body.password);
+      const body = z.object({ password, email: email.optional() }).parse(await c.req.json());
       const db = c.var.db;
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, c.var.user.id);
+      const newEmail = body.email ?? c.var.user.email;
+      if (!newEmail) throw new HttpError(400, 'email_required');
+      const taken = db.prepare('SELECT id FROM users WHERE email = ?').get(newEmail) as { id: number } | undefined;
+      if (taken && taken.id !== c.var.user.id) throw new HttpError(409, 'email_taken');
+      const hash = await hashPassword(body.password);
+      db.prepare('UPDATE users SET password_hash = ?, email = ? WHERE id = ?').run(hash, newEmail, c.var.user.id);
       endOtherSessions(db, c.var.user.id, hashToken(c.var.token));
-      return c.json({ user: { ...c.var.user, hasPassword: true } });
+      return c.json({ user: { ...c.var.user, email: newEmail, hasPassword: true } });
     })
     .post('/logout', requireUser, (c) => {
       endSession(c.var.db, c.var.token);

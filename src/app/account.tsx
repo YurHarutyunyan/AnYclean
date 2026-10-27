@@ -10,7 +10,7 @@ import { ErrorNotice } from '@/components/states';
 import { Text } from '@/components/Text';
 import { Card, Field, IconBadge, Section } from '@/components/ui';
 import { type LegalDoc, openLegal } from '@/lib/legal';
-import { MIN_PASSWORD_LENGTH } from '@shared/validation';
+import { isValidEmail, MIN_PASSWORD_LENGTH } from '@shared/validation';
 import { useAuth } from '@/store/authStore';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
@@ -84,12 +84,17 @@ export default function Account() {
   );
 }
 
-/** Sets or changes the password for signing in without a Telegram code. Opens in place, like the delete card. */
+/**
+ * Sets or changes the email and password for signing in without a Telegram code (the email is also where a
+ * forgotten password is reset). Opens in place, like the delete card.
+ */
 function PasswordSection() {
   const { t } = useTranslation();
   const hasPassword = useAuth((s) => s.user?.hasPassword);
+  const currentEmail = useAuth((s) => s.user?.email);
   const setPassword = useAuth((s) => s.setPassword);
   const [editing, setEditing] = useState(false);
+  const [email, setEmail] = useState('');
   const [password, setValue] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -97,15 +102,18 @@ function PasswordSection() {
   const [error, setError] = useState<unknown>(null);
 
   const tooShort = password.length < MIN_PASSWORD_LENGTH;
+  const needsEmail = !currentEmail;
+  const badEmail = needsEmail && !isValidEmail(email);
 
   const save = async () => {
     setSubmitted(true);
     setError(null);
-    if (tooShort) return;
+    if (tooShort || badEmail) return;
     setLoading(true);
     try {
-      await setPassword(password);
+      await setPassword(password, needsEmail ? email : undefined);
       setEditing(false);
+      setEmail('');
       setValue('');
       setSubmitted(false);
       setSaved(true);
@@ -120,6 +128,22 @@ function PasswordSection() {
     <Section title={t('account.password')}>
       {editing ? (
         <Card style={styles.passwordForm}>
+          {needsEmail ? (
+            <Field
+              label={t('auth.email')}
+              placeholder={t('auth.emailPlaceholder')}
+              value={email}
+              onChangeText={setEmail}
+              error={submitted && badEmail ? t('errors.invalid_email') : undefined}
+              hint={t('account.emailHint')}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              returnKeyType="next"
+            />
+          ) : null}
           <Field
             label={t('account.newPassword')}
             value={password}
@@ -164,7 +188,9 @@ function PasswordSection() {
             <Icon name="lock" size={20} color={colors.textMuted} />
             <View style={styles.flex}>
               <Text style={styles.rowText}>{t(hasPassword ? 'account.changePassword' : 'account.setPassword')}</Text>
-              <Text style={styles.rowHint}>{t(saved ? 'account.passwordSaved' : 'account.passwordHint')}</Text>
+              <Text style={styles.rowHint}>
+                {saved ? t('account.passwordSaved') : currentEmail ? currentEmail : t('account.passwordHint')}
+              </Text>
             </View>
             <Icon name="chevronRight" size={20} color={colors.textMuted} />
           </Pressable>

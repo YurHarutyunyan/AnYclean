@@ -106,16 +106,20 @@ export const api = {
   verifyCode: (body: { phone: string; code: string; name?: string }) =>
     request<AuthResponse>('POST', '/auth/verify', body),
   /**
-   * Signs in with phone + password. Fails with `no_account` for an unknown number, `password_not_set` for an
+   * Signs in with email + password. Fails with `no_account` for an unknown email, `password_not_set` for an
    * account that signs in with Telegram codes, `wrong_password`.
    */
-  passwordLogin: (body: { phone: string; password: string }) =>
+  passwordLogin: (body: { email: string; password: string }) =>
     request<AuthResponse>('POST', '/auth/password/login', body),
-  /** Creates an account with name, phone and password. Fails with `phone_taken` if the number has one. */
-  register: (body: { name: string; phone: string; password: string }) =>
+  /** Creates an account with name, email, phone and password. Fails with `email_taken` or `phone_taken`. */
+  register: (body: { name: string; email: string; phone: string; password: string }) =>
     request<AuthResponse>('POST', '/auth/password/register', body),
-  /** Sets or changes the password of the signed-in account; the account's other sessions end. */
-  setPassword: (password: string) => request<{ user: User }>('POST', '/auth/password', { password }),
+  /**
+   * Sets or changes the password of the signed-in account; the account's other sessions end. `email` is needed
+   * when the account has none yet (`email_required`).
+   */
+  setPassword: (password: string, email?: string) =>
+    request<{ user: User }>('POST', '/auth/password', { password, email }),
   logout: () => request<void>('POST', '/auth/logout'),
   me: () => request<{ user: User }>('GET', '/auth/me'),
   /** Deletes the account and its personal data. Fails with `active_order` while a cleaner is on an order. */

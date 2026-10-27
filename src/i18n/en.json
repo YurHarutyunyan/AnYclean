@@ -502,7 +502,9 @@
     "updatedNow": "updated just now",
     "updatedAgo_one": "updated {{count}} min ago",
     "updatedAgo_other": "updated {{count}} min ago",
-    "estimateNote": "An estimate from the distance; traffic can change it."
+    "estimateNote": "An estimate from the distance; traffic can change it.",
+    "stale": "Location not updating - she may be out of signal.",
+    "staleNote": "The last known position is shown; the arrival time is not updated."
   },
   "forgot": {
     "title": "Reset your password",

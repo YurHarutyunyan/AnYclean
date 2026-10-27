@@ -11,7 +11,7 @@ import { CANCELLABLE, isFinal, type OrderDetail, STATUS_FLOW } from '@shared/typ
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { DetailSkeleton, ErrorNotice, ErrorState, Notice } from '@/components/states';
-import { TrackMap } from '@/components/TrackMap';
+import { OnTheWay } from '@/components/OnTheWay';
 import { Card, Field, IconBadge, SectionTitle } from '@/components/ui';
 import { api, ApiError, photoUrl } from '@/lib/api';
 import { isOffline } from '@/lib/errorMessage';
@@ -580,46 +580,7 @@ function RateCard({ order, onRated }: { order: OrderDetail; onRated: (o: OrderDe
   );
 }
 
-/** Where the cleaner is and about when she'll arrive, from her phone's latest position (refreshed by the polling). */
-function OnTheWay({ order }: { order: OrderDetail }) {
-  const { t, i18n } = useTranslation();
-  const way = order.cleanerOnTheWay!;
-  // Ticks so "updated N min ago" stays right between polls.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, []);
-  const ago = Math.max(0, Math.round((now - new Date(way.updatedAt).getTime()) / 60_000));
-  return (
-    <Card style={styles.onTheWay}>
-      <View style={styles.row}>
-        <IconBadge name="car" tone="solid" />
-        <View style={styles.flex}>
-          <Text style={styles.label} accessibilityLiveRegion="polite">
-            {way.etaMinutes !== null ? t('tracking.eta', { count: way.etaMinutes }) : t('tracking.onTheWay')}
-          </Text>
-          <Text style={styles.sub}>
-            {[
-              way.distanceKm !== null ? t('tracking.distance', { km: way.distanceKm }) : null,
-              ago < 1 ? t('tracking.updatedNow') : t('tracking.updatedAgo', { count: ago }),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
-        </View>
-      </View>
-      <View style={styles.trackMap}>
-        <TrackMap home={order.location} cleaner={way.location} lang={i18n.language} />
-      </View>
-      <Text style={styles.sub}>{t('tracking.estimateNote')}</Text>
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
-  onTheWay: { gap: spacing.md },
-  trackMap: { height: 200, borderRadius: radius.md, overflow: 'hidden', ...continuous },
   flex: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   hero: {

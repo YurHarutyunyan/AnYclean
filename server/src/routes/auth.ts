@@ -15,7 +15,9 @@ import {
 import { type DB, hashToken } from '../db';
 import { HttpError } from '../errors';
 import { deleteAccount } from '../services/account';
+import type { EmailSender } from '../services/email';
 import { hashPassword, verifyPassword } from '../services/passwords';
+import { checkReset, consumeReset, requestReset, RESET_CODE_LENGTH, RESET_RESEND_AFTER_S } from '../services/passwordReset';
 import { CODE_LENGTH, checkCode, type CodeSender, consumeCode, requestCode } from '../services/verification';
 
 const phone = z.string().transform((value, ctx) => {
@@ -68,6 +70,8 @@ const registerSchema = z.object({
 export const CODES_PER_IP_PER_HOUR = 30;
 /** Wrong passwords and password sign-ups from one address, against guessing and mass sign-ups. */
 export const PASSWORD_TRIES_PER_IP_PER_HOUR = 30;
+/** Reset emails requested from one address, so it can't be used to spam people's inboxes. */
+export const RESETS_PER_IP_PER_HOUR = 20;
 /** Wrong passwords for one email, so a password can't be guessed from many addresses either. */
 export const PASSWORD_TRIES_PER_EMAIL_PER_HOUR = 10;
 
@@ -110,9 +114,14 @@ function endOtherSessions(db: DB, userId: number, keep?: string) {
  * `showCode` (test mode only) returns the code in the response so it can be shown in the app.
  * `trustProxy`: the server is behind a reverse proxy, so the client address is the last X-Forwarded-For entry.
  */
-export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = false } = {}) {
+export function authRoutes(
+  sender: CodeSender,
+  emailSender: EmailSender,
+  { showCode = false, trustProxy = false } = {},
+) {
   const sendsByIp = hourlyCounter(CODES_PER_IP_PER_HOUR);
   const passwordTriesByIp = hourlyCounter(PASSWORD_TRIES_PER_IP_PER_HOUR);
+  const resetsByIp = hourlyCounter(RESETS_PER_IP_PER_HOUR);
   const passwordTriesByEmail = hourlyCounter(PASSWORD_TRIES_PER_EMAIL_PER_HOUR);
   return new Hono<AppEnv>()
     .post('/code', async (c) => {
@@ -209,6 +218,33 @@ export function authRoutes(sender: CodeSender, { showCode = false, trustProxy = 
       };
       const res: AuthResponse = { token: createSession(db, user.id), user: toUser(user) };
       return c.json(res, 201);
+    })
+    // Forgotten password: a code goes to the email. The answer is the same whether or not the email has an account.
+    .post('/password/forgot', async (c) => {
+      const body = z.object({ email, language: z.enum(['hy', 'ru', 'en']).default('hy') }).parse(await c.req.json());
+      const ip = clientAddress(c, trustProxy);
+      if (resetsByIp.full(ip)) throw new HttpError(429, 'too_many_codes');
+      resetsByIp.add(ip);
+      const { code } = await requestReset(c.var.db, emailSender, body.email, body.language);
+      return c.json({ resendAfter: RESET_RESEND_AFTER_S, ...(showCode && code ? { devCode: code } : {}) });
+    })
+    // Sets a new password with the emailed code, ends every session and signs in.
+    .post('/password/reset', async (c) => {
+      const body = z
+        .object({ email, code: z.string().trim().regex(new RegExp(`^\\d{${RESET_CODE_LENGTH}}$`)), password })
+        .parse(await c.req.json());
+      const db = c.var.db;
+      checkReset(db, body.email, body.code);
+      const user = db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email = ?`).get(body.email) as
+        | UserRow
+        | undefined;
+      if (!user) throw new HttpError(400, 'code_expired');
+      const hash = await hashPassword(body.password);
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, user.id);
+      endOtherSessions(db, user.id);
+      consumeReset(db, body.email);
+      const res: AuthResponse = { token: createSession(db, user.id), user: toUser({ ...user, password_hash: hash }) };
+      return c.json(res);
     })
     // Sets or changes the signed-in user's password (and email: needed once, for signing in and for a forgotten
     // password). Other sessions end: a changed password locks out old ones.

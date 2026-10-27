@@ -10,6 +10,7 @@ import { checkReceipts, expoTransport } from './services/push';
 import type { PhotoStorage } from './services/photoStorage';
 import { consoleNotifier } from './services/reminders';
 import { s3ConfigFromEnv, s3PhotoStorage } from './services/s3';
+import { devEmailSender, resendSender } from './services/email';
 import { devSender, telegramSender } from './services/verification';
 import { checkStartup, parseSharePercent } from './startup';
 
@@ -17,8 +18,12 @@ const port = Number(process.env.PORT ?? 3000);
 const adminPassword = process.env.ADMIN_PASSWORD || undefined;
 const telegramToken = process.env.TELEGRAM_GATEWAY_TOKEN || undefined;
 // Test mode without Telegram: the app shows the sign-in code itself.
-const showCodes = process.env.SHOW_CODES === '1' && !telegramToken;
+// Password reset codes are emailed with Resend; without a key they are only printed (and shown in test mode).
+const resendKey = process.env.RESEND_API_KEY || undefined;
+const emailFrom = process.env.EMAIL_FROM || undefined;
+const showCodes = process.env.SHOW_CODES === '1' && !telegramToken && !(resendKey && emailFrom);
 const codeSender = telegramToken ? telegramSender(telegramToken) : devSender;
+const emailSender = resendKey && emailFrom ? resendSender(resendKey, emailFrom) : devEmailSender;
 // The address phones and payment pages use to reach this server (a tunnel URL when testing remotely).
 const publicUrl = (process.env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/$/, '');
 // Card payments: only the test provider exists until a bank or wallet contract is signed.
@@ -82,6 +87,7 @@ const db = openDb();
 const app = createApp(db, {
   log: true,
   codeSender,
+  emailSender,
   showCodes,
   payments,
   smsSecret,
@@ -127,6 +133,11 @@ serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
   console.log(`Photos: ${photos.name}`);
   console.log(reportError ? 'Error tracking: Sentry' : 'Error tracking off (set SENTRY_DSN to enable it)');
   console.log(payments ? `Card payments: ${payments.name} provider (no real money)` : 'Card payments off (cash only)');
+  console.log(
+    emailSender.name === 'resend'
+      ? 'Password reset codes are sent by email (Resend)'
+      : 'No RESEND_API_KEY + EMAIL_FROM: password reset codes are printed here',
+  );
   console.log(
     telegramToken
       ? 'Sign-in codes are sent through Telegram'

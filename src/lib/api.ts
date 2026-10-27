@@ -115,6 +115,15 @@ export const api = {
   register: (body: { name: string; email: string; phone: string; password: string }) =>
     request<AuthResponse>('POST', '/auth/password/register', body),
   /**
+   * Emails a reset code to the address. Always succeeds for a valid email (it doesn't say whether the email has an
+   * account); `devCode` comes back only in test mode.
+   */
+  forgotPassword: (email: string, language: string) =>
+    request<{ resendAfter: number; devCode?: string }>('POST', '/auth/password/forgot', { email, language }),
+  /** Sets a new password with the emailed code and signs in. Fails with `invalid_code` or `code_expired`. */
+  resetPassword: (body: { email: string; code: string; password: string }) =>
+    request<AuthResponse>('POST', '/auth/password/reset', body),
+  /**
    * Sets or changes the password of the signed-in account; the account's other sessions end. `email` is needed
    * when the account has none yet (`email_required`).
    */

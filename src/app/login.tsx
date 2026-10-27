@@ -1,6 +1,7 @@
 // Sign-in and sign-up in one flow: phone number → code from Telegram → (name, for a new account).
 // For people without Telegram: sign in with email + password, or create an account with name, email, phone and
 // password. A forgotten password is reset on its own page (forgot-password.tsx).
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance } from 'react-native';
 import { Trans, useTranslation } from 'react-i18next';
@@ -256,14 +257,12 @@ export default function Login() {
         loading={loading}
         error={error}
         footnote={<Consent />}
-        links={
+        links={[
           noAccount
-            ? [
-                { label: t('auth.createThisAccount'), onPress: () => switchMode('register') },
-                ...modeLinks('password').slice(1),
-              ]
-            : modeLinks('password')
-        }
+            ? { label: t('auth.createThisAccount'), onPress: () => switchMode('register') }
+            : { label: t('auth.forgotPassword'), onPress: () => router.push('/forgot-password') },
+          ...modeLinks('password').slice(noAccount ? 1 : 0),
+        ]}
       >
         {emailField(passwordRef)}
         <Field

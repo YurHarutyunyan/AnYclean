@@ -25,6 +25,7 @@ import type { PaymentProvider } from './services/payments';
 import { type PushTransport, setPushTransport } from './services/push';
 import { localPhotoStorage, type PhotoStorage } from './services/photoStorage';
 import { photoSigner } from './services/photos';
+import { devEmailSender, type EmailSender } from './services/email';
 import { type CodeSender, devSender } from './services/verification';
 
 /** Where photos go when nothing else is configured: UPLOAD_DIR (default ./uploads). */
@@ -35,6 +36,7 @@ export function createApp(
   {
     log = false,
     codeSender = devSender,
+    emailSender = devEmailSender,
     showCodes = false,
     payments = null,
     smsSecret,
@@ -51,6 +53,8 @@ export function createApp(
     log?: boolean;
     /** How sign-in codes are delivered (Telegram in production). */
     codeSender?: CodeSender;
+    /** Sends password reset codes by email (default: printed in the log). */
+    emailSender?: EmailSender;
     /** Test mode: return sign-in codes in the response. Never in production. */
     showCodes?: boolean;
     /** Card payment provider; null means cash only. */
@@ -108,7 +112,7 @@ export function createApp(
       return c.json({ ok: false, error: 'database' }, 503);
     }
   });
-  app.route('/auth', authRoutes(codeSender, { showCode: showCodes, trustProxy }));
+  app.route('/auth', authRoutes(codeSender, emailSender, { showCode: showCodes, trustProxy }));
   app.route('/legal', legalRoutes());
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));

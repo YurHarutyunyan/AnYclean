@@ -16,6 +16,8 @@ type AuthState = {
   signInWithPassword: (email: string, password: string) => Promise<void>;
   /** Creates an account with an email and a password and signs in. */
   register: (name: string, email: string, phone: string, password: string) => Promise<void>;
+  /** Sets a new password with the code emailed to `email`, and signs in. */
+  resetPassword: (email: string, code: string, password: string) => Promise<void>;
   /** Sets or changes the password (and the email, if the account has none); other devices are signed out. */
   setPassword: (password: string, email?: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -67,6 +69,8 @@ export const useAuth = create<AuthState>()((set, get) => {
     signInWithPassword: async (email, password) => start(await api.passwordLogin({ email, password })),
 
     register: async (name, email, phone, password) => start(await api.register({ name, email, phone, password })),
+
+    resetPassword: async (email, code, password) => start(await api.resetPassword({ email, code, password })),
 
     setPassword: async (password, email) => {
       const { user } = await api.setPassword(password, email);

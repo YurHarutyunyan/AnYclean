@@ -292,6 +292,18 @@ ALTER TABLE orders ADD COLUMN cleaner_position_at INTEGER;
 ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE;
 CREATE UNIQUE INDEX users_email ON users(email) WHERE email IS NOT NULL;
 `,
+  // Codes emailed to reset a forgotten password (hash only), with the same kind of resend limits as sign-in codes.
+  `
+CREATE TABLE password_resets (
+  email TEXT PRIMARY KEY COLLATE NOCASE,
+  code_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  sent_at INTEGER NOT NULL,
+  hour_start INTEGER NOT NULL,
+  sends_in_hour INTEGER NOT NULL
+);
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

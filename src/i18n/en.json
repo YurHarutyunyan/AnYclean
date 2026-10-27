@@ -50,7 +50,9 @@
     "createThisAccount": "Create an account with this number",
     "email": "Email",
     "emailPlaceholder": "you@example.com",
-    "phoneContactHint": "The cleaner and our dispatcher call this number."
+    "phoneContactHint": "The cleaner and our dispatcher call this number.",
+    "forgotPassword": "Forgot password?",
+    "backToSignIn": "Back to sign in"
   },
   "home": {
     "hello": "Hello",
@@ -248,7 +250,8 @@
     "unknown_route": "This doesn’t work on the server yet. Please try again a little later.",
     "invalid_email": "Enter a valid email address",
     "email_taken": "This email already has an account. Sign in instead.",
-    "email_required": "Enter your email"
+    "email_required": "Enter your email",
+    "email_send_failed": "Couldn’t send the email. Please try again in a moment."
   },
   "account": {
     "title": "Account",
@@ -498,5 +501,15 @@
     "updatedAgo_one": "updated {{count}} min ago",
     "updatedAgo_other": "updated {{count}} min ago",
     "estimateNote": "An estimate from the distance; traffic can change it."
+  },
+  "forgot": {
+    "title": "Reset your password",
+    "subtitle": "Enter the email of your account and we’ll send you a code.",
+    "sendCode": "Send the code",
+    "codeTitle": "Enter the code",
+    "codeSubtitle": "We sent a 6-digit code to {{email}}. If that email has an account, it arrives within a minute; check Spam too.",
+    "newPassword": "New password",
+    "reset": "Set new password and sign in",
+    "changeEmail": "Change email"
   }
 }

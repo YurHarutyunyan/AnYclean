@@ -147,6 +147,151 @@ describe('cleaners in the app', () => {
     assert.equal(capacityChecker(db)!(...job, 'arabkir'), false);
   });
 
+  describe('different hours on different days', () => {
+    const ranges = (res: { json: { cleaner: { periods: { date: string; from: number; to: number }[] } } }) =>
+      res.json.cleaner.periods.map((p) => [p.date, p.from, p.to]);
+
+    async function approved() {
+      const token = await signUp();
+      await call('POST', '/cleaner/apply', application, token);
+      await verify(token);
+      approveApplication(db, listApplications(db)[0].id);
+      return token;
+    }
+
+    it('saves each day with its own ranges, several on one day', async () => {
+      const token = await approved();
+      const res = await call(
+        'POST',
+        '/cleaner/periods',
+        {
+          days: [
+            { date: tomorrow, ranges: [{ from: 8, to: 12 }, { from: 15, to: 20 }] },
+            { date: dayAfter, ranges: [{ from: 10, to: 14 }] },
+          ],
+        },
+        token,
+      );
+      assert.equal(res.status, 200);
+      assert.deepEqual(ranges(res), [
+        [tomorrow, 8, 12],
+        [tomorrow, 15, 20],
+        [dayAfter, 10, 14],
+      ]);
+    });
+
+    it("books only inside each day's own ranges", async () => {
+      const token = await approved();
+      await call(
+        'POST',
+        '/cleaner/periods',
+        { days: [{ date: tomorrow, ranges: [{ from: 8, to: 12 }] }, { date: dayAfter, ranges: [{ from: 14, to: 18 }] }] },
+        token,
+      );
+      const check = capacityChecker(db)!;
+      assert.equal(check(at(tomorrow, 9), at(tomorrow, 11), 'kentron'), true);
+      assert.equal(check(at(tomorrow, 14), at(tomorrow, 16), 'kentron'), false);
+      assert.equal(check(at(dayAfter, 9), at(dayAfter, 11), 'kentron'), false);
+      assert.equal(check(at(dayAfter, 14), at(dayAfter, 16), 'kentron'), true);
+      // A job across the gap between two ranges doesn't fit.
+      await call('POST', '/cleaner/periods', { days: [{ date: tomorrow, ranges: [{ from: 14, to: 17 }] }] }, token);
+      const after = capacityChecker(db)!;
+      assert.equal(after(at(tomorrow, 11), at(tomorrow, 15), 'kentron'), false);
+      assert.equal(after(at(tomorrow, 14), at(tomorrow, 16), 'kentron'), true);
+    });
+
+    it("swaps a day's periods when replace is set", async () => {
+      const token = await approved();
+      await call(
+        'POST',
+        '/cleaner/periods',
+        { days: [{ date: tomorrow, ranges: [{ from: 8, to: 12 }] }, { date: dayAfter, ranges: [{ from: 8, to: 12 }] }] },
+        token,
+      );
+      const res = await call(
+        'POST',
+        '/cleaner/periods',
+        { days: [{ date: tomorrow, ranges: [{ from: 13, to: 16 }], replace: true }] },
+        token,
+      );
+      assert.deepEqual(ranges(res), [
+        [tomorrow, 13, 16],
+        [dayAfter, 8, 12],
+      ]);
+    });
+
+    it('refuses overlapping ranges on one day, and saves nothing', async () => {
+      const token = await approved();
+      const res = await call(
+        'POST',
+        '/cleaner/periods',
+        {
+          days: [
+            { date: dayAfter, ranges: [{ from: 9, to: 12 }] },
+            { date: tomorrow, ranges: [{ from: 9, to: 13 }, { from: 12, to: 16 }] },
+          ],
+        },
+        token,
+      );
+      assert.deepEqual([res.status, res.json.error], [400, 'periods_overlap']);
+      assert.deepEqual((await call('GET', '/cleaner', undefined, token)).json.cleaner.periods, []);
+      // Touching ranges are fine and join.
+      const touching = await call(
+        'POST',
+        '/cleaner/periods',
+        { days: [{ date: tomorrow, ranges: [{ from: 9, to: 12 }, { from: 12, to: 16 }] }] },
+        token,
+      );
+      assert.deepEqual(ranges(touching), [[tomorrow, 9, 16]]);
+    });
+
+    it('refuses bad days: past, too far, empty, duplicate, wrong hours', async () => {
+      const token = await approved();
+      const ok = [{ from: 9, to: 12 }];
+      const err = async (days: unknown) =>
+        (await call('POST', '/cleaner/periods', { days }, token)).json.error;
+      assert.equal(await err([{ date: addDays(yerevanDateKey(), -1), ranges: ok }]), 'invalid_period');
+      assert.equal(await err([{ date: addDays(yerevanDateKey(), 30), ranges: ok }]), 'invalid_period');
+      assert.equal(await err([]), 'invalid_period');
+      assert.equal(await err([{ date: tomorrow, ranges: [] }]), 'invalid_period');
+      assert.equal(await err([{ date: tomorrow, ranges: ok }, { date: tomorrow, ranges: ok }]), 'invalid_period');
+      assert.equal(await err([{ date: tomorrow, ranges: [{ from: 12, to: 9 }] }]), 'invalid_period');
+      assert.equal(await err([{ date: tomorrow, ranges: [{ from: 9, to: 25 }] }]), 'invalid_period');
+    });
+
+    it('refuses an hour range of today that is already over', () => {
+      const user = db.prepare("INSERT INTO users (phone, name, password_hash) VALUES ('+37491000000', 'A', '')").run();
+      const userId = Number(user.lastInsertRowid);
+      applyAsCleaner(db, { id: userId, name: 'A', phone: '+37491000000', email: null, hasPassword: false }, application);
+      const today = yerevanDateKey();
+      const evening = new Date(at(today, 20));
+      const day = (rs: { from: number; to: number }[]) => ({ days: [{ date: today, ranges: rs }] });
+      assert.throws(
+        () =>
+          addFreePeriods(
+            db,
+            userId,
+            day([
+              { from: 9, to: 12 },
+              { from: 21, to: 23 },
+            ]),
+            evening,
+          ),
+        { code: 'period_over' },
+      );
+      assert.equal(addFreePeriods(db, userId, day([{ from: 21, to: 23 }]), evening).periods.length, 1);
+    });
+
+    it('still takes the older dates + from/to shape', async () => {
+      const token = await approved();
+      const res = await call('POST', '/cleaner/periods', { dates: [tomorrow, dayAfter], from: 9, to: 18 }, token);
+      assert.deepEqual(ranges(res), [
+        [tomorrow, 9, 18],
+        [dayAfter, 9, 18],
+      ]);
+    });
+  });
+
   it('needs a home pin in Armenia to apply, and can move it', async () => {
     const token = await signUp();
     const none = await call('POST', '/cleaner/apply', { districts: ['kentron'], about: '' }, token);

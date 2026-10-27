@@ -240,6 +240,7 @@
     "invalid_period": "Pick days from today on and an end time after the start.",
     "period_over": "Today's hours you picked are already over.",
     "too_many_periods": "Too many free times. Remove some first.",
+    "periods_overlap": "Two of the hours you picked on one day overlap.",
     "not_pending": "Your application has already been decided.",
     "verification_incomplete": "Send all verification photos first.",
     "job_declined": "You declined this job. Call the office if you can come after all.",

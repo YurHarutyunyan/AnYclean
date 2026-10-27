@@ -72,6 +72,7 @@ export default function Login() {
       : undefined;
 
   const sendCode = async () => {
+    if (loading) return;
     setSubmitted(true);
     setError(null);
     if (!isValidPhone(phone)) return;
@@ -94,7 +95,13 @@ export default function Login() {
 
   // On success the guarded routes swap and the home screen appears.
   const submitCode = async (value = code, withName?: string) => {
-    if (value.length !== CODE_LENGTH || verifying.current) return;
+    if (verifying.current) return;
+    if (value.length !== CODE_LENGTH) {
+      // Confirm pressed before all digits are in.
+      setError(new ApiError('code_incomplete', 400));
+      codeRef.current?.focus();
+      return;
+    }
     verifying.current = true;
     setError(null);
     setLoading(true);
@@ -116,6 +123,7 @@ export default function Login() {
 
   // On success the guarded routes swap and the home screen appears.
   const submitPassword = async () => {
+    if (loading) return;
     setSubmitted(true);
     setError(null);
     if (!isValidEmail(email) || !password) return;
@@ -130,6 +138,7 @@ export default function Login() {
 
   // On success the guarded routes swap and the home screen appears.
   const submitRegister = async () => {
+    if (loading) return;
     setSubmitted(true);
     setError(null);
     if (!name.trim() || !isValidEmail(email) || !isValidPhone(phone) || password.length < MIN_PASSWORD_LENGTH) return;
@@ -143,6 +152,7 @@ export default function Login() {
   };
 
   const submitName = () => {
+    if (loading) return;
     setSubmitted(true);
     if (name.trim()) submitCode(code, name.trim());
   };

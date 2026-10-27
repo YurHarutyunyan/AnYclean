@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { isValidEmail, MIN_PASSWORD_LENGTH } from '@shared/validation';
 import { AuthScreen } from '@/components/AuthScreen';
 import { CodeInput, Field } from '@/components/ui';
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/store/authStore';
 
 const CODE_LENGTH = 6;
@@ -41,6 +41,7 @@ export default function ForgotPassword() {
     submitted && step === 'code' && password.length < MIN_PASSWORD_LENGTH ? t('errors.weak_password') : undefined;
 
   const sendCode = async () => {
+    if (loading) return;
     setSubmitted(true);
     setError(null);
     if (!isValidEmail(email)) return;
@@ -63,9 +64,15 @@ export default function ForgotPassword() {
 
   // On success the guarded routes swap and the home screen appears.
   const submit = async () => {
+    if (loading) return;
     setSubmitted(true);
     setError(null);
-    if (code.length !== CODE_LENGTH || password.length < MIN_PASSWORD_LENGTH) return;
+    if (code.length !== CODE_LENGTH) {
+      setError(new ApiError('code_incomplete', 400));
+      codeRef.current?.focus();
+      return;
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) return;
     setLoading(true);
     try {
       await resetPassword(email, code, password);

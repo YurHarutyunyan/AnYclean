@@ -52,6 +52,14 @@ export async function render(element: ReactElement) {
         input.props.onSubmitEditing();
       });
     },
+    /** Flips the switch with this label. */
+    toggle: async (label: string, value: boolean) => {
+      const node = labelled(label).find((n) => typeof n.props.onChange === 'function');
+      if (!node) throw new Error(`No switch labelled "${label}"`);
+      await act(async () => {
+        node.props.onChange({ nativeEvent: { value } });
+      });
+    },
     /** Taps the button (or link / checkbox) with this label; throws if it is disabled. */
     press: async (label: string) => {
       const node = labelled(label).find((n) => handler(n));

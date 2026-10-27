@@ -105,6 +105,20 @@ export function expireOffers(db: DB, now = Date.now()): number {
   return due.length;
 }
 
+/**
+ * Takes back the offers waiting for this cleaner (she went off duty or was deactivated) and asks the next
+ * nearest cleaner for each of those orders.
+ */
+export function withdrawCleanerOffers(db: DB, cleanerId: number, now = Date.now()) {
+  const open = db
+    .prepare("SELECT id, order_id FROM job_offers WHERE cleaner_id = ? AND status = 'pending'")
+    .all(cleanerId) as { id: number; order_id: number }[];
+  for (const o of open) {
+    db.prepare("UPDATE job_offers SET status = 'withdrawn' WHERE id = ?").run(o.id);
+    offerNext(db, o.order_id, now);
+  }
+}
+
 function approvedCleanerId(db: DB, userId: number): number {
   const row = db.prepare("SELECT id FROM cleaners WHERE user_id = ? AND status = 'approved'").get(userId) as
     | { id: number }
@@ -121,6 +135,7 @@ export function listOwnOffers(db: DB, userId: number, now = Date.now()): JobOffe
       `SELECT ${JOB_COLUMNS}, job_offers.id AS offer_id, job_offers.expires_at AS offer_expires,
          job_offers.distance_km AS offer_km
        FROM job_offers JOIN orders ON orders.id = job_offers.order_id
+       JOIN cleaners ON cleaners.id = job_offers.cleaner_id AND cleaners.active = 1 AND cleaners.on_duty = 1
        WHERE job_offers.cleaner_id = ? AND job_offers.status = 'pending' AND job_offers.expires_at > ?
        ORDER BY job_offers.expires_at`,
     )
@@ -146,6 +161,9 @@ export function answerOffer(db: DB, userId: number, offerId: number, accept: boo
     | undefined;
   if (!offer) throw new HttpError(404, 'not_found');
   if (offer.status !== 'pending') throw new HttpError(409, offer.status === 'expired' ? 'offer_expired' : 'offer_gone');
+  // Normally taken back when she goes off duty; this covers an answer racing with that.
+  const working = db.prepare('SELECT 1 FROM cleaners WHERE id = ? AND active = 1 AND on_duty = 1').get(cleanerId);
+  if (!working) throw new HttpError(409, 'offer_gone');
   if (offer.expires_at <= now) {
     expireOffers(db, now);
     throw new HttpError(409, 'offer_expired');

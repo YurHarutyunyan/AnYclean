@@ -1,7 +1,7 @@
 // The signed-in client's account: who they are, their password, the legal pages, signing out and deleting the account.
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/Button';
@@ -25,7 +25,7 @@ export default function Account() {
   const signOut = useAuth((s) => s.signOut);
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Stack.Screen options={{ title: t('account.title') }} />
 
       <Card style={styles.profile}>
@@ -100,12 +100,14 @@ function PasswordSection() {
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
 
   const tooShort = password.length < MIN_PASSWORD_LENGTH;
   const needsEmail = !currentEmail;
   const badEmail = needsEmail && !isValidEmail(email);
 
   const save = async () => {
+    if (loading) return;
     setSubmitted(true);
     setError(null);
     if (tooShort || badEmail) return;
@@ -142,16 +144,18 @@ function PasswordSection() {
               autoComplete="email"
               textContentType="emailAddress"
               returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
             />
           ) : null}
           <Field
+            ref={passwordRef}
             label={t('account.newPassword')}
             value={password}
             onChangeText={setValue}
             error={submitted && tooShort ? t('errors.weak_password') : undefined}
             hint={t('account.passwordFormHint', { count: MIN_PASSWORD_LENGTH })}
             secureTextEntry
-            autoFocus
+            autoFocus={!needsEmail}
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="new-password"

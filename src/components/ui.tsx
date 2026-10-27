@@ -196,11 +196,13 @@ export function Field({ label, error, hint, ref, inputStyle, ...input }: FieldPr
         ref={ref}
         placeholderTextColor={colors.disabled}
         accessibilityLabel={label}
+        // Read with the field, so a screen reader user hears what is wrong (or the rule) where they are typing.
+        accessibilityHint={error ?? hint}
         {...input}
         style={[styles.input, input.multiline && styles.inputMultiline, error ? styles.inputError : null, inputStyle]}
       />
       {error ? (
-        <Text style={styles.error} selectable>
+        <Text style={styles.error} selectable accessibilityLiveRegion="polite">
           {error}
         </Text>
       ) : hint ? (

@@ -13,10 +13,12 @@ type Props = {
   icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
+  /** What a screen reader says, when the visible label alone is ambiguous (e.g. "Take" next to three photos). */
+  accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ label, onPress, variant = 'primary', icon, disabled, loading, style }: Props) {
+export function Button({ label, onPress, variant = 'primary', icon, disabled, loading, accessibilityLabel, style }: Props) {
   const primary = variant === 'primary';
   const inactive = disabled || loading;
   const fg = primary ? colors.onPrimary : colors.primaryDark;
@@ -32,7 +34,7 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, lo
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy: loading }}
       onPress={press}
       disabled={inactive}
@@ -49,7 +51,7 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, lo
       ) : (
         <View style={styles.content}>
           {icon ? <Icon name={icon} size={18} color={fg} /> : null}
-          <Text style={[styles.label, { color: fg }]} numberOfLines={1}>
+          <Text style={[styles.label, { color: fg }]} numberOfLines={2}>
             {label}
           </Text>
         </View>
@@ -61,17 +63,19 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, lo
 const styles = StyleSheet.create({
   base: {
     minHeight: 52,
+    paddingVertical: spacing.sm,
     borderRadius: radius.md,
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
     ...continuous,
   },
-  content: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, flexShrink: 1 },
   primary: { backgroundColor: colors.primary },
   primaryDisabled: { backgroundColor: colors.disabled },
   secondary: { backgroundColor: colors.primarySoft },
   secondaryDisabled: { opacity: 0.5 },
   pressed: { opacity: 0.8 },
-  label: { fontSize: 16, fontWeight: '600' },
+  // Long Russian and Armenian labels wrap onto a second line instead of being cut.
+  label: { fontSize: 16, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
 });

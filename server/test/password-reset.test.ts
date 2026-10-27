@@ -118,4 +118,15 @@ describe('forgot password', () => {
     app = createApp(db, { emailSender: sender, photos: memoryPhotoStorage(), showCodes: true });
     assert.match((await forgot()).json.devCode, /^\d{6}$/);
   });
+
+  it('answers the same when the email service fails, so errors do not reveal which emails have accounts', async () => {
+    await signUp();
+    app = createApp(db, {
+      photos: memoryPhotoStorage(),
+      emailSender: { name: 'dev', send: async () => { throw new Error('down'); } },
+    });
+    const known = await forgot();
+    const unknown = await forgot('nobody@example.com');
+    assert.deepEqual([known.status, known.json], [unknown.status, unknown.json]);
+  });
 });

@@ -24,9 +24,6 @@ type ResetRow = {
 const hash = (email: string, code: string) => createHash('sha256').update(`${email}:${code}`).digest('hex');
 const seconds = (now: Date) => Math.floor(now.getTime() / 1000);
 
-/** Emails with a send in progress: the limits are only saved after sending, so parallel requests must wait. */
-const sending = new Set<string>();
-
 const MAIL = {
   en: (code: string) => ({
     subject: 'Your Havaqarar password reset code',
@@ -59,15 +56,13 @@ export async function requestReset(
   const user = db.prepare("SELECT 1 FROM users WHERE email = ? AND password_hash != ''").get(email);
   const row = db.prepare('SELECT * FROM password_resets WHERE email = ?').get(email) as ResetRow | undefined;
   // Too soon or too many: also answered silently, so the limits don't reveal anything either.
-  if (!user || sending.has(email) || (row && t - row.sent_at < RESET_RESEND_AFTER_S)) return { code: null };
+  if (!user || (row && t - row.sent_at < RESET_RESEND_AFTER_S)) return { code: null };
   const newHour = !row || t - row.hour_start >= 3600;
   if (!newHour && row.sends_in_hour >= MAX_SENDS_PER_HOUR) return { code: null };
 
   const code = String(randomInt(0, 10 ** RESET_CODE_LENGTH)).padStart(RESET_CODE_LENGTH, '0');
   const mail = MAIL[language] ?? MAIL.hy;
-  sending.add(email);
   const { subject, text } = mail(code);
-  await sender.send(email, subject, text).finally(() => sending.delete(email));
   db.prepare(
     `INSERT INTO password_resets (email, code_hash, expires_at, attempts, sent_at, hour_start, sends_in_hour)
      VALUES (@email, @hash, @expires, 0, @t, @hourStart, @sends)
@@ -81,6 +76,11 @@ export async function requestReset(
     hourStart: newHour ? t : row.hour_start,
     sends: newHour ? 1 : row.sends_in_hour + 1,
   });
+  // Sent without waiting and failures only logged: a slow or failing email service must not tell the caller
+  // (by delay or by an error) that this email has an account. A lost email is retried after the resend wait.
+  sender
+    .send(email, subject, text)
+    .catch((err) => console.error('Reset email failed:', err instanceof Error ? err.message : err));
   return { code };
 }
 

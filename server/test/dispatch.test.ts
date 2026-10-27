@@ -215,4 +215,24 @@ describe('automatic dispatch', () => {
     assert.deepEqual(offeredTo(id), []);
     assert.deepEqual(db.prepare('SELECT dispatch_round FROM orders WHERE id = ?').get(id), { dispatch_round: 0 });
   });
+
+  it('takes open offers back when the cleaner goes off duty or is deactivated, and passes them on', async () => {
+    const anna = await cleaner('Anna', { km: 1 });
+    const mariam = await cleaner('Mariam', { km: 3 });
+    const client = await signUp('Lilit');
+    const id = await order(client);
+    const [offer] = await offers(anna.token);
+    await call('PUT', '/cleaner/duty', anna.token, { onDuty: false });
+    assert.deepEqual(await offers(anna.token), []);
+    const late = await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token);
+    assert.equal(late.status, 409);
+    assert.equal((await offers(mariam.token)).length, 1);
+
+    // Deactivated in the panel: the same.
+    await ensureBootstrapAdmin(db, 'pw');
+    const { post } = await signedIn(app);
+    await post(`/admin/cleaners/${mariam.id}/active`, { active: '0' });
+    assert.deepEqual(await offers(mariam.token), []);
+    assert.deepEqual(offeredTo(id).map((o) => o.status), ['withdrawn', 'withdrawn']);
+  });
 });

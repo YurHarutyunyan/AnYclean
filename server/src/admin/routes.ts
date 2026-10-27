@@ -46,7 +46,7 @@ import {
 } from '../services/orders';
 import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
 import { approveApplication, documentKey, rejectApplication } from '../services/cleanerSelf';
-import { offerHistory, startDispatch } from '../services/dispatch';
+import { offerHistory, startDispatch, withdrawCleanerOffers } from '../services/dispatch';
 import { findClient, setClientPassword } from '../services/clients';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
@@ -384,6 +384,7 @@ export function adminRoutes(
         const cleanerId = id(c.req.param('id'));
         const { active } = await c.req.parseBody();
         setCleanerActive(c.var.db, cleanerId, active === '1');
+        if (active !== '1') withdrawCleanerOffers(c.var.db, cleanerId);
         return c.redirect('/admin/cleaners', 303);
       })
       .get('/clients', (c) => {

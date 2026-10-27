@@ -15,6 +15,7 @@ import {
 } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
+import { withdrawCleanerOffers } from './dispatch';
 import { getCleaner } from './orders';
 import { notifyApplicant } from './push';
 
@@ -196,6 +197,7 @@ export function setOwnDuty(db: DB, userId: number, onDuty: boolean): CleanerSelf
     .prepare("UPDATE cleaners SET on_duty = ? WHERE user_id = ? AND status = 'approved'")
     .run(onDuty ? 1 : 0, userId);
   if (!changes) throw new HttpError(404, 'not_cleaner');
+  if (!onDuty) withdrawCleanerOffers(db, ownId(db, userId)!);
   return getOwnCleaner(db, userId)!;
 }
 

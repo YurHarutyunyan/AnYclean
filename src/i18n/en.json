@@ -2,8 +2,7 @@
   "appName": "Havaqarar",
   "common": {
     "retry": "Try again",
-    "loading": "Loading…",
-    "stepN": "Step {{n}}"
+    "loading": "Loading…"
   },
   "states": {
     "offlineTitle": "No connection",
@@ -64,11 +63,9 @@
     "how1": "Choose the apartment size and see the price",
     "how2": "Pick a time that suits you",
     "how3": "The cleaner comes, you pay in cash after",
-    "myOrders": "My orders",
     "fromPrice": "from {{price}}",
     "current": "Current order",
-    "past": "Past orders",
-    "empty": "Your orders will appear here."
+    "past": "Past orders"
   },
   "photos": {
     "title": "Photos (optional)",

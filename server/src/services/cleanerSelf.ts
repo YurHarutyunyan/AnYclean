@@ -8,6 +8,7 @@ import {
   type CleanerDocument,
   type CleanerHome,
   type CleanerSelf,
+  type FreeDay,
   type FreePeriod,
   type NewFreePeriods,
   REQUIRED_DOCUMENTS,
@@ -140,23 +141,40 @@ export function setOwnHome(db: DB, userId: number, home: CleanerHome): CleanerSe
   return self(db, id);
 }
 
+/** Ranges one day may have in one request. */
+const MAX_RANGES_PER_DAY = 6;
+
 /**
- * Adds the same free hours on each date. A period that overlaps or touches another on the same day joins it, so a
- * job across both fits. Dates run from today to FREE_TIME_DAYS_AHEAD days on; today's hours must not be over yet.
+ * Adds free times, each day with its own ranges (`days`) or, the older shape, the same hours on each of `dates`.
+ * All is checked before anything is saved. Ranges on one day must not overlap each other (touching is fine); a
+ * range that overlaps or touches one she already has on that day joins it, so a job across both fits, unless the
+ * day has `replace`, which swaps her periods of that day for the new ones. Dates run from today to
+ * FREE_TIME_DAYS_AHEAD days on; today's hours must not be over yet.
  */
 export function addFreePeriods(db: DB, userId: number, body: NewFreePeriods, now = new Date()): CleanerSelf {
   const id = workingId(db, userId);
-  const { from, to } = body;
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > 24 || from >= to) {
-    throw new HttpError(400, 'invalid_period');
-  }
   const today = yerevanDateKey(now);
   const last = addDays(today, FREE_TIME_DAYS_AHEAD - 1);
-  const dates = [...new Set(body.dates)];
-  if (dates.length === 0 || dates.some((d) => !isDateKey(d) || d < today || d > last)) {
-    throw new HttpError(400, 'invalid_period');
+  const bad = () => new HttpError(400, 'invalid_period');
+  let days: FreeDay[];
+  if ('days' in body) {
+    days = body.days;
+  } else {
+    days = [...new Set(body.dates)].map((date) => ({ date, ranges: [{ from: body.from, to: body.to }] }));
   }
-  if (dates.some((d) => dayStartMs(d) + to * HOUR_MS <= now.getTime())) throw new HttpError(400, 'period_over');
+  if (days.length === 0 || new Set(days.map((d) => d.date)).size !== days.length) throw bad();
+  let over = false;
+  for (const day of days) {
+    if (!isDateKey(day.date) || day.date < today || day.date > last) throw bad();
+    if (day.ranges.length === 0 || day.ranges.length > MAX_RANGES_PER_DAY) throw bad();
+    for (const { from, to } of day.ranges) {
+      if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > 24 || from >= to) throw bad();
+      if (dayStartMs(day.date) + to * HOUR_MS <= now.getTime()) over = true;
+    }
+    const sorted = [...day.ranges].sort((x, y) => x.from - y.from);
+    if (sorted.some((r, i) => i > 0 && r.from < sorted[i - 1].to)) throw new HttpError(400, 'periods_overlap');
+  }
+  if (over) throw new HttpError(400, 'period_over');
 
   const overlapping = db.prepare(
     'SELECT id, start_at, end_at FROM cleaner_periods WHERE cleaner_id = ? AND start_at <= ? AND end_at >= ?',
@@ -166,26 +184,36 @@ export function addFreePeriods(db: DB, userId: number, body: NewFreePeriods, now
   db.transaction(() => {
     // Old periods are of no use: nothing can be booked in them.
     db.prepare('DELETE FROM cleaner_periods WHERE cleaner_id = ? AND end_at < ?').run(id, dayStartMs(today));
-    for (const date of dates) {
+    for (const { date, ranges, replace } of days) {
       const day = dayStartMs(date);
-      let start = day + from * HOUR_MS;
-      let end = day + to * HOUR_MS;
-      // Each period stays within its day, so only that day's periods can join.
-      const joined = (overlapping.all(id, end, start) as { id: number; start_at: number; end_at: number }[]).filter(
-        (p) => p.start_at >= day && p.end_at <= day + 24 * HOUR_MS,
-      );
-      for (const p of joined) {
-        start = Math.min(start, p.start_at);
-        end = Math.max(end, p.end_at);
-        remove.run(p.id);
+      if (replace) {
+        db.prepare('DELETE FROM cleaner_periods WHERE cleaner_id = ? AND start_at >= ? AND end_at <= ?').run(
+          id,
+          day,
+          day + 24 * HOUR_MS,
+        );
       }
-      insert.run(id, start, end);
+      for (const range of ranges) {
+        let start = day + range.from * HOUR_MS;
+        let end = day + range.to * HOUR_MS;
+        // Each period stays within its day, so only that day's periods can join.
+        const joined = (overlapping.all(id, end, start) as { id: number; start_at: number; end_at: number }[]).filter(
+          (p) => p.start_at >= day && p.end_at <= day + 24 * HOUR_MS,
+        );
+        for (const p of joined) {
+          start = Math.min(start, p.start_at);
+          end = Math.max(end, p.end_at);
+          remove.run(p.id);
+        }
+        insert.run(id, start, end);
+      }
     }
     const { n } = db.prepare('SELECT COUNT(*) AS n FROM cleaner_periods WHERE cleaner_id = ?').get(id) as {
       n: number;
     };
     if (n > MAX_FREE_PERIODS) throw new HttpError(400, 'too_many_periods');
   })();
+  if (days.some((d) => d.replace)) releaseStaleOffers(db);
   return self(db, id);
 }
 

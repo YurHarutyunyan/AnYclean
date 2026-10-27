@@ -1,7 +1,10 @@
 import CleanerScreen from '@/app/cleaner';
+import { rangesProblem } from '@/components/FreeTimeEditor';
 import { ApiError, api } from '@/lib/api';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { flush, render } from '@/test/render';
+import { todayKey } from '@/lib/dates';
+import { dayStartMs } from '@shared/booking';
 import { YEREVAN_DISTRICTS } from '@shared/districts';
 import type { CleanerSelf } from '@shared/types';
 
@@ -197,6 +200,12 @@ describe('cleaner screen: working', () => {
 describe('cleaner screen: free time', () => {
   const periods = [{ id: 7, date: '2030-01-05', from: 9, to: 18 }];
 
+  // 07:00 in Yerevan, so today's default hours are not "already over" whenever the tests run.
+  beforeEach(() => {
+    jest.spyOn(Date, 'now').mockReturnValue(dayStartMs(todayKey()) + 7 * 3_600_000);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
   it('says when nothing is added yet', async () => {
     mocked.cleaner.mockResolvedValue({ cleaner: cleaner() });
     const screen = await render(<CleanerScreen />);
@@ -213,9 +222,86 @@ describe('cleaner screen: free time', () => {
     await screen.press('cleaner.addDays');
     expect(mocked.addFreePeriods).toHaveBeenCalledTimes(1);
     const body = mocked.addFreePeriods.mock.calls[0][0];
-    expect(body).toMatchObject({ from: 9, to: 18 });
-    expect(body.dates).toHaveLength(1);
+    expect(body.days).toHaveLength(1);
+    expect(body.days[0].ranges).toEqual([{ from: 9, to: 18 }]);
+    expect(body.days[0].replace).toBeUndefined();
     expect(screen.text()).toContain('09:00');
+  });
+
+  it('gives several days the same hours by default', async () => {
+    mocked.cleaner.mockResolvedValue({ cleaner: cleaner() });
+    mocked.addFreePeriods.mockResolvedValue({ cleaner: cleaner({ periods }) });
+    const screen = await render(<CleanerScreen />);
+    await screen.pressText('time.today');
+    await screen.pressText('time.tomorrow');
+    await screen.pressText('cleaner.preset.evening');
+    await screen.press('cleaner.addDays');
+    const { days } = mocked.addFreePeriods.mock.calls[0][0];
+    expect(days.map((d: { ranges: unknown }) => d.ranges)).toEqual([[{ from: 17, to: 21 }], [{ from: 17, to: 21 }]]);
+  });
+
+  it('lets each day have its own hours', async () => {
+    mocked.cleaner.mockResolvedValue({ cleaner: cleaner() });
+    mocked.addFreePeriods.mockResolvedValue({ cleaner: cleaner({ periods }) });
+    const screen = await render(<CleanerScreen />);
+    await screen.pressText('time.today');
+    await screen.pressText('time.tomorrow');
+    await screen.pressText('cleaner.eachDayOwn');
+    // The first preset chip on screen belongs to the first day.
+    await screen.pressText('cleaner.preset.morning');
+    await screen.press('cleaner.addDays');
+    const { days } = mocked.addFreePeriods.mock.calls[0][0];
+    expect(days.map((d: { ranges: unknown }) => d.ranges)).toEqual([[{ from: 8, to: 12 }], [{ from: 9, to: 18 }]]);
+  });
+
+  it('copies one day\'s hours to the other days', async () => {
+    mocked.cleaner.mockResolvedValue({ cleaner: cleaner() });
+    mocked.addFreePeriods.mockResolvedValue({ cleaner: cleaner({ periods }) });
+    const screen = await render(<CleanerScreen />);
+    await screen.pressText('time.today');
+    await screen.pressText('time.tomorrow');
+    await screen.pressText('cleaner.eachDayOwn');
+    await screen.pressText('cleaner.preset.afternoon');
+    await screen.pressText('cleaner.copyToOthers');
+    await screen.press('cleaner.addDays');
+    const { days } = mocked.addFreePeriods.mock.calls[0][0];
+    expect(days.map((d: { ranges: unknown }) => d.ranges)).toEqual([[{ from: 12, to: 17 }], [{ from: 12, to: 17 }]]);
+  });
+
+  it('adds a second range on a day', async () => {
+    mocked.cleaner.mockResolvedValue({ cleaner: cleaner() });
+    mocked.addFreePeriods.mockResolvedValue({ cleaner: cleaner({ periods }) });
+    const screen = await render(<CleanerScreen />);
+    await screen.pressText('time.tomorrow');
+    await screen.press('cleaner.addRange');
+    await screen.press('cleaner.addDays');
+    expect(mocked.addFreePeriods.mock.calls[0][0].days[0].ranges).toEqual([
+      { from: 9, to: 18 },
+      { from: 19, to: 22 },
+    ]);
+  });
+
+  it('edits a day by replacing it', async () => {
+    mocked.cleaner.mockResolvedValue({ cleaner: cleaner({ periods }) });
+    mocked.addFreePeriods.mockResolvedValue({ cleaner: cleaner({ periods }) });
+    const screen = await render(<CleanerScreen />);
+    await screen.press('cleaner.editDay');
+    expect(screen.text()).toContain('cleaner.editingDay');
+    await screen.pressText('cleaner.preset.morning');
+    await screen.press('cleaner.saveDay');
+    expect(mocked.addFreePeriods).toHaveBeenCalledWith({
+      days: [{ date: '2030-01-05', ranges: [{ from: 8, to: 12 }], replace: true }],
+    });
+    expect(screen.text()).not.toContain('cleaner.editingDay');
+  });
+
+  it('finds overlaps and hours already over', () => {
+    const r = (from: number, to: number) => ({ from, to });
+    expect(rangesProblem('2030-01-05', [r(9, 13), r(12, 16)], '2030-01-04', 10)).toBe('overlap');
+    expect(rangesProblem('2030-01-05', [r(9, 12), r(12, 16)], '2030-01-04', 10)).toBeNull();
+    expect(rangesProblem('2030-01-04', [r(9, 12)], '2030-01-04', 12)).toBe('over');
+    expect(rangesProblem('2030-01-04', [r(9, 12), r(14, 16)], '2030-01-04', 11)).toBeNull();
+    expect(rangesProblem('2030-01-05', [r(9, 12)], '2030-01-04', 23)).toBeNull();
   });
 
   it('shows why a period could not be added', async () => {

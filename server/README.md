@@ -106,8 +106,13 @@ refused with `selfie_required` / `id_required` until the selfie and the ID front
 of the panel's Cleaners page, where a dispatcher approves (active, on duty) or rejects it (a draft can't be decided:
 `not_pending`); a draft untouched for 14 days is deleted with its photos by the daily photo cleanup; a rejected person can apply again, and deleting the account
 removes an application not taken up. Pending and approved cleaners change their areas (`PUT /cleaner/districts`)
-and add the dated times they are free (`POST /cleaner/periods` with `{ dates, from, to }`: the same whole hours
-on each Yerevan date, today to 30 days ahead; periods that touch on a day join; `DELETE /cleaner/periods/:id`).
+and add the dated times they are free (`POST /cleaner/periods` with `{ days: [{ date, ranges: [{ from, to }], replace? }] }`:
+each Yerevan date, today to 30 days ahead, has its own whole-hour ranges, up to 6 per day; the older
+`{ dates, from, to }` (the same hours on every date) still works. Everything is checked before anything is saved:
+`invalid_period` (date, hours, empty or duplicate day), `period_over` (today's hours already past),
+`periods_overlap` (two ranges of one day overlap; touching is fine). A range that overlaps or touches one she
+already has joins it; `replace: true` on a day swaps that day's periods for the new ranges, which is how the app
+edits a day; `DELETE /cleaner/periods/:id`).
 **A cleaner with the app is booked only inside her free periods**; cleaners added in the panel keep their weekly
 hours. Approved cleaners have an "On duty" switch (`PUT /cleaner/duty`): off duty, they are not counted for new
 bookings and the panel's suggestions mark them, while jobs already assigned stay theirs. The panel's

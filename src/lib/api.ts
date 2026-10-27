@@ -152,7 +152,7 @@ export const api = {
   /** Where she works (Yerevan districts and provinces); at least one (`areas_required`). */
   setCleanerDistricts: (districts: District[]) =>
     request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/districts', { districts }),
-  /** Adds the same free hours on each date (YYYY-MM-DD). Fails with `invalid_period` or `period_over`. */
+  /** Adds free hours: each day with its own ranges (`days`), or the same hours on each date. Fails with `invalid_period`, `period_over` or `periods_overlap`. */
   addFreePeriods: (body: NewFreePeriods) => request<{ cleaner: CleanerSelf }>('POST', '/cleaner/periods', body),
   removeFreePeriod: (id: number) => request<{ cleaner: CleanerSelf }>('DELETE', `/cleaner/periods/${id}`),
   /** On duty: takes new jobs. Approved cleaners only (`not_cleaner`). */

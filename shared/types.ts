@@ -113,8 +113,15 @@ export type CleanerJobStep = (typeof CLEANER_JOB_STEPS)[number];
 
 /** POST /cleaner/apply */
 export type CleanerApplication = { districts: District[]; home: CleanerHome; about: string };
-/** POST /cleaner/periods: the same hours on each of the dates (YYYY-MM-DD, Yerevan time). */
-export type NewFreePeriods = { dates: string[]; from: number; to: number };
+/** One range of whole hours within a day (to 24 = midnight). */
+export type HourRange = { from: number; to: number };
+/** One day (YYYY-MM-DD, Yerevan time) with its own ranges; `replace` swaps the day's existing periods for these. */
+export type FreeDay = { date: string; ranges: HourRange[]; replace?: boolean };
+/**
+ * POST /cleaner/periods: either `days` (each day with its own ranges) or, as older app builds send it, the same
+ * hours on each of `dates`.
+ */
+export type NewFreePeriods = { days: FreeDay[] } | { dates: string[]; from: number; to: number };
 
 export type OrderSummary = {
   id: number;

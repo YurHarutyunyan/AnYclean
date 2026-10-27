@@ -62,11 +62,27 @@ export const cleanerRoutes = () =>
       const body = z.object({ districts }).parse(await c.req.json());
       return c.json({ cleaner: setOwnDistricts(c.var.db, c.var.user.id, body.districts) });
     })
-    // Checked further by addFreePeriods (dates from today on, from < to within the day).
+    // `days` (each with its own ranges) or the older `dates` + from/to; checked further by addFreePeriods.
     .post('/periods', async (c) => {
-      const body = z
-        .object({ dates: z.array(z.string()).max(31), from: z.number().int(), to: z.number().int() })
-        .parse(await c.req.json());
+      const raw = await c.req.json();
+      const body =
+        raw && typeof raw === 'object' && 'days' in raw
+          ? z
+              .object({
+                days: z
+                  .array(
+                    z.object({
+                      date: z.string(),
+                      ranges: z.array(z.object({ from: z.number().int(), to: z.number().int() })).max(12),
+                      replace: z.boolean().optional(),
+                    }),
+                  )
+                  .max(31),
+              })
+              .parse(raw)
+          : z
+              .object({ dates: z.array(z.string()).max(31), from: z.number().int(), to: z.number().int() })
+              .parse(raw);
       return c.json({ cleaner: addFreePeriods(c.var.db, c.var.user.id, body) });
     })
     .delete('/periods/:id', (c) => {

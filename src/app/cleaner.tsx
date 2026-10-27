@@ -45,7 +45,7 @@ export default function CleanerScreen() {
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Stack.Screen options={{ title: t('cleaner.title') }} />
       {cleaner === undefined ? (
         loadError ? (

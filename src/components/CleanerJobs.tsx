@@ -146,17 +146,22 @@ function OfferCard({
 }) {
   const { t } = useTranslation();
   const [error, setError] = useState<unknown>(null);
+  // Accept and Decline are one choice: while one is being sent, the other waits.
+  const [sending, setSending] = useState(false);
   const countdown = useCountdown(offer.expiresAt);
   const { job } = offer;
 
   const answer = async (a: 'accept' | 'decline') => {
     setError(null);
+    setSending(true);
     try {
       onAnswered(await api.answerOffer(offer.offerId, a));
       if (a === 'accept') successFeedback();
     } catch (err) {
       setError(err);
       setTimeout(onGone, 2500);
+    } finally {
+      setSending(false);
     }
   };
 
@@ -178,14 +183,14 @@ function OfferCard({
         <Button
           label={t('offers.decline')}
           variant="secondary"
-          disabled={!countdown.left}
+          disabled={!countdown.left || sending}
           onPress={() => answer('decline')}
           style={styles.flex}
         />
         <Button
           label={t('offers.accept')}
           icon="check"
-          disabled={!countdown.left}
+          disabled={!countdown.left || sending}
           onPress={() => answer('accept')}
           style={styles.flex}
         />
@@ -238,6 +243,8 @@ function JobCard({
 }) {
   const { t } = useTranslation();
   const [error, setError] = useState<unknown>(null);
+  // The buttons of a card are alternatives: while one request is out, the others wait.
+  const [sending, setSending] = useState(false);
   // Finishing tells the client the job is done and asks for a rating, so it takes a second tap.
   const [confirmFinish, setConfirmFinish] = useState(false);
   const status = statusColors[job.status];
@@ -247,11 +254,14 @@ function JobCard({
 
   const act = async (fn: () => Promise<{ job: CleanerJob }>) => {
     setError(null);
+    setSending(true);
     try {
       onChange((await fn()).job);
       successFeedback();
     } catch (err) {
       setError(err);
+    } finally {
+      setSending(false);
     }
   };
 
@@ -283,12 +293,14 @@ function JobCard({
           <Button
             label={t('jobs.cantCome')}
             variant="secondary"
+            disabled={sending}
             onPress={() => act(() => api.answerJob(job.id, 'declined'))}
             style={styles.flex}
           />
           <Button
             label={t('jobs.confirm')}
             icon="check"
+            disabled={sending}
             onPress={() => act(() => api.answerJob(job.id, 'confirmed'))}
             style={styles.flex}
           />
@@ -302,6 +314,7 @@ function JobCard({
               <Button
                 label={t('jobs.notYet')}
                 variant="secondary"
+                disabled={sending}
                 onPress={() => setConfirmFinish(false)}
                 style={styles.flex}
               />

@@ -38,20 +38,20 @@ export function CleanerVerification({ cleaner, onChange }: Props) {
   const take = async (kind: CleanerDocument) => {
     setError(null);
     setPermissionDenied(false);
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      setPermissionDenied(true);
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: 0.7,
-      cameraType: kind === 'selfie' ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
-    });
-    if (result.canceled) return;
-    const { uri, mimeType, fileName } = result.assets[0];
     setBusy(kind);
     try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setPermissionDenied(true);
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+        cameraType: kind === 'selfie' ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
+      });
+      if (result.canceled) return;
+      const { uri, mimeType, fileName } = result.assets[0];
       onChange((await api.uploadCleanerDocument(kind, { uri, mimeType, fileName })).cleaner);
       setTaken((p) => ({ ...p, [kind]: uri }));
       successFeedback();
@@ -196,6 +196,7 @@ function PhotoRow({
       </View>
       <Button
         label={t(done ? 'verify.retake' : 'verify.take')}
+        accessibilityLabel={`${t(done ? 'verify.retake' : 'verify.take')}: ${label}`}
         icon="camera"
         variant={done ? 'secondary' : 'primary'}
         loading={loading}

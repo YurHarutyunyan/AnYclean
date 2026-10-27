@@ -93,14 +93,65 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
   return id.offerId;
 }
 
-/** Passes on offers nobody answered in time. Run every DISPATCH_INTERVAL_MS. Returns how many expired. */
+/** Offers waiting for an answer from a cleaner who can no longer take the job are taken back and passed on. */
+export function releaseStaleOffers(db: DB, now = Date.now()): number {
+  const open = db
+    .prepare(
+      `SELECT job_offers.id, job_offers.order_id, job_offers.cleaner_id, cleaners.status, cleaners.active, cleaners.on_duty
+       FROM job_offers LEFT JOIN cleaners ON cleaners.id = job_offers.cleaner_id WHERE job_offers.status = 'pending'`,
+    )
+    .all() as { id: number; order_id: number; cleaner_id: number; status: string | null; active: number | null; on_duty: number | null }[];
+  let released = 0;
+  for (const o of open) {
+    let ok = o.status === 'approved' && o.active === 1 && o.on_duty === 1;
+    if (ok) {
+      const r = getRow(db, o.order_id);
+      const [start, end] = jobWindow(r);
+      ok = cleanerIsFree(db, o.cleaner_id, { start, end, district: r.district, exclude: r.id });
+    }
+    if (ok) continue;
+    db.prepare("UPDATE job_offers SET status = 'withdrawn' WHERE id = ? AND status = 'pending'").run(o.id);
+    released++;
+    try {
+      offerNext(db, o.order_id, now);
+    } catch (err) {
+      console.error(`Dispatch: could not pass on order ${o.order_id}`, err);
+    }
+  }
+  return released;
+}
+
+/**
+ * Passes on offers nobody answered in time, takes back offers whose cleaner went off duty / was switched off /
+ * lost her free time, and picks up rounds a restart left without an open offer. Run every DISPATCH_INTERVAL_MS.
+ * Returns how many offers expired.
+ */
 export function expireOffers(db: DB, now = Date.now()): number {
   const due = db
     .prepare("SELECT id, order_id FROM job_offers WHERE status = 'pending' AND expires_at <= ?")
     .all(now) as { id: number; order_id: number }[];
   for (const o of due) {
     db.prepare("UPDATE job_offers SET status = 'expired' WHERE id = ? AND status = 'pending'").run(o.id);
-    offerNext(db, o.order_id, now);
+    try {
+      offerNext(db, o.order_id, now);
+    } catch (err) {
+      console.error(`Dispatch: could not pass on order ${o.order_id}`, err);
+    }
+  }
+  releaseStaleOffers(db, now);
+  // A round that was started but has no open offer and did not end (the server stopped in between).
+  const stuck = db
+    .prepare(
+      `SELECT id FROM orders WHERE status = 'searching' AND dispatch_round > 0 AND dispatch_ended IS NULL
+         AND NOT EXISTS (SELECT 1 FROM job_offers WHERE order_id = orders.id AND status = 'pending')`,
+    )
+    .all() as { id: number }[];
+  for (const o of stuck) {
+    try {
+      offerNext(db, o.id, now);
+    } catch (err) {
+      console.error(`Dispatch: could not resume order ${o.id}`, err);
+    }
   }
   return due.length;
 }
@@ -122,6 +173,7 @@ export function listOwnOffers(db: DB, userId: number, now = Date.now()): JobOffe
          job_offers.distance_km AS offer_km
        FROM job_offers JOIN orders ON orders.id = job_offers.order_id
        WHERE job_offers.cleaner_id = ? AND job_offers.status = 'pending' AND job_offers.expires_at > ?
+         AND EXISTS (SELECT 1 FROM cleaners WHERE id = job_offers.cleaner_id AND active = 1 AND on_duty = 1)
        ORDER BY job_offers.expires_at`,
     )
     .all(cleanerId, now) as (JobRow & { offer_id: number; offer_expires: number; offer_km: number })[];
@@ -151,21 +203,38 @@ export function answerOffer(db: DB, userId: number, offerId: number, accept: boo
     throw new HttpError(409, 'offer_expired');
   }
   const close = (status: 'accepted' | 'declined' | 'withdrawn') =>
-    db.prepare('UPDATE job_offers SET status = ?, answered_at = ? WHERE id = ?').run(status, now, offerId);
+    db.prepare('UPDATE job_offers SET status = ?, answered_at = ? WHERE id = ? AND status = ?').run(status, now, offerId, 'pending');
   if (!accept) {
     close('declined');
     offerNext(db, offer.order_id, now);
     return;
   }
-  const r = getRow(db, offer.order_id);
-  const [start, end] = jobWindow(r);
-  if (r.status !== 'searching' || !cleanerIsFree(db, cleanerId, { start, end, district: r.district, exclude: r.id })) {
-    close('withdrawn');
+  // One transaction: the offer is only marked accepted together with the assignment (the database runs one
+  // statement at a time, so of two cleaners accepting at once the second sees the order already taken).
+  const taken = db.transaction(() => {
+    const r = getRow(db, offer.order_id);
+    const [start, end] = jobWindow(r);
+    const c = db.prepare('SELECT active, on_duty FROM cleaners WHERE id = ?').get(cleanerId) as {
+      active: number;
+      on_duty: number;
+    };
+    const can =
+      r.status === 'searching' &&
+      c.active === 1 &&
+      c.on_duty === 1 &&
+      cleanerIsFree(db, cleanerId, { start, end, district: r.district, exclude: r.id });
+    if (!can) {
+      close('withdrawn');
+      return false;
+    }
+    if (!close('accepted').changes) return false;
+    assignCleaner(db, offer.order_id, cleanerId, null, { distanceKm: offer.distance_km });
+    return true;
+  })();
+  if (!taken) {
     offerNext(db, offer.order_id, now);
     throw new HttpError(409, 'offer_gone');
   }
-  close('accepted');
-  assignCleaner(db, offer.order_id, cleanerId, null, { distanceKm: offer.distance_km });
 }
 
 export type OfferHistory = {

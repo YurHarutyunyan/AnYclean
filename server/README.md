@@ -148,7 +148,7 @@ no answer counts as a decline (passed on every 15 s by `expireOffers` in `index.
 already confirmed ("Assigned automatically" in the history). When nobody is left the order waits for the
 dispatcher (`orders.dispatch_ended`); the order page lists the offers and has "Offer again from the nearest"
 (`POST /admin/orders/:id/dispatch`, a new round). Such orders are listed in a banner at the top of the panel's orders page and marked in the list; the client's order
-(`searchingManually`) tells the app to say that a dispatcher is finding a cleaner personally. There is no push or
+(`searchingManually`) tells the app to say that an operator will call the phone number on the order to find a match. There is no push or
 email to dispatchers yet (BACKLOG). Orders without a map pin are never offered automatically; card
 orders are offered once paid; repeats are offered when created, and a moved order that lost its cleaner is offered
 again. Assigning by hand, cancelling or moving an order takes an open offer back. Cleaners added in the panel have

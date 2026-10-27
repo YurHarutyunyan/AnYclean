@@ -15,7 +15,7 @@ import {
 } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
-import { withdrawCleanerOffers } from './dispatch';
+import { releaseStaleOffers } from './dispatch';
 import { getCleaner } from './orders';
 import { notifyApplicant } from './push';
 
@@ -188,6 +188,7 @@ export function removeFreePeriod(db: DB, userId: number, periodId: number): Clea
   const id = workingId(db, userId);
   const { changes } = db.prepare('DELETE FROM cleaner_periods WHERE id = ? AND cleaner_id = ?').run(periodId, id);
   if (!changes) throw new HttpError(404, 'not_found');
+  releaseStaleOffers(db);
   return self(db, id);
 }
 
@@ -197,7 +198,7 @@ export function setOwnDuty(db: DB, userId: number, onDuty: boolean): CleanerSelf
     .prepare("UPDATE cleaners SET on_duty = ? WHERE user_id = ? AND status = 'approved'")
     .run(onDuty ? 1 : 0, userId);
   if (!changes) throw new HttpError(404, 'not_cleaner');
-  if (!onDuty) withdrawCleanerOffers(db, ownId(db, userId)!);
+  if (!onDuty) releaseStaleOffers(db);
   return getOwnCleaner(db, userId)!;
 }
 
@@ -295,6 +296,7 @@ export function rejectApplication(db: DB, id: number, dispatcherId: number | nul
     if (!changes) throw new HttpError(409, 'not_pending');
     return dropDocuments(db, id);
   })();
+  releaseStaleOffers(db);
   notifyApplicant(db, id, 'application_rejected');
   return keys;
 }

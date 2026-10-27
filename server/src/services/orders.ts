@@ -27,6 +27,7 @@ import {
 } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
+import { returnToDispatch } from './dispatch';
 import { notifyCleaner, notifyOrder } from './push';
 
 /** How far ahead an order may be scheduled. */
@@ -299,6 +300,10 @@ export type DispatchListOrder = OrderSummary & {
   lateChange: LateChange | null;
   repeatId: number | null;
   repeatNoCapacity: boolean;
+  /** Automatic offers ran out (searching orders only): nobody free within 25 km took it. */
+  dispatchEnded: string | null;
+  /** The assigned cleaner said she can't come and the order has no new cleaner yet. */
+  cleanerCancelled: boolean;
 };
 
 /** What the dispatcher's order list can be narrowed to. Dates are Yerevan days (inclusive) of the job's time. */
@@ -356,14 +361,15 @@ export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] 
   const order = f.status === 'open' ? `ORDER BY ${JOB_TIME}` : 'ORDER BY orders.id DESC';
   const rows = db
     .prepare(
-      `SELECT orders.*, users.name AS client_name, users.phone AS client_phone, cleaners.name AS cleaner_name
+      `SELECT orders.*, users.name AS client_name, users.phone AS client_phone, cleaners.name AS cleaner_name,
+         EXISTS (SELECT 1 FROM order_events WHERE order_id = orders.id AND kind = 'cleaner_declined') AS cleaner_declined
        FROM orders
        JOIN users ON users.id = orders.client_id
        LEFT JOIN cleaners ON cleaners.id = orders.cleaner_id
        ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ${order}
        ${f.limit ? `LIMIT ${Math.floor(f.limit)}` : ''}`,
     )
-    .all(...params) as (OrderRow & { client_name: string; client_phone: string; cleaner_name: string | null })[];
+    .all(...params) as (OrderRow & { client_name: string; client_phone: string; cleaner_name: string | null; cleaner_declined: number })[];
   return rows.map((r) => ({
     ...toSummary(r),
     clientName: r.client_name,
@@ -376,7 +382,19 @@ export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] 
     lateChange: r.late_change,
     repeatId: r.repeat_id,
     repeatNoCapacity: r.repeat_no_capacity === 1,
+    dispatchEnded: r.status === 'searching' ? r.dispatch_ended : null,
+    cleanerCancelled: r.status === 'searching' && r.cleaner_declined === 1,
   }));
+}
+
+/**
+ * Orders that need a dispatcher: the automatic offers gave up, or the assigned cleaner said she can't come and
+ * nobody has taken it since. Oldest first.
+ */
+export function ordersNeedingManualAssignment(db: DB): DispatchListOrder[] {
+  return searchOrders(db, { status: 'searching' })
+    .filter((o) => o.dispatchEnded !== null || o.cleanerCancelled)
+    .sort((a, b) => a.id - b.id);
 }
 
 export function listAllOrders(db: DB, { openOnly = false } = {}): DispatchListOrder[] {
@@ -484,6 +502,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
     ratingComment: r.rating_comment,
     repeat: r.repeat_id === null ? null : getRepeat(db, r.repeat_id),
     cleanerOnTheWay: onTheWay(r),
+    searchingManually: r.status === 'searching' && r.dispatch_ended !== null,
   };
 }
 
@@ -900,5 +919,10 @@ export function cleanerOptions(db: DB, orderId: number): CleanerOption[] {
 export function setConfirmation(db: DB, orderId: number, answer: Exclude<Confirmation, 'pending'>) {
   const r = getRow(db, orderId);
   if (r.status !== 'assigned' || !r.cleaner_id) throw new HttpError(409, 'invalid_transition');
+  if (answer === 'declined') {
+    // "Can't come": the order goes back to automatic dispatch, and the dispatcher sees it flagged.
+    returnToDispatch(db, orderId);
+    return;
+  }
   db.prepare('UPDATE orders SET cleaner_confirmation = ? WHERE id = ?').run(answer, orderId);
 }

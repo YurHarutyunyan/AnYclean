@@ -38,6 +38,7 @@ import {
   markRefunded,
   type OrderFilters,
   searchOrders,
+  ordersNeedingManualAssignment,
   setCleanerActive,
   setConfirmation,
   setStatus,
@@ -46,7 +47,7 @@ import {
 } from '../services/orders';
 import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
 import { approveApplication, documentKey, rejectApplication } from '../services/cleanerSelf';
-import { offerHistory, startDispatch, withdrawCleanerOffers } from '../services/dispatch';
+import { offerHistory, releaseStaleOffers, startDispatch } from '../services/dispatch';
 import { findClient, setClientPassword } from '../services/clients';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
@@ -230,7 +231,13 @@ export function adminRoutes(
         const filters = parseFilters(c.req.query());
         const orders = searchOrders(c.var.db, { ...filters, limit: LIST_LIMIT + 1 });
         return c.html(
-          ordersPage(orders.slice(0, LIST_LIMIT), filters, listCleaners(c.var.db), orders.length > LIST_LIMIT),
+          ordersPage(
+            orders.slice(0, LIST_LIMIT),
+            filters,
+            listCleaners(c.var.db),
+            orders.length > LIST_LIMIT,
+            ordersNeedingManualAssignment(c.var.db),
+          ),
         );
       })
       .get('/today', (c) => {
@@ -384,7 +391,7 @@ export function adminRoutes(
         const cleanerId = id(c.req.param('id'));
         const { active } = await c.req.parseBody();
         setCleanerActive(c.var.db, cleanerId, active === '1');
-        if (active !== '1') withdrawCleanerOffers(c.var.db, cleanerId);
+        releaseStaleOffers(c.var.db);
         return c.redirect('/admin/cleaners', 303);
       })
       .get('/clients', (c) => {

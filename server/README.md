@@ -124,7 +124,7 @@ those finished in the last 3 days): time, address, district, pin, job and the ca
 name, phone or notes. She answers like the SMS 1/2 (`POST /cleaner/jobs/:id/answer` with `confirmed` or
 `declined`) and moves the job along (`POST /cleaner/jobs/:id/status` with `on_the_way`, `in_progress`, `done`):
 the same status changes as the panel's, so the client's screen and pushes follow, and the history marks them
-"by the cleaner". Going on the way confirms the job; a declined job can't move. Pushes reach a cleaner with the
+"by the cleaner". Going on the way confirms the job; answering `declined` (also SMS reply 2, or "Mark declined" in the panel) sends the order back to searching: a new round of offers without her, the history says why, and the panel banner lists it. Pushes reach a cleaner with the
 app when a job is assigned, moved, cancelled or given to someone else, and an applicant when she is approved or
 rejected (`notifyOrder`, `notifyCleaner`, `notifyApplicant` in `services/push.ts`). Still to come: pay by the
 timer and automatic dispatch (BACKLOG.md H10, H11).
@@ -147,7 +147,9 @@ offer with the ring it fell in (3, 6, 12 or 25 km). She gets a push and answers 
 no answer counts as a decline (passed on every 15 s by `expireOffers` in `index.ts`). Accepting assigns the job,
 already confirmed ("Assigned automatically" in the history). When nobody is left the order waits for the
 dispatcher (`orders.dispatch_ended`); the order page lists the offers and has "Offer again from the nearest"
-(`POST /admin/orders/:id/dispatch`, a new round). Orders without a map pin are never offered automatically; card
+(`POST /admin/orders/:id/dispatch`, a new round). Such orders are listed in a banner at the top of the panel's orders page and marked in the list; the client's order
+(`searchingManually`) tells the app to say that a dispatcher is finding a cleaner personally. There is no push or
+email to dispatchers yet (BACKLOG). Orders without a map pin are never offered automatically; card
 orders are offered once paid; repeats are offered when created, and a moved order that lost its cleaner is offered
 again. Assigning by hand, cancelling or moving an order takes an open offer back. Cleaners added in the panel have
 no home pin and are only assigned by hand.

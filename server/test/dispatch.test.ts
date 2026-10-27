@@ -6,7 +6,7 @@ import { createApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
 import { approveApplication } from '../src/services/cleanerSelf';
 import { distanceKm } from '../../shared/geo';
-import { expireOffers, OFFER_MS } from '../src/services/dispatch';
+import { expireOffers, OFFER_MS, offerNext } from '../src/services/dispatch';
 import { ensureBootstrapAdmin } from '../src/services/dispatchers';
 import { assignCleaner, listApplications } from '../src/services/orders';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
@@ -234,5 +234,170 @@ describe('automatic dispatch', () => {
     await post(`/admin/cleaners/${mariam.id}/active`, { active: '0' });
     assert.deepEqual(await offers(mariam.token), []);
     assert.deepEqual(offeredTo(id).map((o) => o.status), ['withdrawn', 'withdrawn']);
+  });
+
+  describe('while an offer is open', () => {
+    /** Anna (nearest) holds the offer, Mariam is next. */
+    async function setup() {
+      const anna = await cleaner('Anna', { km: 1 });
+      const mariam = await cleaner('Mariam', { km: 3 });
+      const client = await signUp('Lilit');
+      const id = await order(client);
+      assert.equal((await offers(anna.token)).length, 1);
+      return { anna, mariam, client, id };
+    }
+    const ended = (id: number) =>
+      (db.prepare('SELECT dispatch_ended FROM orders WHERE id = ?').get(id) as { dispatch_ended: string | null }).dispatch_ended;
+
+    it('passes the order on when she goes off duty, and refuses her late answer', async () => {
+      const { anna, mariam, id } = await setup();
+      const [offer] = await offers(anna.token);
+      await call('PUT', '/cleaner/duty', anna.token, { onDuty: false });
+      assert.deepEqual(await offers(anna.token), []);
+      assert.equal((await offers(mariam.token)).length, 1);
+      const res = await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token);
+      assert.deepEqual([res.status, res.json.error], [409, 'offer_gone']);
+      assert.deepEqual(offeredTo(id).map((o) => o.status), ['withdrawn', 'pending']);
+    });
+
+    it('passes the order on when she is switched off, rejected, deletes her account or loses her free time', async () => {
+      const { anna, mariam, id, client: first } = await setup();
+      // Switched off by the dispatcher.
+      db.prepare('UPDATE cleaners SET active = 0 WHERE id = ?').run(anna.id);
+      expireOffers(db);
+      assert.deepEqual(offeredTo(id).map((o) => o.name), ['Anna', 'Mariam']);
+      // Mariam's free period is removed.
+      const period = db.prepare('SELECT id FROM cleaner_periods WHERE cleaner_id = ?').get(mariam.id) as { id: number };
+      const removed = await call('DELETE', `/cleaner/periods/${period.id}`, mariam.token);
+      assert.equal(removed.status, 200);
+      assert.deepEqual(await offers(mariam.token), []);
+      // Nobody is left: the round ends.
+      assert.ok(ended(id));
+      assert.deepEqual(offeredTo(id).map((o) => o.status), ['withdrawn', 'withdrawn']);
+
+      // Deleted and rejected accounts.
+      await call('POST', `/orders/${id}/cancel`, first);
+      const lusine = await cleaner('Lusine', { km: 2 });
+      const client = first;
+      const other = await order(client, '12:00');
+      assert.equal((await offers(lusine.token)).length, 1);
+      assert.equal((await call('DELETE', '/auth/account', lusine.token)).status, 204);
+      assert.equal(offeredTo(other).at(-1)!.status, 'withdrawn');
+      const sara = await cleaner('Sara', { km: 2 });
+      await call('POST', `/orders/${other}/cancel`, client);
+      const third = await order(client, '14:00');
+      assert.equal((await offers(sara.token)).length, 1);
+      db.prepare("UPDATE cleaners SET status = 'rejected', active = 0 WHERE id = ?").run(sara.id);
+      expireOffers(db);
+      assert.equal(offeredTo(third).at(-1)!.status, 'withdrawn');
+    });
+
+    it('refuses her answer when the client moves or cancels the order', async () => {
+      const { anna, mariam, client, id } = await setup();
+      const [offer] = await offers(anna.token);
+      const moved = await call('POST', `/orders/${id}/reschedule`, client, { scheduledAt: slotToISO(tomorrow, '15:00') });
+      assert.equal(moved.status, 200, JSON.stringify(moved.json));
+      const old = await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token);
+      assert.deepEqual([old.status, old.json.error], [409, 'offer_gone']);
+      // The moved order is offered again, from the nearest.
+      const [again] = await offers(anna.token);
+      assert.notEqual(again.offerId, offer.offerId);
+      await call('POST', `/orders/${id}/cancel`, client);
+      const cancelled = await call('POST', `/cleaner/offers/${again.offerId}/accept`, anna.token);
+      assert.deepEqual([cancelled.status, cancelled.json.error], [409, 'offer_gone']);
+      assert.equal((db.prepare('SELECT status FROM orders WHERE id = ?').get(id) as { status: string }).status, 'cancelled');
+      assert.deepEqual(await offers(mariam.token), []);
+    });
+
+    it('gives the job to only one of two cleaners who accept, and keeps one open offer per order', async () => {
+      const { anna, mariam, id } = await setup();
+      const [offer] = await offers(anna.token);
+      // A second open offer, as a race would leave.
+      db.prepare(
+        'INSERT INTO job_offers (order_id, cleaner_id, round, distance_km, radius_km, offered_at, expires_at) VALUES (?, ?, 1, 3, 3, ?, ?)',
+      ).run(id, mariam.id, Date.now(), Date.now() + 60_000);
+      const [second] = await offers(mariam.token);
+      const a = await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token);
+      const m = await call('POST', `/cleaner/offers/${second.offerId}/accept`, mariam.token);
+      assert.equal(a.status, 200);
+      assert.deepEqual([m.status, m.json.error], [409, 'offer_gone']);
+      assert.equal((db.prepare('SELECT cleaner_id FROM orders WHERE id = ?').get(id) as { cleaner_id: number }).cleaner_id, anna.id);
+      const twice = await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token);
+      assert.equal(twice.status, 409);
+      assert.equal(offerNext(db, id), null);
+    });
+
+    it('does not ask the same cleaner twice in a round', async () => {
+      const { anna, id } = await setup();
+      const [offer] = await offers(anna.token);
+      await call('POST', `/cleaner/offers/${offer.offerId}/decline`, anna.token);
+      assert.equal(offerNext(db, id), null);
+      assert.equal(offeredTo(id).filter((o) => o.name === 'Anna').length, 1);
+    });
+
+    it('tells the dispatcher and the client when the offers have run out', async () => {
+      const { anna, mariam, client, id } = await setup();
+      const status = async () => (await call('GET', `/orders/${id}`, client)).json.searchingManually;
+      assert.equal(await status(), false);
+      const { get } = await signedIn(app);
+      const orders = async () => (await get('/admin')).text();
+      assert.ok(!(await orders()).includes('need a dispatcher'));
+      for (const c of [anna, mariam]) {
+        const [o] = await offers(c.token);
+        await call('POST', `/cleaner/offers/${o.offerId}/decline`, c.token);
+      }
+      assert.equal(await status(), true);
+      const html = await orders();
+      assert.ok(html.includes('1 order needs a dispatcher'));
+      assert.ok(html.includes(`/admin/orders/${id}`));
+      // Assigning by hand clears it.
+      assignCleaner(db, id, anna.id);
+      assert.equal(await status(), false);
+      assert.ok(!(await orders()).includes('need a dispatcher'));
+    });
+
+    it("sends the order back to dispatch when the assigned cleaner can't come", async () => {
+      const { anna, mariam, client, id } = await setup();
+      const [offer] = await offers(anna.token);
+      assert.equal((await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token)).status, 200);
+      const jobs = async () => (await call('GET', '/cleaner/jobs', anna.token)).json.jobs as { id: number }[];
+      assert.equal((await jobs()).length, 1);
+
+      const res = await call('POST', `/cleaner/jobs/${id}/answer`, anna.token, { answer: 'declined' });
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      // Back to searching, no longer hers, offered to Mariam but not to Anna again.
+      const row = db.prepare('SELECT status, cleaner_id, dispatch_round FROM orders WHERE id = ?').get(id);
+      assert.deepEqual(row, { status: 'searching', cleaner_id: null, dispatch_round: 2 });
+      assert.deepEqual(await jobs(), []);
+      assert.equal((await offers(mariam.token)).length, 1);
+      assert.deepEqual(await offers(anna.token), []);
+      assert.equal((await call('GET', `/orders/${id}`, client)).json.status, 'searching');
+
+      // The dispatcher sees it flagged, and the history says why.
+      const { get } = await signedIn(app);
+      const html = await (await get('/admin')).text();
+      assert.ok(html.includes('1 order needs a dispatcher') && /the cleaner can(&#39;|')t come/.test(html));
+      assert.ok((await (await get(`/admin/orders/${id}`)).text()).includes('Anna can'));
+
+      // Nobody else takes it: she is never asked again, the round ends, the dispatcher assigns by hand.
+      const [m] = await offers(mariam.token);
+      await call('POST', `/cleaner/offers/${m.offerId}/decline`, mariam.token);
+      assert.deepEqual(offeredTo(id).filter((o) => o.name === 'Anna').map((o) => o.status), ['accepted', 'declined']);
+      assert.ok(ended(id));
+      assignCleaner(db, id, mariam.id);
+      assert.ok(!(await (await get('/admin')).text()).includes('need a dispatcher'));
+    });
+
+    it('picks up a round a restart left without an open offer', async () => {
+      const { anna, id } = await setup();
+      // The server stopped after the round began but before the first offer.
+      db.prepare('DELETE FROM job_offers').run();
+      assert.deepEqual(await offers(anna.token), []);
+      expireOffers(db);
+      assert.equal((await offers(anna.token)).length, 1);
+      // An offer left open across a restart expires normally and goes on to the next cleaner.
+      assert.equal(expireOffers(db, Date.now() + OFFER_MS.scheduled + 1), 1);
+      assert.deepEqual(offeredTo(id).map((o) => o.status), ['expired', 'pending']);
+    });
   });
 });

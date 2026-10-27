@@ -194,7 +194,9 @@ describe('reminders and replies', () => {
     assert.equal((await post('wrong', '2')).status, 401);
     assert.equal(getDispatchOrder(db, id).confirmation, 'pending');
     assert.deepEqual(await (await post('s3cret', ' 2 ')).json(), { ok: true, orderId: id });
-    assert.equal(getDispatchOrder(db, id).confirmation, 'declined');
+    // "Can't come": the order goes back to searching without her.
+    assert.equal(getDispatchOrder(db, id).status, 'searching');
+    assert.equal(getDispatchOrder(db, id).cleaner, null);
 
     // The secret in the query string never reaches the request log.
     const logged: string[] = [];

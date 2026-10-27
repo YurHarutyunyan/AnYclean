@@ -2,6 +2,7 @@
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { dropDocuments } from './cleanerSelf';
+import { releaseStaleOffers } from './dispatch';
 import { markCancelled } from './orders';
 import type { PhotoStorage } from './photoStorage';
 import { deletePhotoFiles } from './photos';
@@ -70,6 +71,7 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
     const documents = cleaner ? dropDocuments(db, cleaner.id) : [];
     db.prepare("DELETE FROM cleaners WHERE user_id = ? AND status != 'approved'").run(userId);
     db.prepare('UPDATE cleaners SET active = 0 WHERE user_id = ?').run(userId);
+    releaseStaleOffers(db);
     db.prepare('DELETE FROM push_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);

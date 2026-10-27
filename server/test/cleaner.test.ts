@@ -4,7 +4,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { addDays, dayStartMs, yerevanDateKey } from '../../shared/booking';
 import type { CleanerApplication } from '../../shared/types';
 import { createApp } from '../src/app';
-import { openDb, type DB } from '../src/db';
+import { migrate, openDb, type DB } from '../src/db';
 import { ensureBootstrapAdmin } from '../src/services/dispatchers';
 import {
   addFreePeriods,
@@ -47,9 +47,10 @@ async function upload(token: string, kind: string, type = 'image/jpeg') {
   return { status: res.status, json: await res.json() };
 }
 
-/** The photos a dispatcher needs before approving. */
+/** The photos a dispatcher needs before approving, and the application sent. */
 async function verify(token: string) {
   for (const kind of ['selfie', 'id_front', 'kit']) assert.equal((await upload(token, kind)).status, 200);
+  assert.equal((await call('POST', '/cleaner/submit', {}, token)).status, 200);
 }
 
 async function signUp(phone = '091123456', name = 'Anna') {
@@ -87,6 +88,7 @@ describe('cleaners in the app', () => {
     assert.equal(applied.status, 200);
     assert.deepEqual(applied.json.cleaner, {
       status: 'pending',
+      submitted: false,
       active: false,
       onDuty: true,
       districts: ['kentron', 'arabkir', 'kotayk'],
@@ -97,13 +99,14 @@ describe('cleaners in the app', () => {
       kitItems: [],
     });
     assert.equal((await call('POST', '/cleaner/apply', application, token)).json.error, 'already_applied');
-    // Not on the office's list (or counted for bookings) until approved.
+    // Not on the office's list (or counted for bookings) until approved; a draft is not in the applications either.
     assert.equal(listCleaners(db).length, 0);
+    assert.equal(listApplications(db).length, 0);
+    await verify(token);
     const [pending] = listApplications(db);
     assert.deepEqual([pending.name, pending.phone], ['Anna', '+37491123456']);
     assert.equal((await call('PUT', '/cleaner/duty', { onDuty: true }, token)).json.error, 'not_cleaner');
 
-    await verify(token);
     approveApplication(db, pending.id);
     assert.equal((await call('GET', '/cleaner', undefined, token)).json.cleaner.status, 'approved');
     // With the app she is booked only inside the free time she added: none yet.
@@ -196,15 +199,19 @@ describe('cleaners in the app', () => {
   it('can apply again after a rejection', async () => {
     const token = await signUp();
     await call('POST', '/cleaner/apply', application, token);
+    await verify(token);
     rejectApplication(db, listApplications(db)[0].id);
     assert.equal((await call('GET', '/cleaner', undefined, token)).json.cleaner.status, 'rejected');
-    assert.equal((await call('POST', '/cleaner/apply', application, token)).json.cleaner.status, 'pending');
+    const again = (await call('POST', '/cleaner/apply', application, token)).json.cleaner;
+    assert.deepEqual([again.status, again.submitted], ['pending', false]);
+    assert.equal(listApplications(db).length, 0);
     assert.throws(() => approveApplication(db, 999), { code: 'not_pending' });
   });
 
   it('drops a pending application with the account', async () => {
     const token = await signUp();
     await call('POST', '/cleaner/apply', application, token);
+    await verify(token);
     assert.equal((await call('DELETE', '/auth/account', undefined, token)).status, 204);
     assert.equal(listApplications(db).length, 0);
   });
@@ -218,6 +225,7 @@ describe('cleaners in the app', () => {
     await call('POST', '/cleaner/apply', application, anna);
     await call('POST', '/cleaner/apply', application, mariam);
     await verify(anna);
+    await verify(mariam);
     const page = await (await get('/admin/cleaners')).text();
     assert.match(page, /Applications \(2\)/);
     assert.match(page, /Five years in hotels\./);
@@ -239,10 +247,11 @@ describe('cleaners in the app', () => {
   it('needs a selfie, the ID front and a kit photo before approval', async () => {
     const token = await signUp();
     await call('POST', '/cleaner/apply', application, token);
-    const { id } = listApplications(db)[0];
     await upload(token, 'selfie');
-    assert.throws(() => approveApplication(db, id), { code: 'verification_incomplete' });
     await upload(token, 'id_front');
+    assert.equal((await call('POST', '/cleaner/submit', {}, token)).status, 200);
+    const { id } = listApplications(db)[0];
+    assert.throws(() => approveApplication(db, id), { code: 'verification_incomplete' });
     await upload(token, 'kit');
     const kit = await call('PUT', '/cleaner/kit', { items: ['caddy', 'gloves', 'caddy'] }, token);
     assert.deepEqual(kit.json.cleaner.kitItems, ['caddy', 'gloves']);
@@ -252,6 +261,73 @@ describe('cleaners in the app', () => {
     assert.equal((await upload(token, 'selfie')).json.error, 'not_pending');
     assert.equal((await call('PUT', '/cleaner/kit', { items: [] }, token)).json.error, 'not_pending');
     assert.notEqual(listCleaners(db)[0].decidedAt, null);
+  });
+
+  it('refuses to submit without the selfie or the ID front, and hides the draft from the panel', async () => {
+    const admin = createApp(db, { adminPassword: 'pw', photos });
+    await ensureBootstrapAdmin(db, 'pw');
+    const { get, post } = await signedIn(admin);
+    const token = await signUp();
+    assert.equal((await call('POST', '/cleaner/submit', {}, token)).json.error, 'not_pending');
+    await call('POST', '/cleaner/apply', application, token);
+    assert.equal((await call('POST', '/cleaner/submit', {}, token)).json.error, 'selfie_required');
+    await upload(token, 'id_front');
+    await upload(token, 'kit');
+    assert.equal((await call('POST', '/cleaner/submit', {}, token)).json.error, 'selfie_required');
+    await upload(token, 'selfie');
+    await upload(token, 'id_back');
+    // Her draft can be read back to resume where she was.
+    const draft = (await call('GET', '/cleaner', undefined, token)).json.cleaner;
+    assert.deepEqual([draft.submitted, draft.documents.sort()], [false, ['id_back', 'id_front', 'kit', 'selfie']]);
+    assert.equal(listApplications(db).length, 0);
+    assert.doesNotMatch(await (await get('/admin/cleaners')).text(), /Applications/);
+
+    // A kit photo and the ID back are not enough on their own: the ID front is the one asked for.
+    const other = await signUp('091654321', 'Mariam');
+    await call('POST', '/cleaner/apply', application, other);
+    await upload(other, 'selfie');
+    assert.equal((await call('POST', '/cleaner/submit', {}, other)).json.error, 'id_required');
+
+    const sent = await call('POST', '/cleaner/submit', {}, token);
+    assert.deepEqual([sent.status, sent.json.cleaner.submitted], [200, true]);
+    // Sending again changes nothing.
+    assert.equal((await call('POST', '/cleaner/submit', {}, token)).status, 200);
+    assert.equal(listApplications(db).length, 1);
+    assert.match(await (await get('/admin/cleaners')).text(), /Applications \(1\)/);
+    // A draft can't be decided by the office either.
+    const draftId = (db.prepare('SELECT id FROM cleaners WHERE name = ?').get('Mariam') as { id: number }).id;
+    assert.throws(() => approveApplication(db, draftId), { code: 'not_pending' });
+    assert.equal((await post(`/admin/cleaners/${draftId}/reject`)).headers.get('Location'), '/admin/cleaners?error=not_pending');
+  });
+
+  it('keeps applications that were waiting before drafts existed', async () => {
+    const old = openDb(':memory:');
+    // The database as it was before the submitted_at migration, with an applicant waiting.
+    old.pragma('user_version', { simple: true });
+    old.exec('ALTER TABLE cleaners DROP COLUMN submitted_at');
+    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 1}`);
+    old.prepare(
+      "INSERT INTO cleaners (name, phone, status, active, applied_at) VALUES ('Old', '+37491000000', 'pending', 0, '2026-01-01T00:00:00.000Z')",
+    ).run();
+    migrate(old);
+    assert.deepEqual(listApplications(old).map((c) => c.name), ['Old']);
+  });
+
+  it('deletes drafts abandoned for two weeks, with their photos, but not sent applications', async () => {
+    const draft = await signUp('091111111', 'Draft');
+    const sent = await signUp('091222222', 'Sent');
+    await call('POST', '/cleaner/apply', application, draft);
+    await call('POST', '/cleaner/apply', application, sent);
+    await upload(draft, 'selfie');
+    await verify(sent);
+    assert.equal(photos.files.size, 4);
+    const later = Date.now() + 15 * 86_400_000;
+    assert.deepEqual(await cleanupPhotos(db, photos, Date.now() + 10 * 86_400_000), { rows: 0, files: 0 });
+    assert.equal(photos.files.size, 4);
+    assert.equal((await cleanupPhotos(db, photos, later)).files, 0);
+    assert.equal(photos.files.size, 3);
+    assert.deepEqual(db.prepare('SELECT name FROM cleaners').all(), [{ name: 'Sent' }]);
+    assert.equal((await call('GET', '/cleaner', undefined, draft)).json.cleaner, null);
   });
 
   it('replaces a photo sent again and refuses other files', async () => {

@@ -64,6 +64,7 @@ async function cleaner(name: string, { km, districts = ['kentron'], free = true,
     form.append('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
     await call('PUT', `/cleaner/documents/${kind}`, token, form);
   }
+  await call('POST', '/cleaner/submit', token, {});
   const id = listApplications(db).find((a) => a.name === name)!.id;
   approveApplication(db, id);
   if (free) await call('POST', '/cleaner/periods', token, { dates: [tomorrow], from: 9, to: 18 });

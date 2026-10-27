@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import type { DB } from '../db';
 import { type PhotoStorage, contentTypeOf, isPhotoKey } from './photoStorage';
+import { dropAbandonedDrafts } from './cleanerSelf';
 
 /**
  * Photo addresses handed to the client carry a signature that ends after 6–12 hours (the end of the next
@@ -63,6 +64,8 @@ export const ORPHAN_GRACE_MS = 60 * 60_000;
  * (older than an hour). Returns how many of each it removed.
  */
 export async function cleanupPhotos(db: DB, storage: PhotoStorage, now = Date.now()) {
+  // Photos of applications abandoned as drafts go first (their rows, then files).
+  await deletePhotoFiles(storage, dropAbandonedDrafts(db, now));
   const lost = db
     .prepare('SELECT id, storage_key FROM order_photos WHERE order_id NOT IN (SELECT id FROM orders)')
     .all() as { id: number; storage_key: string }[];

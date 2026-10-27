@@ -24,6 +24,7 @@ import {
   saveOwnDocument,
   setOwnDuty,
   setOwnKit,
+  submitOwnApplication,
 } from '../services/cleanerSelf';
 
 const jobId = (raw: string) => {
@@ -96,6 +97,8 @@ export const cleanerRoutes = () =>
       if (old) await deletePhotoFiles(c.var.photos, [old]);
       return c.json({ cleaner: getOwnCleaner(c.var.db, c.var.user.id) });
     })
+    // Sends the application to the dispatchers; refused until the selfie and the ID front are uploaded.
+    .post('/submit', (c) => c.json({ cleaner: submitOwnApplication(c.var.db, c.var.user.id) }))
     .put('/kit', async (c) => {
       const { items } = z
         .object({ items: z.array(z.enum(KIT_ITEMS)).transform((i) => [...new Set(i)]) })

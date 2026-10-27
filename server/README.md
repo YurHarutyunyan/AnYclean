@@ -100,8 +100,11 @@ free cleaners first, then those working in the order's district at that time, th
 **Cleaners in the app.** Any signed-in user can apply under Account → "Work as a cleaner" (`POST /cleaner/apply`
 with the areas they work in, at least one, and a few words about themselves). Areas are Yerevan's 12 districts and
 the 10 provinces (`shared/districts.ts`; the code calls both "district"). An order outside Yerevan gets its province
-from the map's address lookup. The application waits as `pending` at the top of the panel's Cleaners page, where a
-dispatcher approves (active, on duty) or rejects it; a rejected person can apply again, and deleting the account
+from the map's address lookup. `POST /cleaner/apply` saves a draft (`pending`, `submitted: false`): she can upload
+photos and change her details, but the panel does not show her. The application is sent with `POST /cleaner/submit`,
+refused with `selfie_required` / `id_required` until the selfie and the ID front are stored. Then it waits at the top
+of the panel's Cleaners page, where a dispatcher approves (active, on duty) or rejects it (a draft can't be decided:
+`not_pending`); a draft untouched for 14 days is deleted with its photos by the daily photo cleanup; a rejected person can apply again, and deleting the account
 removes an application not taken up. Pending and approved cleaners change their areas (`PUT /cleaner/districts`)
 and add the dated times they are free (`POST /cleaner/periods` with `{ dates, from, to }`: the same whole hours
 on each Yerevan date, today to 30 days ahead; periods that touch on a day join; `DELETE /cleaner/periods/:id`).
@@ -110,7 +113,7 @@ hours. Approved cleaners have an "On duty" switch (`PUT /cleaner/duty`): off dut
 bookings and the panel's suggestions mark them, while jobs already assigned stay theirs. The panel's
 Activate/Deactivate stays the office's own switch.
 
-**Verification.** While pending, the applicant sends photos from the camera (`PUT /cleaner/documents/:kind`,
+**Verification.** While pending (draft or submitted), the applicant sends photos from the camera (`PUT /cleaner/documents/:kind`,
 multipart `photo`; kinds `selfie`, `id_front`, `id_back` (optional: a passport has one page), `kit`; sending a
 kind again replaces it) and ticks her kit (`PUT /cleaner/kit`, items in `shared/kit.ts`). The photos live in the
 same private photo storage as order photos (the daily cleanup and the bucket copy know them) and the panel shows

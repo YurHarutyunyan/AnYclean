@@ -60,6 +60,8 @@ export type FreePeriod = { id: number; date: string; from: number; to: number };
  */
 export type CleanerSelf = {
   status: CleanerStatus;
+  /** False while the application is a draft: details saved, but the selfie and ID front aren't sent in yet. */
+  submitted: boolean;
   active: boolean;
   onDuty: boolean;
   /** Yerevan districts and provinces she works in. */

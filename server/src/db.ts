@@ -304,6 +304,13 @@ CREATE TABLE password_resets (
   sends_in_hour INTEGER NOT NULL
 );
 `,
+  // An application counts as submitted (cleaners.submitted_at) once the selfie and the ID front are uploaded and she
+  // sends it. Before that she is a draft: pending, but not in the dispatcher's list. Everyone already on the books
+  // counts as submitted, so nobody waiting disappears.
+  `
+ALTER TABLE cleaners ADD COLUMN submitted_at TEXT;
+UPDATE cleaners SET submitted_at = COALESCE(applied_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

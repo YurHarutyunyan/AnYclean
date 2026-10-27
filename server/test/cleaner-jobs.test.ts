@@ -51,6 +51,7 @@ async function cleaner(phone: string, name: string, pushToken?: string) {
     form.append('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
     await call('PUT', `/cleaner/documents/${kind}`, token, form);
   }
+  await call('POST', '/cleaner/submit', token, {});
   const id = listApplications(db).find((a) => a.name === name)!.id;
   approveApplication(db, id);
   return { token, id };
@@ -158,6 +159,12 @@ describe("a cleaner's jobs in the app", () => {
   it('tells an applicant about a rejection', async () => {
     const token = await signUp('091000002', 'Anna', CLEANER_PHONE);
     await call('POST', '/cleaner/apply', token, { districts: ['kentron'], home: HOME, about: '' });
+    const form = new FormData();
+    for (const kind of ['selfie', 'id_front']) {
+      form.set('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
+      await call('PUT', `/cleaner/documents/${kind}`, token, form);
+    }
+    await call('POST', '/cleaner/submit', token, {});
     rejectApplication(db, listApplications(db)[0].id);
     await pushIdle(db);
     assert.deepEqual(titles(CLEANER_PHONE), ['About your application']);

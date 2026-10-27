@@ -42,8 +42,12 @@ function upcomingPeriods(db: DB, cleanerId: number, now = Date.now()): FreePerio
 
 function self(db: DB, cleanerId: number): CleanerSelf {
   const c = getCleaner(db, cleanerId);
+  const { submitted_at } = db.prepare('SELECT submitted_at FROM cleaners WHERE id = ?').get(cleanerId) as {
+    submitted_at: string | null;
+  };
   return {
     status: c.status,
+    submitted: c.status !== 'pending' || submitted_at !== null,
     active: c.active,
     onDuty: c.onDuty,
     districts: c.districts,
@@ -67,8 +71,9 @@ function checkAreas(districts: District[]) {
 }
 
 /**
- * Applies to work as a cleaner, under the account's name and phone. Waits as `pending` (inactive) for a dispatcher.
- * A rejected application can be sent again; a pending or approved one can't (`already_applied`).
+ * Applies to work as a cleaner, under the account's name and phone. Saved as a draft (`pending`, inactive,
+ * not yet in the dispatcher's list): the application is sent with submitOwnApplication once the selfie and the ID
+ * front are uploaded. A rejected application can be sent again; a pending or approved one can't (`already_applied`).
  * Free times are added afterwards (addFreePeriods), while pending too.
  */
 export function applyAsCleaner(db: DB, user: User, body: CleanerApplication): CleanerSelf {
@@ -96,7 +101,8 @@ export function applyAsCleaner(db: DB, user: User, body: CleanerApplication): Cl
       .prepare(
         `UPDATE cleaners SET name = @name, phone = @phone, districts = @districts, about = @about,
            home_lat = @lat, home_lng = @lng, home_address = @homeAddress,
-           status = 'pending', active = 0, applied_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+           status = 'pending', active = 0, submitted_at = NULL,
+           applied_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE user_id = @userId AND status = 'rejected'`,
       )
       .run(values);
@@ -235,6 +241,52 @@ export function saveOwnDocument(db: DB, userId: number, kind: CleanerDocument, k
   })();
 }
 
+/**
+ * Sends the application to the dispatchers. Refused until the selfie (`selfie_required`) and the ID front
+ * (`id_required`) are stored. Sending again changes nothing.
+ */
+export function submitOwnApplication(db: DB, userId: number): CleanerSelf {
+  const id = pendingId(db, userId);
+  db.transaction(() => {
+    const kinds = (db.prepare('SELECT kind FROM cleaner_documents WHERE cleaner_id = ?').all(id) as { kind: string }[]).map(
+      (d) => d.kind,
+    );
+    if (!kinds.includes('selfie')) throw new HttpError(409, 'selfie_required');
+    if (!kinds.includes('id_front')) throw new HttpError(409, 'id_required');
+    db.prepare(
+      `UPDATE cleaners SET submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+         applied_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ? AND submitted_at IS NULL`,
+    ).run(id);
+  })();
+  return self(db, id);
+}
+
+/** Drafts left unfinished this long are deleted with their photos. */
+export const DRAFT_TTL_MS = 14 * 86_400_000;
+
+/**
+ * Deletes applications never submitted and untouched for DRAFT_TTL_MS: the draft row (and her free times) and its
+ * photo rows. Returns the photo keys, for the caller to delete the files. The account stays; she can apply again.
+ */
+export function dropAbandonedDrafts(db: DB, now = Date.now()): string[] {
+  const before = new Date(now - DRAFT_TTL_MS).toISOString();
+  return db.transaction(() => {
+    const drafts = db
+      .prepare(
+        `SELECT id FROM cleaners WHERE status = 'pending' AND submitted_at IS NULL AND applied_at < ?
+           AND NOT EXISTS (SELECT 1 FROM cleaner_documents d WHERE d.cleaner_id = cleaners.id AND d.uploaded_at >= ?)`,
+      )
+      .all(before, before) as { id: number }[];
+    const keys: string[] = [];
+    for (const { id } of drafts) {
+      keys.push(...dropDocuments(db, id));
+      db.prepare('DELETE FROM cleaners WHERE id = ?').run(id);
+    }
+    return keys;
+  })();
+}
+
 /** The kit items she says she has (the dispatcher checks them against the kit photo). */
 export function setOwnKit(db: DB, userId: number, items: KitItem[]): CleanerSelf {
   const id = pendingId(db, userId);
@@ -268,7 +320,7 @@ export function approveApplication(db: DB, id: number, dispatcherId: number | nu
     const kinds = (db.prepare('SELECT kind FROM cleaner_documents WHERE cleaner_id = ?').all(id) as { kind: string }[]).map(
       (d) => d.kind,
     );
-    const pending = db.prepare("SELECT 1 FROM cleaners WHERE id = ? AND status = 'pending'").get(id);
+    const pending = db.prepare("SELECT 1 FROM cleaners WHERE id = ? AND status = 'pending' AND submitted_at IS NOT NULL").get(id);
     if (!pending) throw new HttpError(409, 'not_pending');
     if (REQUIRED_DOCUMENTS.some((k) => !kinds.includes(k))) throw new HttpError(409, 'verification_incomplete');
     db.prepare(
@@ -290,7 +342,7 @@ export function rejectApplication(db: DB, id: number, dispatcherId: number | nul
       .prepare(
         `UPDATE cleaners SET status = 'rejected', active = 0, decided_by = ?,
            decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         WHERE id = ? AND status = 'pending'`,
+         WHERE id = ? AND status = 'pending' AND submitted_at IS NOT NULL`,
       )
       .run(dispatcherId, id);
     if (!changes) throw new HttpError(409, 'not_pending');

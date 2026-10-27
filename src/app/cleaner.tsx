@@ -222,8 +222,8 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
 
       <FreeTimeEditor
         periods={cleaner.periods}
-        onAdd={async (dates, from, to) => {
-          onChange((await api.addFreePeriods({ dates, from, to })).cleaner);
+        onAdd={async (body) => {
+          onChange((await api.addFreePeriods(body)).cleaner);
           successFeedback();
         }}
         onRemove={async (id) => onChange((await api.removeFreePeriod(id)).cleaner)}

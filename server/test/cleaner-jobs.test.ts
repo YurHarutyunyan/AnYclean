@@ -108,17 +108,19 @@ describe("a cleaner's jobs in the app", () => {
     assert.equal(push.sent.find((m) => m.to === CLEANER_PHONE && m.title === 'New job')!.data.url, '/cleaner');
   });
 
-  it("hears when her job is cancelled, and can't move a job she declined", async () => {
+  it("sends the order back to searching when she can't come, and she is not told about it again", async () => {
     const client = await signUp('091000001', 'Lilit');
     const anna = await cleaner('091000002', 'Anna', CLEANER_PHONE);
     const first = (await call('POST', '/orders', client, order)).json.id as number;
     assignCleaner(db, first, anna.id);
-    await call('POST', `/cleaner/jobs/${first}/answer`, anna.token, { answer: 'declined' });
+    const answered = await call('POST', `/cleaner/jobs/${first}/answer`, anna.token, { answer: 'declined' });
+    assert.equal(answered.status, 200);
     const moved = await call('POST', `/cleaner/jobs/${first}/status`, anna.token, { to: 'on_the_way' });
-    assert.deepEqual([moved.status, moved.json.error], [409, 'job_declined']);
+    assert.deepEqual([moved.status, moved.json.error], [404, 'not_found']);
+    assert.equal((await call('GET', `/orders/${first}`, client)).json.status, 'searching');
     await call('POST', `/orders/${first}/cancel`, client);
     await pushIdle(db);
-    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Havaqarar', 'New job', 'Job cancelled']);
+    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Havaqarar', 'New job']);
   });
 
   it('hears when the dispatcher gives her job to someone else', async () => {

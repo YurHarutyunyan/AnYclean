@@ -7,7 +7,7 @@ import type { JobOffer } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { JOB_COLUMNS, type JobRow, toJob } from './cleanerJobs';
-import { assignCleaner, getRow, jobWindow, listCleaners, withdrawOffers } from './orders';
+import { addEvent, assignCleaner, getRow, jobWindow, listCleaners, withdrawOffers } from './orders';
 import { notifyCleaner } from './push';
 import { cleanerIsFree } from './slots';
 
@@ -91,6 +91,47 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
   if (!id) return null;
   notifyCleaner(db, id.cleanerId, orderId, 'job_offer');
   return id.offerId;
+}
+
+/**
+ * The assigned cleaner can't come: the order goes back to searching and a new round of offers starts, without her.
+ * The history says so, and the panel flags the order (ordersNeedingManualAssignment).
+ */
+export function returnToDispatch(db: DB, orderId: number, now = Date.now()) {
+  db.transaction(() => {
+    const r = getRow(db, orderId);
+    if (r.status !== 'assigned' || r.cleaner_id === null) throw new HttpError(409, 'invalid_transition');
+    const c = db.prepare('SELECT name, home_lat, home_lng FROM cleaners WHERE id = ?').get(r.cleaner_id) as {
+      name: string;
+      home_lat: number | null;
+      home_lng: number | null;
+    };
+    db.prepare(
+      "UPDATE orders SET status = 'searching', cleaner_id = NULL, cleaner_confirmation = NULL, reminder_sent_at = NULL, dispatch_round = dispatch_round + 1, dispatch_ended = NULL WHERE id = ?",
+    ).run(orderId);
+    withdrawOffers(db, orderId);
+    addEvent(db, orderId, 'searching', { kind: 'cleaner_declined', detail: c.name });
+    // She counts as having declined this round, so she isn't offered the same order again.
+    const km =
+      c.home_lat !== null && c.home_lng !== null && r.latitude !== null && r.longitude !== null
+        ? distanceKm({ lat: c.home_lat, lng: c.home_lng }, { lat: r.latitude, lng: r.longitude })
+        : 0;
+    db.prepare(
+      `INSERT INTO job_offers (order_id, cleaner_id, round, distance_km, radius_km, offered_at, expires_at, status, answered_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'declined', ?)`,
+    ).run(
+      orderId,
+      r.cleaner_id,
+      r.dispatch_round + 1,
+      Math.round(km * 10) / 10,
+      RADIUS_STEPS_KM.find((s) => km <= s) ?? RADIUS_STEPS_KM[RADIUS_STEPS_KM.length - 1],
+      now,
+      now,
+      now,
+    );
+  })();
+  const r = getRow(db, orderId);
+  if (r.payment_method !== 'card' || r.payment_status === 'paid') offerNext(db, orderId, now);
 }
 
 /** Offers waiting for an answer from a cleaner who can no longer take the job are taken back and passed on. */

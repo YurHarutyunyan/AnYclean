@@ -98,13 +98,14 @@ function ownJob(db: DB, userId: number, orderId: number): JobRow {
 const jobOf = (db: DB, userId: number, orderId: number) => toJob(ownJob(db, userId, orderId));
 
 /**
- * Her answer to an assigned job, as with the SMS reply 1/2. Declining leaves the job with her until the dispatcher
- * reassigns it (the panel shows the answer).
+ * Her answer to an assigned job, as with the SMS reply 1/2. Declining ("can't come") sends the order back to
+ * automatic dispatch without her and flags it in the panel.
  */
 export function answerOwnJob(db: DB, userId: number, orderId: number, answer: Exclude<JobConfirmation, 'pending'>) {
-  ownJob(db, userId, orderId);
+  const job = ownJob(db, userId, orderId);
   setConfirmation(db, orderId, answer);
-  return jobOf(db, userId, orderId);
+  // Declining sends the order back to dispatch, so it is no longer hers: she gets the job as it was.
+  return answer === 'declined' ? toJob({ ...job, cleaner_confirmation: 'declined' }) : jobOf(db, userId, orderId);
 }
 
 /**

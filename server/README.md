@@ -124,7 +124,7 @@ those finished in the last 3 days): time, address, district, pin, job and the ca
 name, phone or notes. She answers like the SMS 1/2 (`POST /cleaner/jobs/:id/answer` with `confirmed` or
 `declined`) and moves the job along (`POST /cleaner/jobs/:id/status` with `on_the_way`, `in_progress`, `done`):
 the same status changes as the panel's, so the client's screen and pushes follow, and the history marks them
-"by the cleaner". Going on the way confirms the job; a declined job can't move. Pushes reach a cleaner with the
+"by the cleaner". Going on the way confirms the job; answering `declined` (also SMS reply 2, or "Mark declined" in the panel) sends the order back to searching: a new round of offers without her, the history says why, and the panel banner lists it. Pushes reach a cleaner with the
 app when a job is assigned, moved, cancelled or given to someone else, and an applicant when she is approved or
 rejected (`notifyOrder`, `notifyCleaner`, `notifyApplicant` in `services/push.ts`). Still to come: pay by the
 timer and automatic dispatch (BACKLOG.md H10, H11).

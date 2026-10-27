@@ -133,7 +133,8 @@ export type OrderSummary = {
  * or null for "as soon as possible"), `late_cancel` (cancelled less than FREE_CANCEL_HOURS before the start),
  * `repeat` (created by a repeat booking), `repeat_no_capacity` (created by a repeat although no cleaner was free),
  * `by_cleaner` (the cleaner moved her job along in the app: on the way, started, finished), `offer_accepted` (she
- * took an automatic offer; `detail` is the distance in km).
+ * took an automatic offer; `detail` is the distance in km), `cleaner_declined` (the assigned cleaner can't come;
+ * the order went back to searching; `detail` is her name).
  */
 export const EVENT_KINDS = [
   'rescheduled',
@@ -142,6 +143,7 @@ export const EVENT_KINDS = [
   'repeat_no_capacity',
   'by_cleaner',
   'offer_accepted',
+  'cleaner_declined',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 

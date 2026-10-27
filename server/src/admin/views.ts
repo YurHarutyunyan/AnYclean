@@ -146,6 +146,7 @@ const eventLabel = (e: OrderEvent) => {
     return `Moved by the client from ${when(e.detail)}: ${result}`;
   }
   if (e.kind === 'offer_accepted') return `Assigned automatically: she accepted the offer (${e.detail} km away)`;
+  if (e.kind === 'cleaner_declined') return `${e.detail ?? 'The cleaner'} can't come: the order is being offered again`;
   if (e.kind === 'by_cleaner') return `${STATUS_LABELS[e.status]} (by the cleaner, in the app)`;
   if (e.kind === 'late_cancel') return `Cancelled by the client less than ${FREE_CANCEL_HOURS} h before`;
   if (e.kind === 'repeat' || e.kind === 'repeat_no_capacity') {
@@ -301,14 +302,16 @@ export function ordersPage(
       ${
         manual.length
           ? html`<div class="card" style="border-color:var(--warn)">
-              <strong class="busy">${manual.length} ${manual.length === 1 ? 'order needs' : 'orders need'} a cleaner by hand</strong>
-              <span class="muted">(nobody free within 25 km took it)</span>
+              <strong class="busy">${manual.length} ${manual.length === 1 ? 'order needs' : 'orders need'} a dispatcher</strong>
               <ul>
                 ${manual.map(
                   (o) =>
                     html`<li>
                       <a href="/admin/orders/${o.id}">#${o.id}</a> ${when(o.scheduledAt)} · ${o.address} ·
-                      <a href="tel:${o.clientPhone}">${o.clientPhone}</a>
+                      <a href="tel:${o.clientPhone}">${o.clientPhone}</a> ·
+                      <span class="busy"
+                        >${o.cleanerCancelled ? "the cleaner can't come" : 'nobody free within 25 km took it'}</span
+                      >
                     </li>`,
                 )}
               </ul>
@@ -381,6 +384,7 @@ export function ordersPage(
                       ${o.lateChange === 'cancelled' ? html`<div class="busy">Late cancellation</div>` : ''}
                       ${o.lateChange === 'moved' ? html`<div class="busy">Moved late</div>` : ''}
                       ${o.dispatchEnded ? html`<div class="busy">Needs a cleaner by hand</div>` : ''}
+                      ${o.cleanerCancelled ? html`<div class="busy">Cleaner can't come</div>` : ''}
                       ${o.repeatNoCapacity && o.status === 'searching' ? html`<div class="busy">Repeat: no free cleaner</div>` : ''}
                       ${o.repeatId !== null ? html`<div class="muted">Repeat booking</div>` : ''}
                     </td>

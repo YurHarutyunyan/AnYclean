@@ -321,19 +321,51 @@ describe('automatic dispatch', () => {
       assert.equal(await status(), false);
       const { get } = await signedIn(app);
       const orders = async () => (await get('/admin')).text();
-      assert.ok(!(await orders()).includes('by hand'));
+      assert.ok(!(await orders()).includes('need a dispatcher'));
       for (const c of [anna, mariam]) {
         const [o] = await offers(c.token);
         await call('POST', `/cleaner/offers/${o.offerId}/decline`, c.token);
       }
       assert.equal(await status(), true);
       const html = await orders();
-      assert.ok(html.includes('1 order needs a cleaner by hand'));
+      assert.ok(html.includes('1 order needs a dispatcher'));
       assert.ok(html.includes(`/admin/orders/${id}`));
       // Assigning by hand clears it.
       assignCleaner(db, id, anna.id);
       assert.equal(await status(), false);
-      assert.ok(!(await orders()).includes('by hand'));
+      assert.ok(!(await orders()).includes('need a dispatcher'));
+    });
+
+    it("sends the order back to dispatch when the assigned cleaner can't come", async () => {
+      const { anna, mariam, client, id } = await setup();
+      const [offer] = await offers(anna.token);
+      assert.equal((await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token)).status, 200);
+      const jobs = async () => (await call('GET', '/cleaner/jobs', anna.token)).json.jobs as { id: number }[];
+      assert.equal((await jobs()).length, 1);
+
+      const res = await call('POST', `/cleaner/jobs/${id}/answer`, anna.token, { answer: 'declined' });
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      // Back to searching, no longer hers, offered to Mariam but not to Anna again.
+      const row = db.prepare('SELECT status, cleaner_id, dispatch_round FROM orders WHERE id = ?').get(id);
+      assert.deepEqual(row, { status: 'searching', cleaner_id: null, dispatch_round: 2 });
+      assert.deepEqual(await jobs(), []);
+      assert.equal((await offers(mariam.token)).length, 1);
+      assert.deepEqual(await offers(anna.token), []);
+      assert.equal((await call('GET', `/orders/${id}`, client)).json.status, 'searching');
+
+      // The dispatcher sees it flagged, and the history says why.
+      const { get } = await signedIn(app);
+      const html = await (await get('/admin')).text();
+      assert.ok(html.includes('1 order needs a dispatcher') && /the cleaner can(&#39;|')t come/.test(html));
+      assert.ok((await (await get(`/admin/orders/${id}`)).text()).includes('Anna can'));
+
+      // Nobody else takes it: she is never asked again, the round ends, the dispatcher assigns by hand.
+      const [m] = await offers(mariam.token);
+      await call('POST', `/cleaner/offers/${m.offerId}/decline`, mariam.token);
+      assert.deepEqual(offeredTo(id).filter((o) => o.name === 'Anna').map((o) => o.status), ['accepted', 'declined']);
+      assert.ok(ended(id));
+      assignCleaner(db, id, mariam.id);
+      assert.ok(!(await (await get('/admin')).text()).includes('need a dispatcher'));
     });
 
     it('picks up a round a restart left without an open offer', async () => {

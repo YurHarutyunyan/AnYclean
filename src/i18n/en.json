@@ -467,7 +467,7 @@
     },
     "collectCash": "Collect {{amount}} in cash at the end",
     "paidByCard": "Paid by card: nothing to collect",
-    "declinedNote": "You said you can't come. The office will give it to someone else.",
+    "declinedNote": "You said you can't come. The job is taken off you and offered to someone else.",
     "confirm": "Confirm",
     "cantCome": "Can't come",
     "step": {

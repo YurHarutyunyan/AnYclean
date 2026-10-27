@@ -42,7 +42,7 @@ async function call(method: string, path: string, token: string | null, body?: u
 let phones = 0;
 async function signUp(name: string, pushToken?: string) {
   const phone = `0910000${String(++phones).padStart(2, '0')}`;
-  const res = await call('POST', '/auth/password/login', null, { phone, password: 'secret-pass', name });
+  const res = await call('POST', '/auth/password/register', null, { phone, password: 'secret-pass', name });
   const token = res.json.token as string;
   if (pushToken) await call('POST', '/push/tokens', token, { token: pushToken, language: 'en' });
   return token;

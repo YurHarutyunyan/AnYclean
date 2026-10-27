@@ -11,7 +11,7 @@ let db: DB;
 let app: ReturnType<typeof createApp>;
 
 const login = async (password: string, name?: string) => {
-  const res = await app.request('/auth/password/login', {
+  const res = await app.request(name ? '/auth/password/register' : '/auth/password/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone: '091123456', password, name }),

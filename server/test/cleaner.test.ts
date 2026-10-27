@@ -53,8 +53,8 @@ async function verify(token: string) {
 }
 
 async function signUp(phone = '091123456', name = 'Anna') {
-  const res = await call('POST', '/auth/password/login', { phone, password: 'secret-pass', name });
-  assert.equal(res.status, 200);
+  const res = await call('POST', '/auth/password/register', { phone, password: 'secret-pass', name });
+  assert.equal(res.status, 201);
   return res.json.token as string;
 }
 

@@ -38,11 +38,16 @@
     "consent": "By continuing you agree to the <terms>Terms</terms> and <privacy>Privacy policy</privacy>.",
     "usePassword": "Sign in with password",
     "useCode": "Sign in with a Telegram code",
-    "passwordSubtitle": "Enter your number and password. New here? Choose a password to create an account.",
+    "passwordSubtitle": "Enter your number and the password of your account.",
     "password": "Password",
     "passwordHint_one": "At least {{count}} character",
     "passwordHint_other": "At least {{count}} characters",
-    "continue": "Continue"
+    "createWithPassword": "Create an account",
+    "registerTitle": "Create an account",
+    "registerSubtitle": "Your name, phone number and a password. No Telegram needed.",
+    "passwordTitle": "Sign in with password",
+    "signIn": "Sign in",
+    "createThisAccount": "Create an account with this number"
   },
   "home": {
     "hello": "Hello",
@@ -235,7 +240,9 @@
     "verification_incomplete": "Send all verification photos first.",
     "job_declined": "You declined this job. Call the office if you can come after all.",
     "offer_gone": "This job was given to someone else meanwhile.",
-    "offer_expired": "Too late: this offer has run out."
+    "offer_expired": "Too late: this offer has run out.",
+    "no_account": "There is no account with this number yet.",
+    "unknown_route": "This doesn’t work on the server yet. Please try again a little later."
   },
   "account": {
     "title": "Account",

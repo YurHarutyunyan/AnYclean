@@ -16,9 +16,11 @@ Customers sign in with their phone number: the server sends a 6-digit code throu
 [Telegram Gateway API](https://core.telegram.org/gateway) and the app verifies it. A new number is also asked for a name.
 Codes last 5 minutes, can be resent after 60 s (at most 5 per hour and 10 per 24 hours) and lock after 5 wrong attempts.
 One client address can request at most 30 codes an hour (each one is a paid Telegram message).
-Customers without Telegram can use phone + password instead (`POST /auth/password/login`, the same sign-in or
-sign-up flow, `name_required` for a new number). It doesn't prove the phone is theirs, so: a number that signed in
-with a code can't be taken by a password sign-up (`password_not_set`); when a code is entered for an account made with a
+Customers without Telegram can use phone + password instead: "Create an account" (`POST /auth/password/register`
+with name, phone and password; `phone_taken` if the number has an account) and "Sign in with password"
+(`POST /auth/password/login`; `no_account` for an unknown number). It doesn't prove the phone is theirs, so: a
+number that already has an account can't be registered again (`phone_taken`; a code account answers
+`password_not_set` on sign-in); when a code is entered for an account made with a
 password, that password is wiped and its other sessions end (whoever has the phone owns the account). A signed-in
 client sets or changes a password in Account (`POST /auth/password`, at least 8 characters, scrypt hash); their other
 sessions end. A forgotten password: sign in with a code and set a new one. Wrong passwords are limited to 10 an hour

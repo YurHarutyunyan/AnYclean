@@ -121,7 +121,8 @@ export function createApp(
   // No password configured means no dispatcher panel.
   if (adminPassword) app.route('/admin', adminRoutes(adminPassword, { trustProxy, publicUrl, cleanerSharePercent }));
 
-  app.notFound((c) => c.json({ error: 'not_found' }, 404));
+  // An address the server doesn't have (e.g. a newer app on an older server): not a missing order.
+  app.notFound((c) => c.json({ error: 'unknown_route' }, 404));
   app.onError((err, c) => {
     if (err instanceof HttpError) return c.json({ error: err.code }, err.status);
     // Thrown by Hono middleware (password prompt, cross-site check); keep their response.

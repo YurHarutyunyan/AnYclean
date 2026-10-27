@@ -106,11 +106,14 @@ export const api = {
   verifyCode: (body: { phone: string; code: string; name?: string }) =>
     request<AuthResponse>('POST', '/auth/verify', body),
   /**
-   * Signs in with phone + password, or signs up when `name` is given and the phone is new.
-   * A new phone without a name fails with `name_required`; a phone without a password with `password_not_set`.
+   * Signs in with phone + password. Fails with `no_account` for an unknown number, `password_not_set` for an
+   * account that signs in with Telegram codes, `wrong_password`.
    */
-  passwordLogin: (body: { phone: string; password: string; name?: string }) =>
+  passwordLogin: (body: { phone: string; password: string }) =>
     request<AuthResponse>('POST', '/auth/password/login', body),
+  /** Creates an account with name, phone and password. Fails with `phone_taken` if the number has one. */
+  register: (body: { name: string; phone: string; password: string }) =>
+    request<AuthResponse>('POST', '/auth/password/register', body),
   /** Sets or changes the password of the signed-in account; the account's other sessions end. */
   setPassword: (password: string) => request<{ user: User }>('POST', '/auth/password', { password }),
   logout: () => request<void>('POST', '/auth/logout'),

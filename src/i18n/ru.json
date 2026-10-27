@@ -40,13 +40,18 @@
     "consent": "Продолжая, вы соглашаетесь с <terms>Условиями</terms> и <privacy>Политикой конфиденциальности</privacy>.",
     "usePassword": "Войти по паролю",
     "useCode": "Войти по коду из Telegram",
-    "passwordSubtitle": "Введите номер и пароль. Впервые у нас? Придумайте пароль, чтобы создать аккаунт.",
+    "passwordSubtitle": "Введите номер и пароль от аккаунта.",
     "password": "Пароль",
     "passwordHint_one": "Не меньше {{count}} символа",
     "passwordHint_few": "Не меньше {{count}} символов",
     "passwordHint_many": "Не меньше {{count}} символов",
     "passwordHint_other": "Не меньше {{count}} символов",
-    "continue": "Продолжить"
+    "createWithPassword": "Создать аккаунт",
+    "registerTitle": "Создать аккаунт",
+    "registerSubtitle": "Ваше имя, номер телефона и пароль. Telegram не нужен.",
+    "passwordTitle": "Вход по паролю",
+    "signIn": "Войти",
+    "createThisAccount": "Создать аккаунт с этим номером"
   },
   "home": {
     "hello": "Здравствуйте",
@@ -249,7 +254,9 @@
     "verification_incomplete": "Сначала отправьте все фото для проверки.",
     "job_declined": "Вы отказались от этого заказа. Позвоните в офис, если всё же сможете прийти.",
     "offer_gone": "Этот заказ тем временем отдали другому клинеру.",
-    "offer_expired": "Поздно: время на ответ вышло."
+    "offer_expired": "Поздно: время на ответ вышло.",
+    "no_account": "С этим номером аккаунта пока нет.",
+    "unknown_route": "Сервер пока этого не умеет. Попробуйте чуть позже."
   },
   "account": {
     "title": "Аккаунт",

@@ -178,7 +178,12 @@ export function authRoutes(
       const user = db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email = ?`).get(body.email) as
         | UserRow
         | undefined;
-      if (!user) throw new HttpError(404, 'no_account');
+      if (!user) {
+        // Guessing emails counts too, so it can't be used to look for accounts without limit.
+        passwordTriesByIp.add(ip);
+        passwordTriesByEmail.add(body.email);
+        throw new HttpError(404, 'no_account');
+      }
       if (!user.password_hash) throw new HttpError(409, 'password_not_set');
       if (!(await verifyPassword(body.password, user.password_hash))) {
         passwordTriesByIp.add(ip);

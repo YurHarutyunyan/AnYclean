@@ -5,7 +5,11 @@ import { beforeEach, describe, it } from 'node:test';
 import Database from 'better-sqlite3';
 
 import { createApp } from '../src/app';
-import { CODES_PER_IP_PER_HOUR, PASSWORD_TRIES_PER_EMAIL_PER_HOUR } from '../src/routes/auth';
+import {
+  CODES_PER_IP_PER_HOUR,
+  PASSWORD_TRIES_PER_EMAIL_PER_HOUR,
+  PASSWORD_TRIES_PER_IP_PER_HOUR,
+} from '../src/routes/auth';
 import { migrate, openDb, type DB } from '../src/db';
 import {
   addCleaner,
@@ -157,6 +161,23 @@ describe('email + password sign-in', () => {
       assert.equal((await login({ email: 'anna@example.com', password: `wrong-${i}-pass` })).status, 401);
     }
     const res = await login({ email: 'anna@example.com', password: 'secret-pass' });
+    assert.deepEqual([res.status, res.json.error], [429, 'too_many_password_tries']);
+  });
+
+  it('counts attempts for an email with no account toward the per-email limit', async () => {
+    for (let i = 0; i < PASSWORD_TRIES_PER_EMAIL_PER_HOUR; i++) {
+      const res = await login({ email: 'nobody@example.com', password: `wrong-${i}-pass` });
+      assert.deepEqual([res.status, res.json.error], [404, 'no_account']);
+    }
+    const res = await login({ email: 'nobody@example.com', password: 'secret-pass' });
+    assert.deepEqual([res.status, res.json.error], [429, 'too_many_password_tries']);
+  });
+
+  it('counts attempts for emails with no account toward the per-IP limit', async () => {
+    for (let i = 0; i < PASSWORD_TRIES_PER_IP_PER_HOUR; i++) {
+      assert.equal((await login({ email: `nobody${i}@example.com`, password: 'secret-pass' })).status, 404);
+    }
+    const res = await login({ email: 'someone-else@example.com', password: 'secret-pass' });
     assert.deepEqual([res.status, res.json.error], [429, 'too_many_password_tries']);
   });
 });

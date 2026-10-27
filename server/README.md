@@ -16,21 +16,29 @@ Customers sign in with their phone number: the server sends a 6-digit code throu
 [Telegram Gateway API](https://core.telegram.org/gateway) and the app verifies it. A new number is also asked for a name.
 Codes last 5 minutes, can be resent after 60 s (at most 5 per hour and 10 per 24 hours) and lock after 5 wrong attempts.
 One client address can request at most 30 codes an hour (each one is a paid Telegram message).
-Customers without Telegram can use phone + password instead: "Create an account" (`POST /auth/password/register`
-with name, phone and password; `phone_taken` if the number has an account) and "Sign in with password"
-(`POST /auth/password/login`; `no_account` for an unknown number). It doesn't prove the phone is theirs, so: a
-number that already has an account can't be registered again (`phone_taken`; a code account answers
-`password_not_set` on sign-in); when a code is entered for an account made with a
-password, that password is wiped and its other sessions end (whoever has the phone owns the account). A signed-in
-client sets or changes a password in Account (`POST /auth/password`, at least 8 characters, scrypt hash); their other
-sessions end. A forgotten password: sign in with a code and set a new one. Wrong passwords are limited to 10 an hour
-per number and 30 an hour (with password sign-ups) per client address, in memory.
+Customers without Telegram use email + password instead: "Create an account" (`POST /auth/password/register` with
+name, email, phone and password; the phone stays as the contact number the cleaner and dispatcher call; `email_taken`
+and `phone_taken`) and "Sign in with password" (`POST /auth/password/login` with email + password; `no_account`,
+`password_not_set` for an account that only has Telegram codes). A password sign-up doesn't prove the phone, so a
+number that already has an account can't be registered again, and when its owner enters a Telegram code for it, the
+password, the email and the other sessions of that account are wiped. A signed-in client sets or changes the
+password (and the email, if none yet) in Account (`POST /auth/password`, at least 8 characters, scrypt hash); their
+other sessions end. Wrong passwords are limited to 10 an hour per email and 30 an hour (with sign-ups) per client
+address, in memory.
+
+**Forgot password.** `POST /auth/password/forgot` emails a 6-digit code (valid 15 minutes, one a minute, five an hour
+per email, 5 wrong tries) to an email that has a password; the answer is the same for any valid email, and sends and
+limits are silent too, so nobody can find out who has an account. `POST /auth/password/reset` with the code sets a new
+password, ends every session and signs in. Mail goes through Resend's HTTP API: set `RESEND_API_KEY` and `EMAIL_FROM`
+(an address on a domain verified in Resend); without them the code is printed in the log (and shown in the app in test
+mode). Accounts with only Telegram codes can't reset: they sign in with a code.
 Sessions end 180 days after sign-in. The database stores only a SHA-256 hash of each session token.
 A client can have at most 5 open orders (not done or cancelled) and 30 photos per order.
 
 | Variable | Meaning |
 | --- | --- |
 | `TELEGRAM_GATEWAY_TOKEN` | Token from gateway.telegram.org. Without it codes are only printed in the server log. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Resend API key and a verified sender address, e.g. `Havaqarar <no-reply@havaqarar.am>`. Without them password reset codes are only printed in the server log. |
 | `SHOW_CODES=1` | Test mode: also return the code to the app (ignored when a Telegram token is set). |
 | `TRUST_PROXY=1` | Behind a reverse proxy or tunnel: take the client address from `X-Forwarded-For` (for the per-address limit). |
 

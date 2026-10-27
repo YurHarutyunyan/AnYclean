@@ -47,6 +47,7 @@ In `.env` fill in at least:
 | `ADMIN_PASSWORD` | switches the panel on and is the first login (`admin`), 16+ characters: run `openssl rand -hex 16` and paste the result |
 | `CLEANER_SHARE_PERCENT` | the cleaners' share of each order total on the earnings page (default 50) |
 | `TELEGRAM_GATEWAY_TOKEN` | the token from gateway.telegram.org (without it nobody can sign in) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | from resend.com: an API key, and a sender such as `Havaqarar <no-reply@your-domain>` on a domain you verified there (without them nobody can reset a forgotten password) |
 | `LITESTREAM_*` | the bucket, endpoint and keys from step 1 |
 | `SENTRY_DSN` | optional, see "Error tracking and uptime" |
 | `PHOTOS_S3_*` | optional, see "Photos in a bucket" |

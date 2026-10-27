@@ -218,6 +218,7 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | H12 | Cleaner's home pin ("where you start from"), needed to apply | developer | done |
 | H13 | Order form: "Use my current location"; the map also finds the town (saved on the order) | developer | done |
 | H14 | Live cleaner location while on duty, for dispatch (instead of the home pin) | developer | todo (owner chose the home pin for now) |
+| H16 | Sign-in without Telegram by email + password; forgot password by an emailed code (Resend) | developer, security | done (owner: Resend account + verified sender domain for real emails) |
 | H15 | Client sees the cleaner on the way: map + estimated minutes; her phone shares location in the background | developer | done |
 
 **H notes.** Details are in `server/README.md` (Sign-in; Cleaners: "Cleaners in the app", "Verification").

@@ -18,7 +18,7 @@ jest.mock('@/components/Icon', () => ({ Icon: () => null }));
 jest.mock('@/lib/haptics', () => ({ selectionFeedback: jest.fn(), successFeedback: jest.fn() }));
 jest.mock('@/lib/api', () => ({
   ...jest.requireActual('@/lib/api'),
-  api: { uploadCleanerDocument: jest.fn(), setKit: jest.fn() },
+  api: { uploadCleanerDocument: jest.fn(), setKit: jest.fn(), submitApplication: jest.fn() },
 }));
 
 const mocked = api as unknown as Record<string, jest.Mock>;
@@ -26,6 +26,7 @@ const picker = ImagePicker as unknown as Record<string, jest.Mock>;
 
 const cleaner = (over: Partial<CleanerSelf> = {}): CleanerSelf => ({
   status: 'pending',
+  submitted: true,
   active: true,
   onDuty: false,
   districts: [],
@@ -122,5 +123,49 @@ describe('cleaner verification', () => {
     const done = cleaner({ documents: ['selfie', 'id_front', 'kit'] });
     const screen = await render(<CleanerVerification cleaner={done} onChange={jest.fn()} />);
     expect(screen.text()).toContain('verify.complete');
+  });
+
+  describe('as a draft application', () => {
+    const SUBMIT = 'verify.submit';
+    const draft = (documents: CleanerSelf['documents'] = []) => cleaner({ submitted: false, documents });
+
+    it('asks for the selfie and the ID only, with the submit button disabled and what is missing', async () => {
+      const screen = await render(<CleanerVerification cleaner={draft()} onChange={jest.fn()} />);
+      expect(screen.has(SELFIE)).toBe(true);
+      expect(screen.has('verify.take: verify.idFront')).toBe(true);
+      expect(screen.has('verify.take: verify.kitPhoto')).toBe(false);
+      expect(screen.isDisabled(SUBMIT)).toBe(true);
+      expect(screen.text()).toContain('verify.missingBoth');
+    });
+
+    it('names the one photo still missing', async () => {
+      const a = await render(<CleanerVerification cleaner={draft(['selfie'])} onChange={jest.fn()} />);
+      expect(a.text()).toContain('verify.missingId');
+      expect(a.isDisabled(SUBMIT)).toBe(true);
+      const b = await render(<CleanerVerification cleaner={draft(['id_front', 'id_back'])} onChange={jest.fn()} />);
+      expect(b.text()).toContain('verify.missingSelfie');
+      expect(b.isDisabled(SUBMIT)).toBe(true);
+    });
+
+    it('enables submit with both photos and sends the application', async () => {
+      const onChange = jest.fn();
+      const sent = cleaner({ submitted: true, documents: ['selfie', 'id_front'] });
+      mocked.submitApplication.mockResolvedValue({ cleaner: sent });
+      const screen = await render(<CleanerVerification cleaner={draft(['selfie', 'id_front'])} onChange={onChange} />);
+      expect(screen.isDisabled(SUBMIT)).toBe(false);
+      expect(screen.text()).toContain('verify.submitReady');
+      await screen.press(SUBMIT);
+      expect(mocked.submitApplication).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith(sent);
+    });
+
+    it('shows why the server refused to submit and keeps the draft', async () => {
+      mocked.submitApplication.mockRejectedValue(new ApiError('selfie_required', 409));
+      const onChange = jest.fn();
+      const screen = await render(<CleanerVerification cleaner={draft(['selfie', 'id_front'])} onChange={onChange} />);
+      await screen.press(SUBMIT);
+      expect(screen.text()).toContain('errors.selfie_required');
+      expect(onChange).not.toHaveBeenCalled();
+    });
   });
 });

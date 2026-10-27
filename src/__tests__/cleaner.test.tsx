@@ -23,7 +23,12 @@ jest.mock('@/lib/haptics', () => ({
 }));
 // The jobs and verification sections have their own tests.
 jest.mock('@/components/CleanerJobs', () => ({ CleanerJobs: () => null }));
-jest.mock('@/components/CleanerVerification', () => ({ CleanerVerification: () => null }));
+jest.mock('@/components/CleanerVerification', () => ({
+  CleanerVerification: ({ cleaner }: { cleaner: { submitted: boolean } }) => {
+    const { Text } = jest.requireActual('react-native');
+    return <Text>{cleaner.submitted ? 'verification:submitted' : 'verification:draft'}</Text>;
+  },
+}));
 jest.mock('@/store/authStore', () => ({
   useAuth: (select: (s: object) => unknown) => select({ user: { phone: '+37491123456' } }),
 }));
@@ -44,6 +49,7 @@ const mocked = api as unknown as Record<string, jest.Mock>;
 
 const cleaner = (over: Partial<CleanerSelf> = {}): CleanerSelf => ({
   status: 'approved',
+  submitted: true,
   active: true,
   onDuty: false,
   districts: [],
@@ -84,7 +90,7 @@ describe('cleaner screen: applying', () => {
   });
 
   it('sends the application with the home, areas and trimmed text, then shows it as pending', async () => {
-    mocked.applyAsCleaner.mockResolvedValue({ cleaner: cleaner({ status: 'pending' }) });
+    mocked.applyAsCleaner.mockResolvedValue({ cleaner: cleaner({ status: 'pending', submitted: false }) });
     usePickedPlace.setState({ home: place });
     const screen = await render(<CleanerScreen />);
     await screen.pressText('cleaner.wholeYerevan');
@@ -95,7 +101,10 @@ describe('cleaner screen: applying', () => {
       home: { location: place.location, address: 'Abovyan 1' },
       about: 'Five years of experience',
     });
-    expect(screen.text()).toContain('cleaner.pendingTitle');
+    // Saved as a draft: the selfie and ID step comes next, it is not "sent" yet.
+    expect(screen.text()).toContain('cleaner.draftTitle');
+    expect(screen.text()).toContain('verification:draft');
+    expect(screen.text()).not.toContain('cleaner.pendingTitle');
     expect(usePickedPlace.getState().home).toBeNull();
   });
 
@@ -118,6 +127,14 @@ describe('cleaner screen: applying', () => {
 
 describe('cleaner screen: working', () => {
   beforeEach(() => mocked.cleaner.mockResolvedValue({ cleaner: cleaner() }));
+
+  it('resumes a half-finished draft at the photos step', async () => {
+    mocked.cleaner.mockResolvedValue({ cleaner: cleaner({ status: 'pending', submitted: false, documents: ['selfie'] }) });
+    const screen = await render(<CleanerScreen />);
+    expect(screen.text()).toContain('cleaner.draftTitle');
+    expect(screen.text()).toContain('verification:draft');
+    expect(screen.has('cleaner.readyForDuty')).toBe(false);
+  });
 
   it('shows pending applications without the duty switch', async () => {
     mocked.cleaner.mockResolvedValue({ cleaner: cleaner({ status: 'pending' }) });

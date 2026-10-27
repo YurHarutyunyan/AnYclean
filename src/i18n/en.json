@@ -250,7 +250,9 @@
     "invalid_email": "Enter a valid email address",
     "email_taken": "This email already has an account. Sign in instead.",
     "email_required": "Enter your email",
-    "email_send_failed": "Couldn’t send the email. Please try again in a moment."
+    "email_send_failed": "Couldn’t send the email. Please try again in a moment.",
+    "selfie_required": "Take your selfie before sending the application.",
+    "id_required": "Take a photo of your ID before sending the application."
   },
   "account": {
     "title": "Account",
@@ -372,7 +374,7 @@
     "applyText": "Tell us where you can work. We'll call you to get to know you. Then add the days and hours you're free; once approved, you get jobs in those times.",
     "about": "About you (optional)",
     "aboutHint": "Experience, languages, anything we should know.",
-    "apply": "Send application",
+    "apply": "Continue",
     "rejected": "We couldn't take your last application. You can send a new one.",
     "pendingTitle": "Application sent",
     "pendingText": "We'll check your photos and call you at {{phone}}. Meanwhile, add the days and hours you're free below.",
@@ -405,7 +407,9 @@
     "homePinned": "Pin set on the map",
     "homeChange": "Tap to change",
     "homeRequired": "Set where you start from on the map.",
-    "homeNeeded": "Set this to get job offers."
+    "homeNeeded": "Set this to get job offers.",
+    "draftTitle": "Almost done: send your application",
+    "draftText": "Your details are saved. Take a selfie and a photo of your ID, then send the application. We only see it once you send it."
   },
   "verify": {
     "title": "Verification",
@@ -426,7 +430,12 @@
     "sent": "Sent",
     "notYet": "Not yet",
     "take": "Take",
-    "retake": "Retake"
+    "retake": "Retake",
+    "submit": "Submit application",
+    "missingSelfie": "Still needed: your selfie.",
+    "missingId": "Still needed: a photo of your ID.",
+    "missingBoth": "Still needed: your selfie and a photo of your ID.",
+    "submitReady": "Selfie and ID are ready. Send the application."
   },
   "kit": {
     "caddy": "Cleaning caddy and shoulder bag",

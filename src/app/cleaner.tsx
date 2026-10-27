@@ -203,12 +203,14 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
         </Card>
       ) : (
         <Card style={styles.intro}>
-          <IconBadge name="clock" />
+          <IconBadge name={cleaner.submitted ? 'clock' : 'camera'} />
           <View style={styles.flex}>
             <Text style={styles.introTitle} accessibilityRole="header">
-              {t('cleaner.pendingTitle')}
+              {t(cleaner.submitted ? 'cleaner.pendingTitle' : 'cleaner.draftTitle')}
             </Text>
-            <Text style={styles.introText}>{t('cleaner.pendingText', { phone })}</Text>
+            <Text style={styles.introText}>
+              {cleaner.submitted ? t('cleaner.pendingText', { phone }) : t('cleaner.draftText')}
+            </Text>
           </View>
         </Card>
       )}

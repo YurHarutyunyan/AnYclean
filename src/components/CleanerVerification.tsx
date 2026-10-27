@@ -30,9 +30,26 @@ export function CleanerVerification({ cleaner, onChange }: Props) {
   const [permissionDenied, setPermissionDenied] = useState(false);
   const has = (kind: CleanerDocument) => cleaner.documents.includes(kind);
 
-  const steps = [has('selfie'), has('id_front'), has('kit')];
+  // A draft application only needs the selfie and the ID front to be sent in; the kit comes after.
+  const draft = !cleaner.submitted;
+  const steps = draft ? [has('selfie'), has('id_front')] : [has('selfie'), has('id_front'), has('kit')];
   const done = steps.filter(Boolean).length;
-  const complete = REQUIRED_DOCUMENTS.every(has);
+  const complete = !draft && REQUIRED_DOCUMENTS.every(has);
+  const missing = !has('selfie') && !has('id_front') ? 'Both' : !has('selfie') ? 'Selfie' : !has('id_front') ? 'Id' : null;
+  const [sending, setSending] = useState(false);
+
+  const submit = async () => {
+    setError(null);
+    setSending(true);
+    try {
+      onChange((await api.submitApplication()).cleaner);
+      successFeedback();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setSending(false);
+    }
+  };
 
   // Always the camera, never the gallery: the photo is taken now, by her.
   const take = async (kind: CleanerDocument) => {
@@ -105,6 +122,17 @@ export function CleanerVerification({ cleaner, onChange }: Props) {
         {photoButton('id_back', t('verify.idBack'))}
       </Step>
 
+      {draft ? (
+        <View style={styles.submit}>
+          <Text style={styles.submitHint}>{t(missing ? `verify.missing${missing}` : 'verify.submitReady')}</Text>
+          <Button
+            label={t('verify.submit')}
+            onPress={submit}
+            loading={sending}
+            disabled={missing !== null || busy !== null}
+          />
+        </View>
+      ) : (
       <Step n={3} title={t('verify.kitTitle')} text={t('verify.kitText')} done={has('kit')}>
         <View style={styles.kit}>
           {KIT_ITEMS.map((item) => {
@@ -127,6 +155,7 @@ export function CleanerVerification({ cleaner, onChange }: Props) {
         </View>
         {photoButton('kit', t('verify.kitPhoto'))}
       </Step>
+      )}
     </Section>
   );
 }
@@ -230,6 +259,8 @@ const styles = StyleSheet.create({
   photoLabel: { fontSize: font.md, fontWeight: '500', color: colors.text },
   photoStatus: { fontSize: font.sm, color: colors.textMuted, marginTop: 2 },
   takeButton: { minWidth: 112 },
+  submit: { gap: spacing.sm },
+  submitHint: { fontSize: font.sm, lineHeight: 18, color: colors.textMuted },
   kit: { gap: 2 },
   kitRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: TOUCH_TARGET },
   box: {

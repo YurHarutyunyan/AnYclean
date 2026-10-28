@@ -48,29 +48,48 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler;
 }
 
+/** How long a request may take before it counts as a network failure; photo uploads get longer. */
+const TIMEOUT_MS = 15_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
-  let res: Response;
+  // A half-open connection never fails by itself: abort it, and treat that like any other network failure.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), isForm ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
   try {
-    res = await fetch(API_URL + path, {
-      method,
-      headers: {
-        Accept: 'application/json',
-        ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new ApiError('network', 0);
+    let res: Response;
+    let data: { error?: string } | null = null;
+    try {
+      res = await fetch(API_URL + path, {
+        method,
+        headers: {
+          Accept: 'application/json',
+          ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
+      });
+      if (res.status !== 204) {
+        data = await res.json().catch(() => {
+          // The timeout can strike while the body is still arriving.
+          if (controller.signal.aborted) throw new Error('timeout');
+          return null;
+        });
+      }
+    } catch {
+      throw new ApiError('network', 0);
+    }
+    if (res.status === 204) return undefined as T;
+    if (!res.ok) {
+      if (res.status === 401 && token) onUnauthorized?.();
+      throw new ApiError(data?.error ?? 'server_error', res.status);
+    }
+    return data as T;
+  } finally {
+    clearTimeout(timer);
   }
-  if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    if (res.status === 401 && token) onUnauthorized?.();
-    throw new ApiError(data?.error ?? 'server_error', res.status);
-  }
-  return data as T;
 }
 
 /** A multipart form with the photo as `photo`, and any extra text fields. */

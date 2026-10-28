@@ -1,5 +1,5 @@
 // Repeat bookings: the same cleaning every week or every 2 weeks, created ahead by the server's scheduler.
-import { MIN_LEAD_HOURS } from '../../../shared/booking';
+import { DAY_MS, HOUR_MS, MIN_LEAD_HOURS } from '../../../shared/booking';
 import type { District } from '../../../shared/districts';
 import { REPEAT_CREATE_DAYS_AHEAD, type RepeatEvery } from '../../../shared/policy';
 import { type ApartmentSize, calculatePrice } from '../../../shared/pricing';
@@ -11,9 +11,7 @@ import { startDispatch } from './dispatch';
 import { notifyOrder } from './push';
 import { slotAvailable } from './slots';
 
-const DAY_MS = 86_400_000;
 const CASH_NOTE = 'Card payments are off, so this card repeat was created as cash';
-const HOUR_MS = 3_600_000;
 
 type ScheduleRow = {
   id: number;

@@ -1,4 +1,5 @@
 // Reminders to cleaners (the evening before, or as soon as a near job is assigned), by SMS (cleaners don't need an app), and their 1/2 replies.
+import { DAY_MS, YEREVAN_OFFSET_MS } from '../../../shared/booking';
 import { DISTRICT_NAMES, type District } from '../../../shared/districts';
 import { normalizePhone } from '../../../shared/validation';
 import type { DB } from '../db';
@@ -21,8 +22,6 @@ export const SOON_MS = 18 * 3_600_000;
 const STALE_MS = 12 * 3_600_000;
 /** "As soon as possible" orders older than this are left alone (forgotten in the panel, not urgent anymore). */
 const STALE_ASAP_MS = 2 * 86_400_000;
-const YEREVAN_OFFSET_MS = 4 * 3_600_000;
-const DAY_MS = 86_400_000;
 
 const SIZE_HY: Record<string, string> = {
   studio: 'ստուդիա',

@@ -205,20 +205,6 @@ export function expireOffers(db: DB, now = Date.now()): number {
   return due.length;
 }
 
-/**
- * Takes back the offers waiting for this cleaner (she went off duty or was deactivated) and asks the next
- * nearest cleaner for each of those orders.
- */
-export function withdrawCleanerOffers(db: DB, cleanerId: number, now = Date.now()) {
-  const open = db
-    .prepare("SELECT id, order_id FROM job_offers WHERE cleaner_id = ? AND status = 'pending'")
-    .all(cleanerId) as { id: number; order_id: number }[];
-  for (const o of open) {
-    db.prepare("UPDATE job_offers SET status = 'withdrawn' WHERE id = ?").run(o.id);
-    offerNext(db, o.order_id, now);
-  }
-}
-
 function approvedCleanerId(db: DB, userId: number): number {
   const row = db.prepare("SELECT id FROM cleaners WHERE user_id = ? AND status = 'approved'").get(userId) as
     | { id: number }

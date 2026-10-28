@@ -1,5 +1,13 @@
 // Order logic shared by the client API, the dispatcher panel and the dispatcher CLI.
-import { addDays, isTooSoon, slotToISO, TIME_SLOTS, YEREVAN_OFFSET_MS } from '../../../shared/booking';
+import {
+  addDays,
+  BOOKING_DAYS_AHEAD,
+  isTooSoon,
+  slotToISO,
+  TIME_SLOTS,
+  YEREVAN_OFFSET_MS,
+  yerevanDateKey,
+} from '../../../shared/booking';
 import { type District, isDistrict } from '../../../shared/districts';
 import { distanceKm, etaMinutes, POSITION_FRESH_MINUTES } from '../../../shared/geo';
 import { parseGuide, type PhotoGuide } from '../../../shared/guided';
@@ -35,8 +43,6 @@ import { returnToDispatch } from './dispatch';
 import { notifyCleaner, notifyOrder } from './push';
 import { startEta } from './routing';
 
-/** How far ahead an order may be scheduled. */
-const MAX_DAYS_AHEAD = 15;
 export const MAX_PHOTOS_PER_ORDER = 30;
 /** Orders not yet done or cancelled, per client: stops one account flooding the dispatcher (and the photo store). */
 export const MAX_OPEN_ORDERS_PER_CLIENT = 5;
@@ -180,11 +186,13 @@ export function markCancelled(
  */
 export function assertBookableTime(scheduledAt: string, now: Date) {
   const at = new Date(scheduledAt).getTime();
-  if (Number.isNaN(at) || at > now.getTime() + MAX_DAYS_AHEAD * 86_400_000) throw new HttpError(400, 'invalid_time');
+  if (Number.isNaN(at)) throw new HttpError(400, 'invalid_time');
   const local = new Date(at + YEREVAN_OFFSET_MS).toISOString(); // YYYY-MM-DDTHH:MM:SS.sssZ, Yerevan wall clock
   const date = local.slice(0, 10);
   const time = local.slice(11, 16);
-  if (Date.parse(slotToISO(date, time)) !== at || !TIME_SLOTS.includes(time) || isTooSoon(date, time, now)) {
+  // The booking form offers today and the next BOOKING_DAYS_AHEAD - 1 days (Yerevan), so the server accepts those.
+  const tooFar = date > addDays(yerevanDateKey(now), BOOKING_DAYS_AHEAD - 1);
+  if (Date.parse(slotToISO(date, time)) !== at || !TIME_SLOTS.includes(time) || tooFar || isTooSoon(date, time, now)) {
     throw new HttpError(400, 'invalid_time');
   }
 }

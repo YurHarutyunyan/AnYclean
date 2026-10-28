@@ -1,6 +1,6 @@
 // Cleaners in the app: applying to work, verification (selfie, ID, kit), choosing where they work and when they
 // are free, going on and off duty.
-import { addDays, dayStartMs, FREE_TIME_DAYS_AHEAD, isDateKey, yerevanDateKey } from '../../../shared/booking';
+import { addDays, dayStartMs, FREE_TIME_DAYS_AHEAD, HOUR_MS, isDateKey, yerevanDateKey } from '../../../shared/booking';
 import type { District } from '../../../shared/districts';
 import type { PhotoGuide } from '../../../shared/guided';
 import type { KitItem } from '../../../shared/kit';
@@ -21,7 +21,6 @@ import { releaseStaleOffers } from './dispatch';
 import { getCleaner } from './orders';
 import { notifyApplicant } from './push';
 
-const HOUR_MS = 3_600_000;
 /** Free periods kept per cleaner from today on, so one account can't fill the table. */
 export const MAX_FREE_PERIODS = 200;
 

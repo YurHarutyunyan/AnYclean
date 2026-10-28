@@ -112,6 +112,13 @@ describe('bookable times', () => {
     ];
     for (const time of bad) throwsCode(() => order(time), 'invalid_time');
   });
+
+  it('accepts exactly the days the booking form offers: today and the next 13', () => {
+    // NOW is 1 Nov; the form's last day is 14 Nov.
+    order(at('2026-11-14', 18));
+    throwsCode(() => order(at('2026-11-15', 9)), 'invalid_time');
+    throwsCode(() => order(at('2026-11-15', 10)), 'invalid_time');
+  });
 });
 
 describe('rescheduling', () => {

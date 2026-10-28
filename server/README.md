@@ -231,8 +231,8 @@ works before the owner adds cleaners. Once any cleaner exists (even an inactive 
 The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`, `REPEAT_CREATE_DAYS_AHEAD`).
 
 - Start times (`POST /orders`, reschedule) must be one of the booking slots (`TIME_SLOTS` in `shared/booking.ts`,
-  Yerevan time) and at least `MIN_LEAD_HOURS` ahead, else `400 invalid_time`. `scheduledAt: null` is "as soon as
-  possible".
+  Yerevan time), at least `MIN_LEAD_HOURS` ahead and within the days the form offers (today and the next
+  `BOOKING_DAYS_AHEAD - 1`), else `400 invalid_time`. `scheduledAt: null` is "as soon as possible".
 - `POST /orders/:id/reschedule { scheduledAt }` moves an order that is still waiting for a cleaner or assigned, with
   the same capacity rules as booking (`GET /slots?...&exclude=<orderId>` leaves the order itself out, so it doesn't
   hold a cleaner against itself; orders still waiting for a cleaner do hold one each, so the move is refused with

@@ -1,5 +1,6 @@
 // Rules for changing and repeating orders, shared by the app (what it tells the client) and the server (what it
 // records). The owner can change the numbers here.
+import { HOUR_MS } from './booking';
 import type { OrderStatus } from './types';
 
 /** Cancelling (or moving) an order is free until this many hours before it starts. */
@@ -11,8 +12,6 @@ export type RepeatEvery = (typeof REPEAT_EVERY_DAYS)[number];
 
 /** The next order of a repeat is created this many days before its cleaning. */
 export const REPEAT_CREATE_DAYS_AHEAD = 7;
-
-const HOUR_MS = 3_600_000;
 
 /**
  * A change (cancelling or moving) less than FREE_CANCEL_HOURS before the start is "late": still allowed, with no

@@ -135,8 +135,8 @@ const eyesVisible = (f: NonNullable<FaceFrame['face']>) =>
  * `clear`: the same, and both eyes open and seen. `photo`: the same, and not smiling. Poses are judged by `poseOf`.
  */
 export function check(step: FaceStep, frame: FaceFrame): Hint {
-  if (frame.faces === 0 || !frame.face) return 'noFace';
   if (frame.faces > 1) return 'manyFaces';
+  if (frame.faces === 0 || !frame.face) return 'noFace';
   const f = frame.face;
   const placed = placement(f, THRESHOLDS.minSize);
   if (placed !== 'ok') return placed;
@@ -161,8 +161,8 @@ export function poseOf(frame: FaceFrame, wanted: readonly PoseStep[]): PoseStep 
 
 /** What is wrong when no pose is shown: no face, several, or the face too small/far; else 'ok' (keep turning). */
 function poseHint(frame: FaceFrame): Hint {
-  if (frame.faces === 0 || !frame.face) return 'noFace';
   if (frame.faces > 1) return 'manyFaces';
+  if (frame.faces === 0 || !frame.face) return 'noFace';
   return frame.face.size < THRESHOLDS.minPoseSize ? 'tooFar' : 'ok';
 }
 
@@ -223,3 +223,54 @@ export function finish(state: CaptureState, photo: FaceFrame): CaptureState {
 
 /** What the app sends with the selfie when the check passed (see shared/guided.ts). */
 export const guideFields = (state: CaptureState) => ({ guided: '1', steps: state.completed.join(',') });
+
+/** A face as the detector library reports it (the fields used here). */
+export type DetectedFace = {
+  bounds: { x: number; y: number; width: number; height: number };
+  yawAngle: number;
+  pitchAngle: number;
+  rollAngle: number;
+  leftEyeOpenProbability?: number;
+  rightEyeOpenProbability?: number;
+  smilingProbability?: number;
+};
+
+/**
+ * Turns the detector's faces into a FaceFrame. `view` is the size the bounds are measured in (the preview, in points);
+ * without it (a photo read back from a file, whose pixel size and rotation are not known here) only the count, the
+ * angles, the eyes and the smile are checked and the face is taken as well placed.
+ */
+export function toFrame(faces: readonly DetectedFace[], view?: { width: number; height: number }): FaceFrame {
+  const f = faces[0];
+  if (faces.length !== 1 || !f) return { faces: faces.length };
+  const placed = view
+    ? {
+        cx: (f.bounds.x + f.bounds.width / 2) / view.width,
+        cy: (f.bounds.y + f.bounds.height / 2) / view.height,
+        size: f.bounds.width / view.width,
+      }
+    : { cx: OVAL.cx, cy: OVAL.cy, size: (THRESHOLDS.minSize + THRESHOLDS.maxSize) / 2 };
+  return {
+    faces: 1,
+    face: {
+      ...placed,
+      yaw: f.yawAngle,
+      pitch: f.pitchAngle,
+      roll: f.rollAngle,
+      leftEye: f.leftEyeOpenProbability,
+      rightEye: f.rightEyeOpenProbability,
+      smile: f.smilingProbability,
+    },
+  };
+}
+
+/** She wants another final photo: back to the photo step, with a fresh minute. */
+export const retake = (state: CaptureState, now: number): CaptureState => ({
+  ...state,
+  phase: 'running',
+  startedAt: now,
+  completed: state.completed.filter((s) => s !== 'photo'),
+  holding: null,
+  holdSince: null,
+  lastOk: null,
+});

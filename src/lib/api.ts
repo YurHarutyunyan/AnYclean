@@ -73,9 +73,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
-/** A multipart form with the photo as `photo`. */
-async function photoForm(photo: PhotoFile) {
+/** A multipart form with the photo as `photo`, and any extra text fields. */
+async function photoForm(photo: PhotoFile, fields: Record<string, string> = {}) {
   const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
   const type = photo.mimeType ?? 'image/jpeg';
   const name = photo.fileName ?? `photo.${type.split('/')[1] ?? 'jpg'}`;
   if (process.env.EXPO_OS === 'web') {
@@ -93,9 +94,12 @@ async function uploadPhoto(orderId: number, photo: PhotoFile) {
   return request<{ path: string }>('POST', `/orders/${orderId}/photos`, await photoForm(photo));
 }
 
-/** A verification photo while the application waits; sending a kind again replaces it. */
-async function uploadCleanerDocument(kind: CleanerDocument, photo: PhotoFile) {
-  return request<{ cleaner: CleanerSelf }>('PUT', `/cleaner/documents/${kind}`, await photoForm(photo));
+/**
+ * A verification photo while the application waits; sending a kind again replaces it. For the selfie, `how` says
+ * how it was taken (see shared/guided.ts): the guided check's fields, or `{ note }` for a plain photo.
+ */
+async function uploadCleanerDocument(kind: CleanerDocument, photo: PhotoFile, how: Record<string, string> = {}) {
+  return request<{ cleaner: CleanerSelf }>('PUT', `/cleaner/documents/${kind}`, await photoForm(photo, how));
 }
 
 export const api = {

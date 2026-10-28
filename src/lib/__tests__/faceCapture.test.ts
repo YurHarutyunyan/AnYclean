@@ -12,7 +12,9 @@ import {
   poseOf,
   progress,
   shouldCapture,
+  retake,
   start,
+  toFrame,
   THRESHOLDS,
 } from '../faceCapture';
 
@@ -48,6 +50,7 @@ describe('check', () => {
   it('names what is wrong with the face', () => {
     expect(check('face', NONE)).toBe('noFace');
     expect(check('face', { faces: 2, face: straight().face })).toBe('manyFaces');
+    expect(check('face', { faces: 2 })).toBe('manyFaces'); // as toFrame reports several faces: no single face
     expect(check('face', straight({ size: 0.2 }))).toBe('tooFar');
     expect(check('face', straight({ size: 0.95 }))).toBe('tooClose');
     expect(check('face', straight({ cx: 0.8 }))).toBe('offCentre');
@@ -226,5 +229,40 @@ describe('finish', () => {
       expect([s.phase, s.completed]).toEqual(['running', ['face', 'clear', 'left', 'right', 'up', 'down']]);
       expect(currentStep(s)).toBe('photo');
     }
+  });
+});
+
+describe('toFrame', () => {
+  const face = {
+    bounds: { x: 100, y: 200, width: 200, height: 260 },
+    yawAngle: 3,
+    pitchAngle: -2,
+    rollAngle: 1,
+    leftEyeOpenProbability: 0.9,
+    rightEyeOpenProbability: 0.8,
+    smilingProbability: 0.1,
+  };
+
+  it('measures the face against the preview', () => {
+    const frame = toFrame([face], { width: 400, height: 800 });
+    expect(frame.face).toMatchObject({ cx: 0.5, cy: 0.4125, size: 0.5, yaw: 3, pitch: -2, leftEye: 0.9, smile: 0.1 });
+    expect(check('photo', frame)).toBe('ok');
+  });
+
+  it('counts faces, and takes the placement as fine without a preview size', () => {
+    expect(toFrame([])).toEqual({ faces: 0 });
+    expect(toFrame([face, face], { width: 400, height: 800 })).toEqual({ faces: 2 });
+    expect(check('photo', toFrame([face]))).toBe('ok');
+    expect(check('photo', toFrame([{ ...face, leftEyeOpenProbability: undefined }]))).toBe('eyesHidden');
+  });
+});
+
+describe('retake', () => {
+  it('goes back to the photo step with a fresh minute', () => {
+    let [s, t] = toPoses();
+    for (const frame of [LEFT, RIGHT, UP, DOWN, straight()]) [s, t] = feed(s, frame, t, HOLD);
+    s = retake(finish(s, straight()), 90_000);
+    expect([s.phase, currentStep(s), s.startedAt]).toEqual(['running', 'photo', 90_000]);
+    expect(advance(s, NONE, 90_000 + 5000).phase).toBe('running');
   });
 });

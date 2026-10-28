@@ -563,6 +563,20 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
                         </form> `,
                     )}
                   ${
+                    o.status === 'on_the_way'
+                      ? html`<form
+                          class="inline"
+                          method="post"
+                          action="/admin/orders/${o.id}/status"
+                          onsubmit="return confirm('Take order #${o.id} back to assigned?')"
+                        >
+                          <input type="hidden" name="status" value="assigned" /><button class="secondary">
+                            Back to assigned
+                          </button>
+                        </form> `
+                      : ''
+                  }
+                  ${
                     next.includes('cancelled')
                       ? html`<form
                           class="inline"

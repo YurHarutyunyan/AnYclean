@@ -16,6 +16,9 @@ import { setConfirmation, setStatus } from './orders';
 /** Finished jobs stay in her list this long, so she can see what she did lately. */
 export const DONE_JOBS_DAYS = 3;
 
+/** She can set off ("On my way") at most this many hours before the booked time. */
+export const ON_THE_WAY_HOURS = 3;
+
 export type JobRow = {
   id: number;
   status: OrderStatus;
@@ -112,10 +115,20 @@ export function answerOwnJob(db: DB, userId: number, orderId: number, answer: Ex
  * Moves her job one step: on the way, started, finished. The client is told by push, as when the dispatcher does
  * it. Going on the way confirms the job; a job she declined can't move (`job_declined`).
  */
-export function advanceOwnJob(db: DB, userId: number, orderId: number, to: CleanerJobStep): CleanerJob {
+export function advanceOwnJob(
+  db: DB,
+  userId: number,
+  orderId: number,
+  to: CleanerJobStep,
+  now = Date.now(),
+): CleanerJob {
   const job = ownJob(db, userId, orderId);
   if (!ALLOWED_TRANSITIONS[job.status].includes(to)) throw new HttpError(409, 'invalid_transition');
   if (job.cleaner_confirmation === 'declined') throw new HttpError(409, 'job_declined');
+  // A tap days ahead would tell the client "on the way" (and track her) long before the job.
+  if (to === 'on_the_way' && job.scheduled_at && Date.parse(job.scheduled_at) - now > ON_THE_WAY_HOURS * 3_600_000) {
+    throw new HttpError(409, 'too_early');
+  }
   if (to === 'on_the_way' && job.cleaner_confirmation === 'pending') setConfirmation(db, orderId, 'confirmed');
   setStatus(db, orderId, to, null, 'by_cleaner');
   return jobOf(db, userId, orderId);

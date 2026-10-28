@@ -41,6 +41,7 @@ import {
   ordersNeedingManualAssignment,
   setCleanerActive,
   setConfirmation,
+  revertToAssigned,
   setStatus,
   updateCleaner,
   type WeekSchedule,
@@ -85,7 +86,7 @@ const ERRORS: Record<string, string> = {
   too_many_attempts: 'Too many wrong passwords. Try again in 15 minutes.',
 };
 
-const DISPATCH_STATUSES = ['on_the_way', 'in_progress', 'done', 'cancelled'] as const;
+const DISPATCH_STATUSES = ['assigned', 'on_the_way', 'in_progress', 'done', 'cancelled'] as const;
 const COOKIE = 'havaqarar_admin';
 /** Wrong passwords allowed per client address in LOGIN_WINDOW_MS before the login form refuses. */
 export const MAX_LOGIN_FAILURES = 10;
@@ -283,7 +284,9 @@ export function adminRoutes(
         return c.redirect(
           await action(`/admin/orders/${orderId}`, () => {
             if (!to) throw new HttpError(400, 'invalid_input');
-            setStatus(c.var.db, orderId, to, c.var.dispatcher.id);
+            // "Back to assigned" isn't a step along the flow: it undoes an "on the way".
+            if (to === 'assigned') revertToAssigned(c.var.db, orderId, c.var.dispatcher.id);
+            else setStatus(c.var.db, orderId, to, c.var.dispatcher.id);
           }),
           303,
         );

@@ -6,14 +6,19 @@ import type { ApartmentSize } from './pricing';
 export const ORDER_STATUSES = ['searching', 'assigned', 'on_the_way', 'in_progress', 'done', 'cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-/** The happy path, in order. `cancelled` can only follow the first two. */
+/** The happy path, in order. The client can cancel only the first two; the dispatcher until it is done. */
 export const STATUS_FLOW: OrderStatus[] = ['searching', 'assigned', 'on_the_way', 'in_progress', 'done'];
 
+/**
+ * Status changes the dispatcher and the cleaner can make. The cleaner's steps (CLEANER_JOB_STEPS) never include
+ * `cancelled`, and the client's own cancelling is limited to CANCELLABLE. Taking `on_the_way` back to `assigned`
+ * is not here: it is its own panel action (revertToAssigned on the server).
+ */
 export const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   searching: ['assigned', 'cancelled'],
   assigned: ['assigned', 'on_the_way', 'cancelled'],
-  on_the_way: ['in_progress'],
-  in_progress: ['done'],
+  on_the_way: ['in_progress', 'cancelled'],
+  in_progress: ['done', 'cancelled'],
   done: [],
   cancelled: [],
 };

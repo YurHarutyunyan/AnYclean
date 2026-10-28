@@ -71,6 +71,9 @@ moves orders through the statuses, and manages cleaners. It is on only when `ADM
 - **Orders.** Search by address or phone (client's or cleaner's, typed any way) and filter by status, job date
   (Yerevan days), district and cleaner. **Today** shows each cleaner's jobs for a day in time order with address,
   map link and phones, plus that day's orders still without a cleaner.
+  An order that is on the way or in progress can be cancelled by the dispatcher (a no-show, a mis-tap; a paid card
+  order becomes `refund_due`), and an "on the way" can be taken back to assigned ("Back to assigned": the cleaner
+  stays, the client gets no push). The client still cancels only while searching or assigned.
 - **Refunds.** Cancelled card orders that were paid (`refund_due`). After sending the money back through the payment
   provider, "Mark refunded" sets the payment to `refunded` (who and when are kept); the app tells the client.
 - **Cash.** Done cash orders whose money the cleaner still holds, per cleaner; "Cash received from cleaner" records
@@ -142,7 +145,7 @@ those finished in the last 3 days): time, address, district, pin, job and the ca
 name, phone or notes. She answers like the SMS 1/2 (`POST /cleaner/jobs/:id/answer` with `confirmed` or
 `declined`) and moves the job along (`POST /cleaner/jobs/:id/status` with `on_the_way`, `in_progress`, `done`):
 the same status changes as the panel's, so the client's screen and pushes follow, and the history marks them
-"by the cleaner". Going on the way confirms the job; answering `declined` (also SMS reply 2, or "Mark declined" in the panel) sends the order back to searching: a new round of offers without her, the history says why, and the panel banner lists it. Pushes reach a cleaner with the
+"by the cleaner". Going on the way confirms the job, and is refused with `too_early` (409) more than 3 hours before a booked time (the panel isn't limited); answering `declined` (also SMS reply 2, or "Mark declined" in the panel) sends the order back to searching: a new round of offers without her, the history says why, and the panel banner lists it. Pushes reach a cleaner with the
 app when a job is assigned, moved, cancelled or given to someone else, and an applicant when she is approved or
 rejected (`notifyOrder`, `notifyCleaner`, `notifyApplicant` in `services/push.ts`). Still to come: pay by the
 timer and automatic dispatch (BACKLOG.md H10, H11).

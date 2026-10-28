@@ -144,6 +144,23 @@ describe("a cleaner's jobs in the app", () => {
     assert.equal(res.json.job.confirmation, 'confirmed');
   });
 
+  it("won't let her set off many hours before the booked time", async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna');
+    const id = (await call('POST', '/orders', client, order)).json.id as number;
+    assignCleaner(db, id, anna.id);
+    const go = () => call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'on_the_way' });
+    const at = (hours: number) =>
+      db.prepare('UPDATE orders SET scheduled_at = ? WHERE id = ?').run(new Date(Date.now() + hours * 3_600_000).toISOString(), id);
+
+    at(26);
+    const early = await go();
+    assert.deepEqual([early.status, early.json.error], [409, 'too_early']);
+    assert.equal((await call('GET', `/orders/${id}`, client)).json.status, 'assigned');
+    at(2); // within the window (also late jobs, as the time has passed)
+    assert.equal((await go()).json.job.status, 'on_the_way');
+  });
+
   it("keeps other cleaners' jobs and non-cleaners out", async () => {
     const client = await signUp('091000001', 'Lilit');
     const anna = await cleaner('091000002', 'Anna');

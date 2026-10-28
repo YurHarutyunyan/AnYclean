@@ -244,6 +244,7 @@
     "not_pending": "Your application has already been decided.",
     "verification_incomplete": "Send all verification photos first.",
     "job_declined": "You declined this job. Call the office if you can come after all.",
+    "too_early": "Too early to set off. You can tap “I'm on my way” up to 3 hours before the booked time.",
     "offer_gone": "This job was given to someone else meanwhile.",
     "offer_expired": "Too late: this offer has run out.",
     "no_account": "There is no account with this email yet.",

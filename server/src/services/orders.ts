@@ -707,6 +707,20 @@ export function setStatus(
   if (to === 'on_the_way') startEta(db, orderId);
 }
 
+/**
+ * The dispatcher takes an "on the way" back to assigned (a mis-tap, or she hasn't actually left): the cleaner stays,
+ * her position is forgotten, and the history says so. The client is not sent another push.
+ */
+export function revertToAssigned(db: DB, orderId: number, dispatcherId: number | null = null) {
+  const r = getRow(db, orderId);
+  if (r.status !== 'on_the_way') throw new HttpError(409, 'invalid_transition');
+  db.transaction(() => {
+    db.prepare("UPDATE orders SET status = 'assigned' WHERE id = ?").run(orderId);
+    clearCleanerPosition(db, orderId);
+    addEvent(db, orderId, 'assigned', { dispatcherId });
+  })();
+}
+
 /** The dispatcher has sent a cancelled order's card payment back: `refund_due` becomes `refunded`. */
 export function markRefunded(db: DB, orderId: number, dispatcherId: number) {
   getRow(db, orderId);

@@ -1,7 +1,8 @@
-// What the server does every 5 minutes: open card payments, the next orders of repeat bookings, arrival times of cleaners on their way,
+// What the server does every 5 minutes: open card payments, orders nobody paid for or took in time, the next orders of repeat bookings, arrival times of cleaners on their way,
 // cleaner reminders (including about those), and once a day the photo cleanup.
 import type { DB } from './db';
 import type { ErrorReporter } from './services/errorReporting';
+import { expireOrders } from './services/expiry';
 import { runDaily } from './services/jobs';
 import { type PaymentProvider, sweepPayments } from './services/payments';
 import type { PhotoStorage } from './services/photoStorage';
@@ -52,6 +53,11 @@ export function scheduler({
         if (created.length) console.log(`Repeat bookings: created orders ${created.map((id) => `#${id}`).join(', ')}`);
       });
       if (payments) await guarded('payments', () => sweepPayments(db, payments));
+      // After the payment check, so a payment made meanwhile is seen before its order is called unpaid.
+      await guarded('expire-orders', async () => {
+        const closed = expireOrders(db, now);
+        if (closed.length) console.log(`Expired orders: cancelled ${closed.map((id) => `#${id}`).join(', ')}`);
+      });
       await guarded('arrival-times', () => refreshEtas(db, now));
       await guarded('reminders', () => sendReminders(db, notifier, new Date(now)));
       await guarded('photo-cleanup', () =>

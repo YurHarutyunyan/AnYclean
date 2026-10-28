@@ -185,6 +185,13 @@ orders are offered once paid; repeats are offered when created, and a moved orde
 again. Assigning by hand, cancelling or moving an order takes an open offer back. Cleaners added in the panel have
 no home pin and are only assigned by hand.
 
+**Abandoned orders.** The scheduler (every 5 minutes, after the payment check) cancels, with a push to the client and
+the history entry "Cancelled automatically" (`expired`): card orders still unpaid 30 minutes after they were made
+(not the ones a repeat created ahead of time), and orders still searching after their start time has passed (a paid
+card order becomes `refund_due`). Orders whose time has passed are never offered to cleaners, and the panel's
+"Offer again" refuses them (`start_passed`). "As soon as possible" orders have no start time and are left to the
+dispatcher.
+
 **On the way.** From "I'm on my way" until "Start cleaning" the cleaner's phone sends its position
 (`POST /cleaner/position`, at most every 20 s; in the background with the "Always" permission through
 `expo-location` + `expo-task-manager`, otherwise while the app is open). The server keeps only the latest one

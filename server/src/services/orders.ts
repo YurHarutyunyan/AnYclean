@@ -149,12 +149,16 @@ export function addEvent(
 /**
  * Cancels an order. A card payment already taken becomes `refund_due`, so the dispatcher sees it.
  * `late`: the client cancelled less than FREE_CANCEL_HOURS before the start (flagged for the dispatcher).
- * `dispatcherId`: who cancelled it in the panel.
+ * `dispatcherId`: who cancelled it in the panel. `expired`: the server cancelled it (see services/expiry.ts).
  */
 export function markCancelled(
   db: DB,
   orderId: number,
-  { late = false, dispatcherId = null }: { late?: boolean; dispatcherId?: number | null } = {},
+  {
+    late = false,
+    dispatcherId = null,
+    expired = null,
+  }: { late?: boolean; dispatcherId?: number | null; expired?: 'unpaid' | 'no_cleaner' | null } = {},
 ) {
   db.transaction(() => {
     db.prepare(
@@ -165,7 +169,8 @@ export function markCancelled(
     ).run(late ? 1 : 0, orderId);
     withdrawOffers(db, orderId);
     clearCleanerPosition(db, orderId);
-    addEvent(db, orderId, 'cancelled', { dispatcherId, kind: late ? 'late_cancel' : null });
+    if (expired) addEvent(db, orderId, 'cancelled', { kind: 'expired', detail: expired });
+    else addEvent(db, orderId, 'cancelled', { dispatcherId, kind: late ? 'late_cancel' : null });
   })();
 }
 

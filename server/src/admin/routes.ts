@@ -32,6 +32,7 @@ import {
   cleanerOptions,
   getCleaner,
   getDispatchOrder,
+  getRow,
   listApplications,
   listCleaners,
   markCashReceived,
@@ -48,7 +49,7 @@ import {
 } from '../services/orders';
 import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
 import { approveApplication, documentKey, rejectApplication } from '../services/cleanerSelf';
-import { offerHistory, releaseStaleOffers, startDispatch } from '../services/dispatch';
+import { offerHistory, releaseStaleOffers, startDispatch, startHasPassed } from '../services/dispatch';
 import { findClient, setClientPassword } from '../services/clients';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
@@ -67,6 +68,7 @@ import {
 
 const ERRORS: Record<string, string> = {
   invalid_transition: 'That change is not possible from the current status (the page may be out of date).',
+  start_passed: 'The start time of this order has already passed, so it is not offered to cleaners any more.',
   invalid_cleaner: 'That cleaner is inactive or does not exist.',
   invalid_phone: 'Enter an Armenian mobile number, e.g. 091 234567.',
   invalid_input: 'Please fill in all fields.',
@@ -264,8 +266,13 @@ export function adminRoutes(
       // Starts the automatic offers again from the nearest cleaner (after nobody took it, or a pin was added).
       .post('/orders/:id/dispatch', async (c) => {
         const orderId = id(c.req.param('id'));
-        startDispatch(c.var.db, orderId);
-        return c.redirect(`/admin/orders/${orderId}`, 303);
+        return c.redirect(
+          await action(`/admin/orders/${orderId}`, () => {
+            if (startHasPassed(getRow(c.var.db, orderId))) throw new HttpError(409, 'start_passed');
+            startDispatch(c.var.db, orderId);
+          }),
+          303,
+        );
       })
       .post('/orders/:id/assign', async (c) => {
         const orderId = id(c.req.param('id'));

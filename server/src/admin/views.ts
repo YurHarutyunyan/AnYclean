@@ -148,6 +148,11 @@ const eventLabel = (e: OrderEvent) => {
   }
   if (e.kind === 'offer_accepted') return `Assigned automatically: she accepted the offer (${e.detail} km away)`;
   if (e.kind === 'cleaner_declined') return `${e.detail ?? 'The cleaner'} can't come: the order is being offered again`;
+  if (e.kind === 'expired') {
+    return e.detail === 'unpaid'
+      ? 'Cancelled automatically: the card payment was not made in time'
+      : 'Cancelled automatically: no cleaner was found before the start time';
+  }
   if (e.kind === 'by_cleaner') return `${STATUS_LABELS[e.status]} (by the cleaner, in the app)`;
   if (e.kind === 'late_cancel') return `Cancelled by the client less than ${FREE_CANCEL_HOURS} h before`;
   if (e.kind === 'repeat' || e.kind === 'repeat_no_capacity') {

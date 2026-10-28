@@ -148,7 +148,8 @@ export type OrderSummary = {
  * `repeat` (created by a repeat booking), `repeat_no_capacity` (created by a repeat although no cleaner was free),
  * `by_cleaner` (the cleaner moved her job along in the app: on the way, started, finished), `offer_accepted` (she
  * took an automatic offer; `detail` is the distance in km), `cleaner_declined` (the assigned cleaner can't come;
- * the order went back to searching; `detail` is her name).
+ * the order went back to searching; `detail` is her name), `expired` (the server cancelled the order; `detail` is
+ * `unpaid`: a card order not paid in time, or `no_cleaner`: nobody took it before its start time).
  */
 export const EVENT_KINDS = [
   'rescheduled',
@@ -158,6 +159,7 @@ export const EVENT_KINDS = [
   'by_cleaner',
   'offer_accepted',
   'cleaner_declined',
+  'expired',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 

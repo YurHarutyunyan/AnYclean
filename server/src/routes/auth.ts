@@ -185,11 +185,13 @@ export function authRoutes(
         throw new HttpError(404, 'no_account');
       }
       if (!user.password_hash) throw new HttpError(409, 'password_not_set');
-      if (!(await verifyPassword(body.password, user.password_hash))) {
-        passwordTriesByIp.add(ip);
-        passwordTriesByEmail.add(body.email);
-        throw new HttpError(401, 'wrong_password');
-      }
+      // Counted before the (slow) check, so a burst of guesses sent at once can't all pass the limit; a right
+      // password gives the try back.
+      passwordTriesByIp.add(ip);
+      passwordTriesByEmail.add(body.email);
+      if (!(await verifyPassword(body.password, user.password_hash))) throw new HttpError(401, 'wrong_password');
+      passwordTriesByIp.remove(ip);
+      passwordTriesByEmail.remove(body.email);
       const res: AuthResponse = { token: createSession(db, user.id), user: toUser(user) };
       return c.json(res);
     })

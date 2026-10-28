@@ -196,11 +196,13 @@ export function adminRoutes(
         const prev = failures.get(ip);
         const used = prev && now - prev.start < LOGIN_WINDOW_MS ? prev : { start: now, count: 0 };
         if (used.count >= MAX_LOGIN_FAILURES) return c.html(loginPage(ERRORS.too_many_attempts), 429);
+        // Counted before anything slow (reading the form, the password check), so a burst of guesses sent at once
+        // can't all slip past the limit. A right password clears the count below.
+        used.count++;
+        failures.set(ip, used);
         const body = await c.req.parseBody();
         const dispatcher = await authenticate(db, String(body.username ?? ''), String(body.password ?? ''));
         if (!dispatcher) {
-          used.count++;
-          failures.set(ip, used);
           return c.html(loginPage(ERRORS.login_failed, String(body.username ?? '')), 401);
         }
         failures.delete(ip);

@@ -158,6 +158,12 @@ describe('panel logins', () => {
     assert.equal((await login('admin', 'pw')).status, 429);
   });
 
+  it('counts wrong passwords sent at the same moment, not only one after another', async () => {
+    const answers = await Promise.all(Array.from({ length: 40 }, () => login('admin', 'nope')));
+    assert.equal(answers.filter((r) => r.status === 401).length, MAX_LOGIN_FAILURES);
+    assert.equal((await login('admin', 'pw')).status, 429);
+  });
+
   it('logs out and forgets the session', async () => {
     const cookie = await signIn(app);
     const client = panel(app, cookie);

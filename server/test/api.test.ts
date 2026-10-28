@@ -164,6 +164,15 @@ describe('email + password sign-in', () => {
     assert.deepEqual([res.status, res.json.error], [429, 'too_many_password_tries']);
   });
 
+  it('counts wrong passwords sent at the same moment, not only one after another', async () => {
+    await signUp(anna);
+    const answers = await Promise.all(
+      Array.from({ length: 40 }, (_, i) => login({ email: 'anna@example.com', password: `wrong-${i}-pass` })),
+    );
+    assert.equal(answers.filter((r) => r.status === 401).length, PASSWORD_TRIES_PER_EMAIL_PER_HOUR);
+    assert.equal((await login({ email: 'anna@example.com', password: 'secret-pass' })).status, 429);
+  });
+
   it('counts attempts for an email with no account toward the per-email limit', async () => {
     for (let i = 0; i < PASSWORD_TRIES_PER_EMAIL_PER_HOUR; i++) {
       const res = await login({ email: 'nobody@example.com', password: `wrong-${i}-pass` });

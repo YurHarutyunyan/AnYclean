@@ -524,7 +524,7 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
                         ? html`${o.cleanerOnTheWay.distanceKm} km away, about ${o.cleanerOnTheWay.etaMinutes} min ·`
                         : ''}
                       ${mapLink(o.cleanerOnTheWay.location)}
-                      <span class="muted">(updated ${clockFormat.format(new Date(o.cleanerOnTheWay.updatedAt))})</span>
+                      <span class="muted">(${o.cleanerOnTheWay.stale ? 'last seen' : 'updated'} ${clockFormat.format(new Date(o.cleanerOnTheWay.updatedAt))})</span>
                     </dd>`
                 : ''
             }

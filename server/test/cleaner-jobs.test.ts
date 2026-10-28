@@ -201,15 +201,76 @@ describe("the cleaner's position on the way", () => {
     assert.equal((await position(anna.token, 40.2, 44.5)).status, 409);
   });
 
-  it('hides a stale position and refuses one outside Armenia', async () => {
+  it('refuses a position outside Armenia', async () => {
     const client = await signUp('091000001', 'Lilit');
     const anna = await cleaner('091000002', 'Anna');
     const id = (await call('POST', '/orders', client, { ...order, location: { lat: 40.18, lng: 44.51 } })).json.id as number;
     assignCleaner(db, id, anna.id);
     await call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'on_the_way' });
     assert.equal((await position(anna.token, 48.85, 2.35)).json.error, 'invalid_location');
+  });
+
+  it('a fresh position is not flagged stale and has no estimate', async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna');
+    const id = (await call('POST', '/orders', client, { ...order, location: { lat: 40.18, lng: 44.51 } })).json.id as number;
+    assignCleaner(db, id, anna.id);
+    await call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'on_the_way' });
     await position(anna.token, 40.2, 44.5);
-    db.prepare('UPDATE orders SET cleaner_position_at = ?').run(Date.now() - 16 * 60_000);
-    assert.equal((await call('GET', `/orders/${id}`, client)).json.cleanerOnTheWay, null);
+    const got = (await call('GET', `/orders/${id}`, client)).json;
+    assert.equal(got.cleanerOnTheWay.stale, false);
+    assert.equal(got.cleanerOnTheWay.positionAt, got.cleanerOnTheWay.updatedAt);
+    assert.equal(got.cleanerEstimate, null);
+  });
+
+  it('keeps the last position, flagged stale, after her phone stops reporting', async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna');
+    const id = (await call('POST', '/orders', client, { ...order, location: { lat: 40.18, lng: 44.51 } })).json.id as number;
+    assignCleaner(db, id, anna.id);
+    await call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'on_the_way' });
+    await position(anna.token, 40.2, 44.5);
+    const at = Date.now() - 16 * 60_000;
+    db.prepare('UPDATE orders SET cleaner_position_at = ?').run(at);
+    const got = (await call('GET', `/orders/${id}`, client)).json;
+    assert.equal(got.cleanerOnTheWay.stale, true);
+    assert.deepEqual(got.cleanerOnTheWay.location, { lat: 40.2, lng: 44.5 });
+    assert.equal(got.cleanerOnTheWay.updatedAt, new Date(at).toISOString());
+    assert.ok(got.cleanerOnTheWay.etaMinutes > 0);
+    assert.equal(got.cleanerEstimate, null);
+    // It is forgotten once the job moves on.
+    await call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'in_progress' });
+    const after = (await call('GET', `/orders/${id}`, client)).json;
+    assert.equal(after.cleanerOnTheWay, null);
+    assert.equal(after.cleanerEstimate, null);
+  });
+
+  it('estimates from her home pin when her phone never reported, else from the booked time', async () => {
+    const client = await signUp('091000001', 'Lilit');
+    const anna = await cleaner('091000002', 'Anna');
+    const spot = { lat: HOME.location.lat + 0.045, lng: HOME.location.lng };
+    const scheduledAt = new Date(Date.now() + 3600_000).toISOString();
+    const id = (await call('POST', '/orders', client, { ...order, location: spot })).json.id as number;
+    db.prepare('UPDATE orders SET scheduled_at = ? WHERE id = ?').run(scheduledAt, id);
+    assignCleaner(db, id, anna.id);
+    await call('POST', `/cleaner/jobs/${id}/status`, anna.token, { to: 'on_the_way' });
+    const got = (await call('GET', `/orders/${id}`, client)).json;
+    assert.equal(got.cleanerOnTheWay, null);
+    assert.equal(got.cleanerEstimate.basis, 'home');
+    assert.equal(got.cleanerEstimate.distanceKm, 5);
+    assert.equal(got.cleanerEstimate.etaMinutes, 17);
+    assert.equal(got.cleanerEstimate.expectedAt, scheduledAt);
+    // The exact home pin is not given away.
+    assert.deepEqual(got.cleanerEstimate.start, { lat: 40.18, lng: 44.51 });
+
+    // Without a home pin: only the booked time.
+    db.prepare('UPDATE cleaners SET home_lat = NULL, home_lng = NULL WHERE id = ?').run(anna.id);
+    const noHome = (await call('GET', `/orders/${id}`, client)).json.cleanerEstimate;
+    assert.equal(noHome.basis, 'schedule');
+    assert.equal(noHome.start, null);
+    assert.equal(noHome.expectedAt, scheduledAt);
+    // An as-soon-as-possible order has nothing to say.
+    db.prepare('UPDATE orders SET scheduled_at = NULL WHERE id = ?').run(id);
+    assert.equal((await call('GET', `/orders/${id}`, client)).json.cleanerEstimate.basis, 'none');
   });
 });

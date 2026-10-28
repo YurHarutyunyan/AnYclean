@@ -16,6 +16,7 @@ import {
   type Cleaner,
   type CleanerDocument,
   type CleanerHome,
+  type CleanerEstimate,
   type CleanerOnTheWay,
   type CleanerStatus,
   type CreateOrderBody,
@@ -502,23 +503,53 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
     ratingComment: r.rating_comment,
     repeat: r.repeat_id === null ? null : getRepeat(db, r.repeat_id),
     cleanerOnTheWay: onTheWay(r),
+    cleanerEstimate: estimate(db, r),
     searchingManually: r.status === 'searching' && r.dispatch_ended !== null,
   };
 }
 
-/** Where the cleaner is, while she is on her way and her phone's last position is fresh. */
+/** Where the cleaner last was, while she is on her way. Kept (flagged `stale`) after her phone stops reporting. */
 function onTheWay(r: OrderRow, now = Date.now()): CleanerOnTheWay | null {
   if (r.status !== 'on_the_way' || r.cleaner_lat === null || r.cleaner_lng === null || !r.cleaner_position_at) {
     return null;
   }
-  if (now - r.cleaner_position_at > POSITION_FRESH_MINUTES * 60_000) return null;
   const location = { lat: r.cleaner_lat, lng: r.cleaner_lng };
   const km = r.latitude !== null && r.longitude !== null ? distanceKm(location, { lat: r.latitude, lng: r.longitude }) : null;
+  const at = new Date(r.cleaner_position_at).toISOString();
   return {
     location,
-    updatedAt: new Date(r.cleaner_position_at).toISOString(),
+    updatedAt: at,
+    positionAt: at,
+    stale: now - r.cleaner_position_at > POSITION_FRESH_MINUTES * 60_000,
     distanceKm: km === null ? null : Math.round(km * 10) / 10,
     etaMinutes: km === null ? null : etaMinutes(km),
+  };
+}
+
+/** On the way but her phone never reported: a guess from her home pin, else the booked time. */
+function estimate(db: DB, r: OrderRow): CleanerEstimate | null {
+  if (r.status !== 'on_the_way' || r.cleaner_position_at || !r.cleaner_id) return null;
+  const home = db.prepare('SELECT home_lat, home_lng FROM cleaners WHERE id = ?').get(r.cleaner_id) as
+    | { home_lat: number | null; home_lng: number | null }
+    | undefined;
+  if (home && home.home_lat !== null && home.home_lng !== null && r.latitude !== null && r.longitude !== null) {
+    const km = distanceKm({ lat: home.home_lat, lng: home.home_lng }, { lat: r.latitude, lng: r.longitude });
+    // The client sees roughly where she lives, not the exact pin.
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return {
+      basis: 'home',
+      start: { lat: round(home.home_lat), lng: round(home.home_lng) },
+      distanceKm: Math.round(km * 10) / 10,
+      etaMinutes: etaMinutes(km),
+      expectedAt: r.scheduled_at,
+    };
+  }
+  return {
+    basis: r.scheduled_at ? 'schedule' : 'none',
+    start: null,
+    distanceKm: null,
+    etaMinutes: null,
+    expectedAt: r.scheduled_at,
   };
 }
 

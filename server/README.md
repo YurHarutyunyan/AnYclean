@@ -166,8 +166,14 @@ no home pin and are only assigned by hand.
 (`POST /cleaner/position`, at most every 20 s; in the background with the "Always" permission through
 `expo-location` + `expo-task-manager`, otherwise while the app is open). The server keeps only the latest one
 (`orders.cleaner_lat/lng/position_at`) and clears it when the order leaves "on the way". The client's order
-(`cleanerOnTheWay`) has it while it is under 15 minutes old, with the straight-line distance and an estimate of
-the minutes (×1.4 for roads at 25 km/h, `shared/geo.ts`); the app shows both on a small map, the panel as text.
+(`cleanerOnTheWay`) always has the last position while the order is on the way, with the straight-line distance and
+an estimate of the minutes (×1.4 for roads at 25 km/h, `shared/geo.ts`); `stale: true` (and `positionAt`, the same
+as `updatedAt`) once it is older than 15 minutes, so the app shows it as "last seen N min ago" (the app already warns
+after 5). If her phone never reported, `cleanerOnTheWay` is null and `cleanerEstimate` is set instead: `basis: 'home'`
+(distance and minutes from her home pin to the address; `start` is the pin rounded to about 1 km, never the exact
+one), `'schedule'` (only `expectedAt`, the booked time) or `'none'` (an as-soon-as-possible order without her home
+pin). Both fields are additive: older app builds ignore `cleanerEstimate` and keep working. The panel shows the
+position as text.
 
 The order's town (`orders.city`, from the map: Yandex `locality`, OpenStreetMap city/town/village) is shown in
 the panel next to the district. The order form's "Use my current location" opens the map at the phone's position.

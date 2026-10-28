@@ -169,10 +169,33 @@ export type Repeat = {
 };
 
 /**
- * Where the cleaner is while she is on her way: her phone's latest position (at most POSITION_FRESH_MINUTES old),
- * and the straight-line distance and estimated minutes to the address (null without a map pin).
+ * Where the cleaner is while she is on her way: her phone's latest position and the straight-line distance and
+ * estimated minutes from there to the address (null without a map pin). The position is kept after her phone stops
+ * reporting, until the order leaves "on the way": `stale` is true once it is older than POSITION_FRESH_MINUTES, and
+ * the client then shows it (and the minutes) as the last known. `positionAt` equals `updatedAt` (newer name).
  */
-export type CleanerOnTheWay = { location: Location; updatedAt: string; distanceKm: number | null; etaMinutes: number | null };
+export type CleanerOnTheWay = {
+  location: Location;
+  updatedAt: string;
+  positionAt?: string;
+  stale?: boolean;
+  distanceKm: number | null;
+  etaMinutes: number | null;
+};
+
+/**
+ * While she is on her way but her phone has never reported a position (`cleanerOnTheWay` is null): a time-based
+ * guess. `basis` 'home': distance and minutes from her usual starting point (`start`, her home pin rounded to about
+ * a kilometre); 'schedule': only `expectedAt` (the booked time) is known; 'none': nothing (an as-soon-as-possible
+ * order without her home pin).
+ */
+export type CleanerEstimate = {
+  basis: 'home' | 'schedule' | 'none';
+  start: Location | null;
+  distanceKm: number | null;
+  etaMinutes: number | null;
+  expectedAt: string | null;
+};
 
 export type OrderDetail = OrderSummary & {
   apartmentSize: ApartmentSize;
@@ -196,6 +219,8 @@ export type OrderDetail = OrderSummary & {
   repeat: Repeat | null;
   /** While the cleaner is on her way and her phone shares where she is; null otherwise. */
   cleanerOnTheWay: CleanerOnTheWay | null;
+  /** On the way but no position reported yet: an estimate instead; null otherwise. Absent in older servers. */
+  cleanerEstimate?: CleanerEstimate | null;
   /** Automatic dispatch found nobody free; a dispatcher is looking for a cleaner by hand. */
   searchingManually: boolean;
 };

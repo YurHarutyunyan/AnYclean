@@ -315,6 +315,19 @@ WHERE status != 'pending'
    OR (EXISTS (SELECT 1 FROM cleaner_documents d WHERE d.cleaner_id = cleaners.id AND d.kind = 'selfie')
    AND EXISTS (SELECT 1 FROM cleaner_documents d WHERE d.cleaner_id = cleaners.id AND d.kind = 'id_front'));
 `,
+  // The arrival time shown to the client while the cleaner is on her way: Yandex's driving time (or the straight-line
+  // estimate when Yandex is off or failing), recomputed every 5 minutes. `eta_at` is when it was computed (ms),
+  // `eta_origin` what it started from ('position': her phone's last one, 'home': her home pin). Cleared with the
+  // position when the order leaves "on the way".
+  `
+ALTER TABLE orders ADD COLUMN eta_minutes INTEGER;
+ALTER TABLE orders ADD COLUMN eta_distance_m INTEGER;
+ALTER TABLE orders ADD COLUMN eta_source TEXT;
+ALTER TABLE orders ADD COLUMN eta_at INTEGER;
+ALTER TABLE orders ADD COLUMN eta_origin TEXT;
+ALTER TABLE orders ADD COLUMN eta_origin_lat REAL;
+ALTER TABLE orders ADD COLUMN eta_origin_lng REAL;
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

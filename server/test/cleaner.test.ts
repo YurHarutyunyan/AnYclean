@@ -449,7 +449,11 @@ describe('cleaners in the app', () => {
     const old = openDb(':memory:');
     // The database as it was before the submitted_at migration, with two applicants waiting.
     old.exec('ALTER TABLE cleaners DROP COLUMN submitted_at');
-    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 1}`);
+    // The arrival-time migration came after it: take its columns off too.
+    for (const column of ['minutes', 'distance_m', 'source', 'at', 'origin', 'origin_lat', 'origin_lng']) {
+      old.exec(`ALTER TABLE orders DROP COLUMN eta_${column}`);
+    }
+    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 2}`);
     const add = (name: string, phone: string) =>
       Number(
         old

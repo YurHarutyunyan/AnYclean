@@ -9,6 +9,7 @@ import { testProvider } from './services/payments';
 import { checkReceipts, expoTransport } from './services/push';
 import type { PhotoStorage } from './services/photoStorage';
 import { consoleNotifier } from './services/reminders';
+import { yandexTransport } from './services/routing';
 import { s3ConfigFromEnv, s3PhotoStorage } from './services/s3';
 import { devEmailSender, resendSender } from './services/email';
 import { devSender, telegramSender } from './services/verification';
@@ -40,6 +41,10 @@ const webOrigins = (process.env.APP_WEB_ORIGINS ?? '')
 // Push notifications through the Expo push service. The access token is needed only when "enhanced push
 // security" is on for the project in the Expo dashboard.
 const push = expoTransport({ accessToken: process.env.EXPO_ACCESS_TOKEN || undefined });
+
+// Driving times for the "on the way" arrival estimate from Yandex; without a key the straight-line estimate is used.
+const yandexRoutingKey = process.env.YANDEX_ROUTING_API_KEY || undefined;
+const routing = yandexRoutingKey ? yandexTransport({ apiKey: yandexRoutingKey }) : null;
 
 // Error tracking: only when SENTRY_DSN is set. Errors are always printed in the log as well.
 let reportError: (ErrorReporter & { flush(): Promise<void> }) | undefined;
@@ -96,6 +101,7 @@ const app = createApp(db, {
   publicUrl,
   webOrigins,
   push,
+  routing,
   photos,
   photoSecret: process.env.PHOTO_URL_SECRET || undefined,
   reportError,
@@ -131,6 +137,11 @@ serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
       : 'Dispatcher panel off: set ADMIN_PASSWORD to enable it',
   );
   console.log(`Photos: ${photos.name}`);
+  console.log(
+    routing
+      ? 'Arrival times: Yandex Distance Matrix, every 5 minutes'
+      : 'No YANDEX_ROUTING_API_KEY: arrival times are straight-line estimates',
+  );
   console.log(reportError ? 'Error tracking: Sentry' : 'Error tracking off (set SENTRY_DSN to enable it)');
   console.log(payments ? `Card payments: ${payments.name} provider (no real money)` : 'Card payments off (cash only)');
   console.log(

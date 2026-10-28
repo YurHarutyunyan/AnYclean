@@ -20,7 +20,9 @@ import {
   type CleanerOnTheWay,
   type CleanerStatus,
   type CreateOrderBody,
+  type EtaSource,
   type OrderDetail,
+  type OrderEta,
   type OrderEvent,
   type OrderStatus,
   type OrderSummary,
@@ -30,6 +32,7 @@ import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { returnToDispatch } from './dispatch';
 import { notifyCleaner, notifyOrder } from './push';
+import { startEta } from './routing';
 
 /** How far ahead an order may be scheduled. */
 const MAX_DAYS_AHEAD = 15;
@@ -79,6 +82,10 @@ type OrderRow = {
   cleaner_lat: number | null;
   cleaner_lng: number | null;
   cleaner_position_at: number | null;
+  eta_minutes: number | null;
+  eta_distance_m: number | null;
+  eta_source: EtaSource | null;
+  eta_at: number | null;
 };
 
 /** The client moved or cancelled the order less than FREE_CANCEL_HOURS before the start. */
@@ -504,6 +511,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
     repeat: r.repeat_id === null ? null : getRepeat(db, r.repeat_id),
     cleanerOnTheWay: onTheWay(r),
     cleanerEstimate: estimate(db, r),
+    eta: storedEta(r),
     searchingManually: r.status === 'searching' && r.dispatch_ended !== null,
   };
 }
@@ -523,6 +531,17 @@ function onTheWay(r: OrderRow, now = Date.now()): CleanerOnTheWay | null {
     stale: now - r.cleaner_position_at > POSITION_FRESH_MINUTES * 60_000,
     distanceKm: km === null ? null : Math.round(km * 10) / 10,
     etaMinutes: km === null ? null : etaMinutes(km),
+  };
+}
+
+/** The arrival time computed when she set off and every 5 minutes after (see services/routing.ts). */
+function storedEta(r: OrderRow): OrderEta | null {
+  if (r.status !== 'on_the_way' || r.eta_minutes === null || r.eta_source === null || !r.eta_at) return null;
+  return {
+    minutes: r.eta_minutes,
+    distanceM: r.eta_distance_m,
+    source: r.eta_source,
+    updatedAt: new Date(r.eta_at).toISOString(),
   };
 }
 
@@ -555,9 +574,11 @@ function estimate(db: DB, r: OrderRow): CleanerEstimate | null {
 
 /** Forgets where the cleaner was: only kept while she is on her way to this order. Call inside a transaction. */
 export function clearCleanerPosition(db: DB, orderId: number) {
-  db.prepare('UPDATE orders SET cleaner_lat = NULL, cleaner_lng = NULL, cleaner_position_at = NULL WHERE id = ?').run(
-    orderId,
-  );
+  db.prepare(
+    `UPDATE orders SET cleaner_lat = NULL, cleaner_lng = NULL, cleaner_position_at = NULL, eta_minutes = NULL,
+       eta_distance_m = NULL, eta_source = NULL, eta_at = NULL, eta_origin = NULL, eta_origin_lat = NULL,
+       eta_origin_lng = NULL WHERE id = ?`,
+  ).run(orderId);
 }
 
 type RepeatRow = { id: number; every_days: RepeatEvery; next_at: string; active: number };
@@ -682,6 +703,7 @@ export function setStatus(
     })();
   }
   notifyOrder(db, orderId, to);
+  if (to === 'on_the_way') startEta(db, orderId);
 }
 
 /** The dispatcher has sent a cancelled order's card payment back: `refund_due` becomes `refunded`. */

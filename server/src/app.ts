@@ -23,6 +23,7 @@ import { smsRoutes } from './routes/sms';
 import type { ErrorReporter } from './services/errorReporting';
 import type { PaymentProvider } from './services/payments';
 import { type PushTransport, setPushTransport } from './services/push';
+import { type RoutingTransport, setRoutingTransport } from './services/routing';
 import { localPhotoStorage, type PhotoStorage } from './services/photoStorage';
 import { photoSigner } from './services/photos';
 import { devEmailSender, type EmailSender } from './services/email';
@@ -45,7 +46,8 @@ export function createApp(
     publicUrl,
     webOrigins = [],
     push = null,
-    photos = defaultPhotoStorage(),
+    routing = null,
+    photos =defaultPhotoStorage(),
     photoSecret,
     reportError,
     cleanerSharePercent = 50,
@@ -73,6 +75,8 @@ export function createApp(
     webOrigins?: readonly string[];
     /** Where push notifications go (the Expo push service in production, a fake in tests); null means none. */
     push?: PushTransport | null;
+    /** Where driving times for the arrival estimate come from (Yandex in production, a fake in tests); null means the straight-line estimate only. */
+    routing?: RoutingTransport | null;
     /** Where customer photos are kept (server disk or an S3-compatible bucket). */
     photos?: PhotoStorage;
     /** Key for signing photo addresses; random by default (addresses then end with a restart; the app refetches). */
@@ -82,6 +86,7 @@ export function createApp(
   } = {},
 ) {
   setPushTransport(db, push);
+  setRoutingTransport(db, routing);
   const app = new Hono<AppEnv>();
   // The SMS webhook secret travels in the query string; keep it out of the log.
   if (log) app.use(logger((line, ...rest) => console.log(line.replace(/secret=[^&\s]*/g, 'secret=***'), ...rest)));

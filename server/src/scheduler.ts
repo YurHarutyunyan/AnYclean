@@ -1,5 +1,5 @@
-// What the server does every 5 minutes: the next orders of repeat bookings, cleaner reminders (including about
-// those), and once a day the photo cleanup.
+// What the server does every 5 minutes: the next orders of repeat bookings, arrival times of cleaners on their way,
+// cleaner reminders (including about those), and once a day the photo cleanup.
 import type { DB } from './db';
 import type { ErrorReporter } from './services/errorReporting';
 import { runDaily } from './services/jobs';
@@ -7,6 +7,7 @@ import type { PhotoStorage } from './services/photoStorage';
 import { cleanupPhotos } from './services/photos';
 import { type CleanerNotifier, sendReminders } from './services/reminders';
 import { createRepeatOrders } from './services/repeats';
+import { refreshEtas } from './services/routing';
 
 export const SCHEDULER_INTERVAL_MS = 5 * 60_000;
 
@@ -46,6 +47,7 @@ export function scheduler({
         const created = createRepeatOrders(db, new Date(now), { cardPayments });
         if (created.length) console.log(`Repeat bookings: created orders ${created.map((id) => `#${id}`).join(', ')}`);
       });
+      await guarded('arrival-times', () => refreshEtas(db, now));
       await guarded('reminders', () => sendReminders(db, notifier, new Date(now)));
       await guarded('photo-cleanup', () =>
         runDaily(

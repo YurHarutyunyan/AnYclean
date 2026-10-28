@@ -197,6 +197,21 @@ export type CleanerEstimate = {
   expectedAt: string | null;
 };
 
+/** Where an arrival time comes from: Yandex's driving time with traffic, or the straight-line estimate. */
+export type EtaSource = 'yandex' | 'estimate';
+
+/**
+ * The arrival time the server computed when she set off and recomputes every 5 minutes while she is on her way.
+ * `distanceM` is the route length (road for yandex, straight line for estimate). Absent in older servers.
+ */
+export type OrderEta = {
+  minutes: number;
+  distanceM: number | null;
+  source: EtaSource;
+  /** When it was computed. */
+  updatedAt: string;
+};
+
 export type OrderDetail = OrderSummary & {
   apartmentSize: ApartmentSize;
   deep: boolean;
@@ -221,6 +236,8 @@ export type OrderDetail = OrderSummary & {
   cleanerOnTheWay: CleanerOnTheWay | null;
   /** On the way but no position reported yet: an estimate instead; null otherwise. Absent in older servers. */
   cleanerEstimate?: CleanerEstimate | null;
+  /** The stored arrival time while she is on her way, once computed; null otherwise. Absent in older servers. */
+  eta?: OrderEta | null;
   /** Automatic dispatch found nobody free; a dispatcher is looking for a cleaner by hand. */
   searchingManually: boolean;
 };

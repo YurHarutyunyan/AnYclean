@@ -65,7 +65,8 @@
     "how3": "The cleaner comes, you pay in cash after",
     "fromPrice": "from {{price}}",
     "current": "Current order",
-    "past": "Past orders"
+    "past": "Past orders",
+    "showMore": "Show more"
   },
   "photos": {
     "title": "Photos (optional)",

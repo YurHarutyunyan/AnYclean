@@ -91,16 +91,23 @@ function isAllowed(p: Notifications.NotificationPermissionsStatus): boolean {
   return p.granted || p.ios?.status === IosAuthorizationStatus.PROVISIONAL;
 }
 
-/** Before signing out: stop notifications for this account on this phone. The server also drops it on sign-out. */
-export async function disablePush(): Promise<void> {
-  const token = registered?.token;
+/**
+ * Before signing out: this phone's registered push token (so the sign-out can drop it on the server, now or later),
+ * and no longer registered here.
+ */
+export function takePushToken(): string | null {
+  const token = registered?.token ?? null;
   registered = null;
-  if (token) await api.unregisterPushToken(token).catch(() => {});
+  return token;
 }
 
-/** The account is gone (the server deleted its tokens): just forget the registration here. */
+/**
+ * The session is over (signed out, or the account is gone): forget the registration here and clear the
+ * notifications already delivered, so the next person to sign in on this phone doesn't see or tap the last one's.
+ */
 export function forgetPush() {
   registered = null;
+  if (supported) Notifications.dismissAllNotificationsAsync().catch(() => {});
 }
 
 /**

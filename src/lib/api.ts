@@ -39,6 +39,8 @@ let onUnauthorized: (() => void) | null = null;
 /** Whether a session token is loaded (a background task may run before the app has loaded it). */
 export const hasApiToken = () => token !== null;
 
+export const getApiToken = () => token;
+
 export function setApiToken(value: string | null) {
   token = value;
 }
@@ -60,7 +62,8 @@ async function request<T>(
 ): Promise<T> {
   const isForm = body instanceof FormData;
   // A half-open connection never fails by itself: abort it, and treat that like any other network failure.
-  const sentWith = token;
+  // A request can carry a session of its own (finishing an old sign-out); it never signs the current one out.
+  const sentWith = headers.Authorization ? null : token;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), isForm ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
   try {
@@ -71,9 +74,9 @@ async function request<T>(
         method,
         headers: {
           Accept: 'application/json',
-          ...headers,
           ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
           ...(sentWith ? { Authorization: `Bearer ${sentWith}` } : {}),
+          ...headers,
         },
         body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
         signal: controller.signal,
@@ -163,6 +166,12 @@ export const api = {
   setPassword: (password: string, email?: string) =>
     request<{ user: User }>('POST', '/auth/password', { password, email }),
   logout: () => request<void>('POST', '/auth/logout'),
+  /** Ends a session by its token, e.g. one that signed out while offline. */
+  logoutSession: (sessionToken: string) =>
+    request<void>('POST', '/auth/logout', undefined, { Authorization: `Bearer ${sessionToken}` }),
+  /** Removes a push token of the account that `sessionToken` belongs to. */
+  unregisterPushTokenFor: (sessionToken: string, pushToken: string) =>
+    request<void>('DELETE', '/push/tokens', { token: pushToken }, { Authorization: `Bearer ${sessionToken}` }),
   me: () => request<{ user: User }>('GET', '/auth/me'),
   /** Deletes the account and its personal data. Fails with `active_order` while a cleaner is on an order. */
   deleteAccount: () => request<void>('DELETE', '/auth/account'),

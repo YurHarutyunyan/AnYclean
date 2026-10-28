@@ -116,6 +116,16 @@ describe('401', () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
+  it('ends an old session by its own token, and its 401 does not sign out the current one', async () => {
+    const onUnauthorized = jest.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    setApiToken('current');
+    mockFetch.mockResolvedValue(json(401, { error: 'unauthorized' }));
+    await expect(api.logoutSession('old')).rejects.toMatchObject({ status: 401 });
+    expect(mockFetch.mock.calls[0][1].headers.Authorization).toBe('Bearer old');
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('does nothing for a 401 on a request without a session (wrong code at sign-in)', async () => {
     const onUnauthorized = jest.fn();
     setUnauthorizedHandler(onUnauthorized);

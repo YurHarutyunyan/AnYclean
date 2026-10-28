@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 
 import type { AuthResponse, User } from '@shared/types';
-import { ApiError, api, setApiToken, setUnauthorizedHandler } from '@/lib/api';
-import { disablePush, forgetPush } from '@/lib/push';
+import { ApiError, api, getApiToken, setApiToken, setUnauthorizedHandler } from '@/lib/api';
+import { flushSignOuts, queueSignOut } from '@/lib/pendingSignOut';
+import { forgetPush, takePushToken } from '@/lib/push';
 import { loadToken, saveToken } from '@/lib/tokenStorage';
 import { stopTracking } from '@/lib/tracking';
 
@@ -32,10 +33,21 @@ type AuthState = {
 export const retryDelay = (attempt: number) => Math.min(2_000 * 2 ** attempt, 30_000);
 
 export const useAuth = create<AuthState>()((set, get) => {
+  let signOutTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Ends sessions that signed out offline; while the server can't be reached, tries again with a growing wait. */
+  const finishSignOuts = async (attempt = 0) => {
+    clearTimeout(signOutTimer);
+    if (!(await flushSignOuts().catch(() => false))) {
+      signOutTimer = setTimeout(() => void finishSignOuts(attempt + 1), retryDelay(attempt));
+    }
+  };
+
   const start = async ({ token, user }: AuthResponse) => {
     setApiToken(token);
     await saveToken(token);
     set({ user });
+    void finishSignOuts();
   };
 
   const clear = async () => {
@@ -56,6 +68,7 @@ export const useAuth = create<AuthState>()((set, get) => {
 
   const checkSession = async () => {
     clearTimeout(retryTimer);
+    void finishSignOuts();
     try {
       const token = await loadToken();
       if (token) {
@@ -105,10 +118,11 @@ export const useAuth = create<AuthState>()((set, get) => {
 
     signOut: async () => {
       if (!get().user) return;
-      // Sign out locally even if the server can't be reached.
-      await disablePush();
-      await api.logout().catch(() => {});
+      // Signed out here at once, even offline; the server is told now or, if it can't be reached, later.
+      const token = getApiToken();
+      if (token) await queueSignOut({ token, pushToken: takePushToken() });
       await clear();
+      void finishSignOuts();
     },
 
     deleteAccount: async () => {

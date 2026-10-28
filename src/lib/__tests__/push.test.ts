@@ -2,7 +2,7 @@
 import * as Notifications from 'expo-notifications';
 
 import { api } from '@/lib/api';
-import { disablePush, enablePush, forgetPush } from '@/lib/push';
+import { enablePush, forgetPush, takePushToken } from '@/lib/push';
 
 const mockConstants = { expoConfig: { extra: {} as Record<string, unknown> }, easConfig: null };
 // Read lazily: the imports below are hoisted above this file's variables.
@@ -33,6 +33,7 @@ jest.mock('expo-notifications', () => ({
   getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: 'ExponentPushToken[abc]' })),
   getLastNotificationResponse: jest.fn(() => null),
   clearLastNotificationResponse: jest.fn(),
+  dismissAllNotificationsAsync: jest.fn(async () => undefined),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 
@@ -51,7 +52,6 @@ let mockLanguage = 'ru';
 
 const N = jest.mocked(Notifications);
 const register = jest.mocked(api.registerPushToken);
-const unregister = jest.mocked(api.unregisterPushToken);
 
 const granted = { granted: true, canAskAgain: true, status: 'granted' };
 const undetermined = { granted: false, canAskAgain: true, status: 'undetermined' };
@@ -121,11 +121,14 @@ it('never throws when registering fails', async () => {
   warn.mockRestore();
 });
 
-it('unregisters the token on sign-out', async () => {
+it('hands over the registered token for sign-out, once', async () => {
   N.getPermissionsAsync.mockResolvedValue(granted as never);
   await enablePush();
-  await disablePush();
-  expect(unregister).toHaveBeenCalledWith('ExponentPushToken[abc]');
-  await disablePush();
-  expect(unregister).toHaveBeenCalledTimes(1);
+  expect(takePushToken()).toBe('ExponentPushToken[abc]');
+  expect(takePushToken()).toBeNull();
+});
+
+it('clears delivered notifications when the session ends', () => {
+  forgetPush();
+  expect(N.dismissAllNotificationsAsync).toHaveBeenCalled();
 });

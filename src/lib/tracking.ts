@@ -43,8 +43,16 @@ if (!isWeb) {
   });
 }
 
-/** Starts sharing; asks for the permissions the first time. Returns how it could start. */
-export async function startTracking(): Promise<TrackingMode> {
+// Start, stop and sync run one at a time: the jobs screen calls them from a handler and a poll, and two at once
+// would show two permission prompts and leave a second location subscription running.
+let queue: Promise<unknown> = Promise.resolve();
+function serialized<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function start(): Promise<TrackingMode> {
   try {
     const fg = await Location.requestForegroundPermissionsAsync();
     if (!fg.granted) return (mode = 'off');
@@ -79,7 +87,7 @@ export async function startTracking(): Promise<TrackingMode> {
   }
 }
 
-export async function stopTracking() {
+async function stop() {
   foreground?.remove();
   foreground = null;
   mode = 'off';
@@ -88,11 +96,18 @@ export async function stopTracking() {
   }
 }
 
-/** Shares while she has a job on the way (after a restart too), stops when she has none. */
-export async function syncTracking(onTheWay: boolean): Promise<TrackingMode> {
-  if (onTheWay) return mode === 'off' ? startTracking() : mode;
+async function sync(onTheWay: boolean): Promise<TrackingMode> {
+  if (onTheWay) return mode === 'off' ? start() : mode;
   if (mode !== 'off' || (!isWeb && (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false)))) {
-    await stopTracking();
+    await stop();
   }
   return 'off';
 }
+
+/** Starts sharing; asks for the permissions the first time. Returns how it could start. */
+export const startTracking = () => serialized(start);
+
+export const stopTracking = () => serialized(stop);
+
+/** Shares while she has a job on the way (after a restart too), stops when she has none. */
+export const syncTracking = (onTheWay: boolean) => serialized(() => sync(onTheWay));

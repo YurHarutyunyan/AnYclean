@@ -2,6 +2,7 @@
 import { addDays, isTooSoon, slotToISO, TIME_SLOTS, YEREVAN_OFFSET_MS } from '../../../shared/booking';
 import { type District, isDistrict } from '../../../shared/districts';
 import { distanceKm, etaMinutes, POSITION_FRESH_MINUTES } from '../../../shared/geo';
+import { parseGuide, type PhotoGuide } from '../../../shared/guided';
 import { isKitItem, type KitItem } from '../../../shared/kit';
 import { isLateChange, type RepeatEvery } from '../../../shared/policy';
 import { calculatePrice, type ApartmentSize, type Price } from '../../../shared/pricing';
@@ -753,6 +754,8 @@ export type CleanerProfile = Cleaner & {
   /** Verification photos she uploaded (see cleaner_documents) and the kit items she ticked. */
   documents: CleanerDocument[];
   kitItems: KitItem[];
+  /** How her selfie was taken (see shared/guided.ts); null without a selfie. */
+  selfieGuide: PhotoGuide | null;
   /** When the application was approved or rejected. */
   decidedAt: string | null;
 };
@@ -773,7 +776,12 @@ type CleanerRow = Cleaner & {
   decided_at: string | null;
 };
 
-function toProfile(r: CleanerRow, periods: [number, number][] = [], documents: CleanerDocument[] = []): CleanerProfile {
+function toProfile(
+  r: CleanerRow,
+  periods: [number, number][] = [],
+  documents: CleanerDocument[] = [],
+  selfieGuide: PhotoGuide | null = null,
+): CleanerProfile {
   const districts = (JSON.parse(r.districts) as unknown[]).filter(isDistrict);
   return {
     id: r.id,
@@ -795,6 +803,7 @@ function toProfile(r: CleanerRow, periods: [number, number][] = [], documents: C
         : null,
     documents,
     kitItems: (JSON.parse(r.kit_items) as unknown[]).filter(isKitItem),
+    selfieGuide,
     decidedAt: r.decided_at,
   };
 }
@@ -836,7 +845,13 @@ const withPeriods = (db: DB, rows: CleanerRow[]): CleanerProfile[] => {
   }[]) {
     documents.set(d.cleaner_id, [...(documents.get(d.cleaner_id) ?? []), d.kind]);
   }
-  return rows.map((r) => toProfile(r, periods.get(r.id), documents.get(r.id)));
+  const guides = new Map<number, PhotoGuide>();
+  for (const g of db
+    .prepare("SELECT cleaner_id, guided, guided_steps, guided_note FROM cleaner_documents WHERE kind = 'selfie'")
+    .all() as { cleaner_id: number; guided: number; guided_steps: string; guided_note: string }[]) {
+    guides.set(g.cleaner_id, parseGuide({ guided: String(g.guided), steps: g.guided_steps, note: g.guided_note }));
+  }
+  return rows.map((r) => toProfile(r, periods.get(r.id), documents.get(r.id), guides.get(r.id)));
 };
 
 /** The office's cleaners (approved); applications waiting or rejected are not among them. */

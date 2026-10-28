@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { DISTRICTS, isInArmenia } from '../../../shared/districts';
+import { parseGuide } from '../../../shared/guided';
 import { KIT_ITEMS } from '../../../shared/kit';
 import { CLEANER_DOCUMENTS, CLEANER_JOB_STEPS, type CleanerDocument } from '../../../shared/types';
 import { type AppEnv, requireUser } from '../auth';
@@ -91,11 +92,14 @@ export const cleanerRoutes = () =>
       return c.json({ cleaner: removeFreePeriod(c.var.db, c.var.user.id, id) });
     })
     // Verification photos while the application waits: `photo` (multipart), one per kind; sending again replaces it.
+    // The selfie may also say how it was taken: `guided=1` with `steps` (comma-separated) after the in-app face
+    // check, or `note` ('cannot', 'unavailable') for a plain photo. Older builds send none of them.
     .put('/documents/:kind', async (c) => {
       const kind = c.req.param('kind') as CleanerDocument;
       if (!CLEANER_DOCUMENTS.includes(kind)) throw new HttpError(404, 'not_found');
       assertCanVerify(c.var.db, c.var.user.id);
-      const file = (await c.req.parseBody()).photo;
+      const body = await c.req.parseBody();
+      const file = body.photo;
       if (!(file instanceof File)) throw new HttpError(400, 'invalid_input');
       const ext = PHOTO_TYPES[file.type];
       if (!ext) throw new HttpError(400, 'invalid_photo');
@@ -105,7 +109,7 @@ export const cleanerRoutes = () =>
       await c.var.photos.save(key, new Uint8Array(await file.arrayBuffer()), file.type);
       let old: string | null;
       try {
-        old = saveOwnDocument(c.var.db, c.var.user.id, kind, key);
+        old = saveOwnDocument(c.var.db, c.var.user.id, kind, key, parseGuide(kind === 'selfie' ? body : {}));
       } catch (err) {
         await deletePhotoFiles(c.var.photos, [key]);
         throw err;

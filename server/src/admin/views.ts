@@ -4,6 +4,7 @@ import type { HtmlEscapedString } from 'hono/utils/html';
 
 import { addDays } from '../../../shared/booking';
 import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
+import type { PhotoGuide } from '../../../shared/guided';
 import { formatAMD } from '../../../shared/pricing';
 import { FREE_CANCEL_HOURS } from '../../../shared/policy';
 import { KIT_ITEMS, KIT_NAMES_EN } from '../../../shared/kit';
@@ -679,6 +680,21 @@ const DOCUMENT_NAMES: Record<CleanerDocument, string> = {
   kit: 'Kit',
 };
 
+/** What the app says about how the selfie was taken. Only a hint: the dispatcher still compares the face. */
+function selfieBadge(guide: PhotoGuide | null): Html | string {
+  if (!guide) return '';
+  if (guide.guided) {
+    return html`<div class="ok">Guided face check passed (looked left, right, up and down; app says so).</div>`;
+  }
+  const why =
+    guide.note === 'cannot'
+      ? 'she chose the plain photo'
+      : guide.note === 'unavailable'
+        ? "her phone can't detect faces"
+        : 'older app';
+  return html`<div class="busy">Plain photo, not guided (${why}). Look at the face carefully.</div>`;
+}
+
 const missingDocuments = (c: CleanerProfile) => REQUIRED_DOCUMENTS.filter((k) => !c.documents.includes(k));
 
 /** Her verification photos (open full size on click) and the kit list she ticked. */
@@ -696,6 +712,7 @@ function verification(c: CleanerProfile): Html {
           </figure>`,
       )}
     </div>
+    ${selfieBadge(c.selfieGuide)}
     ${
       missing.length
         ? html`<div class="busy">Missing: ${missing.map((k) => DOCUMENT_NAMES[k]).join(', ')}</div>`

@@ -36,8 +36,9 @@ async function call(method: string, path: string, body?: unknown, token?: string
 }
 
 /** Sends one verification photo (a few bytes are enough: the content isn't checked). */
-async function upload(token: string, kind: string, type = 'image/jpeg') {
+async function upload(token: string, kind: string, type = 'image/jpeg', fields: Record<string, string> = {}) {
   const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
   form.append('photo', new File([new Uint8Array([1, 2, 3])], 'p.jpg', { type }));
   const res = await app.request(`/cleaner/documents/${kind}`, {
     method: 'PUT',
@@ -389,6 +390,44 @@ describe('cleaners in the app', () => {
     assert.match(await (await get('/admin/cleaners')).text(), /off duty/);
   });
 
+  it('records how the selfie was taken and shows it to the dispatcher', async () => {
+    const admin = createApp(db, { adminPassword: 'pw', photos });
+    await ensureBootstrapAdmin(db, 'pw');
+    const { get } = await signedIn(admin);
+    const token = await signUp();
+    await call('POST', '/cleaner/apply', application, token);
+    const guideOf = () => listCleaners(db).concat(listApplications(db)).map((c) => c.selfieGuide);
+    const page = async () => (await get('/admin/cleaners')).text();
+    const all = 'face,clear,left,right,up,down,photo';
+
+    // An older build sends nothing: a plain photo.
+    assert.equal((await upload(token, 'selfie')).status, 200);
+    assert.equal((await upload(token, 'id_front')).status, 200);
+    assert.equal((await upload(token, 'kit')).status, 200);
+    await call('POST', '/cleaner/submit', {}, token);
+    assert.deepEqual(guideOf(), [{ guided: false, steps: [], note: '' }]);
+    assert.match(await page(), /Plain photo, not guided \(older app\)/);
+
+    // Guided with every step; the id photo's fields are ignored.
+    assert.equal((await upload(token, 'selfie', 'image/jpeg', { guided: '1', steps: all })).status, 200);
+    assert.deepEqual(guideOf(), [{ guided: true, steps: all.split(','), note: '' }]);
+    assert.match(await page(), /Guided face check passed/);
+    await upload(token, 'id_front', 'image/jpeg', { guided: '1', steps: all });
+    assert.equal(guideOf()[0]?.guided, true);
+
+    // Claiming guided with steps missing, or with unknown ones, doesn't count.
+    await upload(token, 'selfie', 'image/jpeg', { guided: '1', steps: 'face,clear,<b>x</b>' });
+    assert.deepEqual(guideOf(), [{ guided: false, steps: [], note: '' }]);
+
+    // The plain photo with the reason.
+    await upload(token, 'selfie', 'image/jpeg', { note: 'cannot' });
+    assert.match(await page(), /she chose the plain photo/);
+    await upload(token, 'selfie', 'image/jpeg', { note: 'unavailable' });
+    assert.match(await page(), /her phone can&#39;t detect faces|her phone can't detect faces/);
+    await upload(token, 'selfie', 'image/jpeg', { note: 'whatever' });
+    assert.equal(guideOf()[0]?.note, '');
+  });
+
   it('needs a selfie, the ID front and a kit photo before approval', async () => {
     const token = await signUp();
     await call('POST', '/cleaner/apply', application, token);
@@ -453,7 +492,11 @@ describe('cleaners in the app', () => {
     for (const column of ['minutes', 'distance_m', 'source', 'at', 'origin', 'origin_lat', 'origin_lng']) {
       old.exec(`ALTER TABLE orders DROP COLUMN eta_${column}`);
     }
-    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 2}`);
+    // And the one after that, how the photo was taken.
+    for (const column of ['guided', 'guided_steps', 'guided_note']) {
+      old.exec(`ALTER TABLE cleaner_documents DROP COLUMN ${column}`);
+    }
+    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 3}`);
     const add = (name: string, phone: string) =>
       Number(
         old

@@ -2,6 +2,7 @@
 // are free, going on and off duty.
 import { addDays, dayStartMs, FREE_TIME_DAYS_AHEAD, isDateKey, yerevanDateKey } from '../../../shared/booking';
 import type { District } from '../../../shared/districts';
+import type { PhotoGuide } from '../../../shared/guided';
 import type { KitItem } from '../../../shared/kit';
 import {
   type CleanerApplication,
@@ -254,17 +255,25 @@ export function assertCanVerify(db: DB, userId: number) {
  * Saves a verification photo (already in photo storage under `key`), replacing the one of that kind.
  * Returns the replaced photo's key, for the caller to delete the file.
  */
-export function saveOwnDocument(db: DB, userId: number, kind: CleanerDocument, key: string): string | null {
+export function saveOwnDocument(
+  db: DB,
+  userId: number,
+  kind: CleanerDocument,
+  key: string,
+  guide: PhotoGuide,
+): string | null {
   const id = pendingId(db, userId);
   return db.transaction(() => {
     const old = db.prepare('SELECT storage_key FROM cleaner_documents WHERE cleaner_id = ? AND kind = ?').get(id, kind) as
       | { storage_key: string }
       | undefined;
     db.prepare(
-      `INSERT INTO cleaner_documents (cleaner_id, kind, storage_key) VALUES (?, ?, ?)
+      `INSERT INTO cleaner_documents (cleaner_id, kind, storage_key, guided, guided_steps, guided_note)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (cleaner_id, kind) DO UPDATE SET storage_key = excluded.storage_key,
+         guided = excluded.guided, guided_steps = excluded.guided_steps, guided_note = excluded.guided_note,
          uploaded_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-    ).run(id, kind, key);
+    ).run(id, kind, key, guide.guided ? 1 : 0, guide.steps.join(','), guide.note);
     return old?.storage_key ?? null;
   })();
 }

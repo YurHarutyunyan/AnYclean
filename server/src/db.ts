@@ -328,6 +328,15 @@ ALTER TABLE orders ADD COLUMN eta_origin TEXT;
 ALTER TABLE orders ADD COLUMN eta_origin_lat REAL;
 ALTER TABLE orders ADD COLUMN eta_origin_lng REAL;
 `,
+  // How a verification photo was taken, as the app says (not proof: any client can claim it). guided = 1: the in-app
+  // face check (steps in guided_steps, comma-separated) ran before the photo. guided_note says why it did not
+  // otherwise: 'cannot' (she asked for the plain photo), 'unavailable' (no face detection on her phone); '' for
+  // photos from older app builds, which don't send it.
+  `
+ALTER TABLE cleaner_documents ADD COLUMN guided INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE cleaner_documents ADD COLUMN guided_steps TEXT NOT NULL DEFAULT '';
+ALTER TABLE cleaner_documents ADD COLUMN guided_note TEXT NOT NULL DEFAULT '';
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

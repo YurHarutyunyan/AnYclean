@@ -530,6 +530,8 @@
     "updatedAgo_one": "updated {{count}} min ago",
     "updatedAgo_other": "updated {{count}} min ago",
     "estimateNote": "An estimate from the distance; traffic can change it.",
+    "etaUpdatedAt": "updated {{time}}",
+    "roadNote": "By road, with current traffic. Refreshed about every 5 minutes.",
     "stale": "Location not updating - she may be out of signal.",
     "staleNote": "The last known position is shown; the arrival time is not updated.",
     "lastEta_one": "Last estimate: about {{count}} min away",

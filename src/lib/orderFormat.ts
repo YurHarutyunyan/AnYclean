@@ -24,6 +24,12 @@ export function formatDateTime(t: TFunction, iso: string): string {
   return `${d.getUTCDate()} ${months[d.getUTCMonth()]}, ${hh}:${mm}`;
 }
 
+/** "14:05" in Yerevan time. */
+export function formatClock(iso: string): string {
+  const d = new Date(new Date(iso).getTime() + YEREVAN_OFFSET_MS);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
 export function formatWhen(t: TFunction, scheduledAt: string | null): string {
   return scheduledAt ? formatDateTime(t, scheduledAt) : t('order.asap');
 }

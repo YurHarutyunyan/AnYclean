@@ -6,11 +6,18 @@ import type { CleanerOnTheWay, OrderDetail } from '@shared/types';
 import { Text } from '@/components/Text';
 import { TrackMap } from '@/components/TrackMap';
 import { Card, IconBadge } from '@/components/ui';
-import { formatDateTime } from '@/lib/orderFormat';
+import { formatClock, formatDateTime } from '@/lib/orderFormat';
 import { colors, continuous, font, radius, spacing } from '@/theme';
 
 /** Her phone has not reported a position for this long: she may be out of signal (or the app was closed). */
 export const STALE_AFTER_MINUTES = 5;
+
+/** Yandex's driving time (recomputed by the server every 5 minutes), when there is one; otherwise the live estimate is used. */
+function roadEta(order: OrderDetail) {
+  const eta = order.eta;
+  if (!eta || eta.source !== 'yandex') return null;
+  return { minutes: eta.minutes, km: eta.distanceM === null ? null : Math.round(eta.distanceM / 100) / 10, at: formatClock(eta.updatedAt) };
+}
 
 /**
  * What the client sees while the cleaner is on her way, always something:
@@ -35,10 +42,10 @@ function WithPosition({ order, way, lang }: { order: OrderDetail; way: CleanerOn
   }, []);
   const ago = Math.max(0, Math.round((now - new Date(way.updatedAt).getTime()) / 60_000));
   const stale = way.stale === true || ago >= STALE_AFTER_MINUTES;
-  const label =
-    way.etaMinutes === null
-      ? t('tracking.onTheWay')
-      : t(stale ? 'tracking.lastEta' : 'tracking.eta', { count: way.etaMinutes });
+  const road = roadEta(order);
+  const minutes = road ? road.minutes : way.etaMinutes;
+  const km = road ? road.km : way.distanceKm;
+  const label = minutes === null ? t('tracking.onTheWay') : t(stale ? 'tracking.lastEta' : 'tracking.eta', { count: minutes });
   return (
     <Card style={styles.onTheWay}>
       <View style={styles.row}>
@@ -49,12 +56,14 @@ function WithPosition({ order, way, lang }: { order: OrderDetail; way: CleanerOn
           </Text>
           <Text style={styles.sub}>
             {[
-              way.distanceKm !== null ? t('tracking.distance', { km: way.distanceKm }) : null,
+              km !== null ? t('tracking.distance', { km }) : null,
               stale
                 ? t('tracking.lastSeen', { count: ago })
-                : ago < 1
-                  ? t('tracking.updatedNow')
-                  : t('tracking.updatedAgo', { count: ago }),
+                : road
+                  ? t('tracking.etaUpdatedAt', { time: road.at })
+                  : ago < 1
+                    ? t('tracking.updatedNow')
+                    : t('tracking.updatedAgo', { count: ago }),
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -69,7 +78,7 @@ function WithPosition({ order, way, lang }: { order: OrderDetail; way: CleanerOn
       <View style={[styles.trackMap, stale && styles.dimmed]}>
         <TrackMap home={order.location} cleaner={way.location} lang={lang} />
       </View>
-      <Text style={styles.sub}>{t(stale ? 'tracking.staleNote' : 'tracking.estimateNote')}</Text>
+      <Text style={styles.sub}>{t(stale ? 'tracking.staleNote' : road ? 'tracking.roadNote' : 'tracking.estimateNote')}</Text>
     </Card>
   );
 }
@@ -80,9 +89,13 @@ function WithoutPosition({ order, lang }: { order: OrderDetail; lang: string }) 
   const est = order.cleanerEstimate ?? null;
   const home = est?.basis === 'home' && est.etaMinutes !== null;
   const expected = est?.expectedAt ? formatDateTime(t, est.expectedAt) : null;
+  const road = roadEta(order);
   let label = t('tracking.onTheWay');
   let note = t('tracking.waitingNote');
-  if (home) {
+  if (road) {
+    label = t('tracking.eta', { count: road.minutes });
+    note = t('tracking.roadNote');
+  } else if (home) {
     label = t('tracking.estimatedHome', { count: est.etaMinutes! });
     note = t('tracking.estimatedHomeNote');
   } else if (expected) {
@@ -97,7 +110,13 @@ function WithoutPosition({ order, lang }: { order: OrderDetail; lang: string }) 
           <Text style={styles.label} accessibilityLiveRegion="polite">
             {label}
           </Text>
-          {home && est.distanceKm !== null ? (
+          {road ? (
+            <Text style={styles.sub}>
+              {[road.km !== null ? t('tracking.distance', { km: road.km }) : null, t('tracking.etaUpdatedAt', { time: road.at })]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          ) : home && est.distanceKm !== null ? (
             <Text style={styles.sub}>{t('tracking.distance', { km: est.distanceKm })}</Text>
           ) : null}
         </View>

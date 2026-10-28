@@ -81,6 +81,44 @@ describe('client on-the-way view', () => {
     expect(mockTrackMap).toHaveBeenCalledWith(expect.objectContaining({ home: spot, cleaner: null }));
   });
 
+  it('shows the Yandex time with its clock time and the by-road note', async () => {
+    const o = order(1);
+    o.eta = { minutes: 12, distanceM: 6300, source: 'yandex', updatedAt: '2026-11-01T10:05:00.000Z' };
+    const screen = await render(<OnTheWay order={o} />);
+    expect(screen.text()).toContain('tracking.eta:12');
+    expect(screen.text()).not.toContain('tracking.eta:9');
+    expect(screen.text()).toContain('tracking.etaUpdatedAt');
+    expect(screen.text()).toContain('tracking.roadNote');
+    expect(screen.text()).not.toContain('tracking.estimateNote');
+  });
+
+  it('shows the Yandex time from her home pin before her phone reports a position', async () => {
+    const o = without({ basis: 'home', start: spot, distanceKm: 3, etaMinutes: 11, expectedAt: null });
+    o.eta = { minutes: 14, distanceM: 4100, source: 'yandex', updatedAt: '2026-11-01T10:05:00.000Z' };
+    const screen = await render(<OnTheWay order={o} />);
+    expect(screen.text()).toContain('tracking.eta:14');
+    expect(screen.text()).toContain('tracking.roadNote');
+    expect(screen.text()).not.toContain('tracking.estimatedHome');
+  });
+
+  it('keeps the estimate wording when the stored time is only an estimate', async () => {
+    const o = order(1);
+    o.eta = { minutes: 20, distanceM: 5000, source: 'estimate', updatedAt: '2026-11-01T10:05:00.000Z' };
+    const screen = await render(<OnTheWay order={o} />);
+    expect(screen.text()).toContain('tracking.eta:9');
+    expect(screen.text()).toContain('tracking.estimateNote');
+    expect(screen.text()).not.toContain('tracking.roadNote');
+  });
+
+  it('marks a Yandex time as the last one when her phone went quiet', async () => {
+    const o = order(6);
+    o.eta = { minutes: 12, distanceM: 6300, source: 'yandex', updatedAt: '2026-11-01T10:05:00.000Z' };
+    const screen = await render(<OnTheWay order={o} />);
+    expect(screen.text()).toContain('tracking.lastEta:12');
+    expect(screen.text()).toContain('tracking.stale');
+    expect(screen.text()).not.toContain('tracking.roadNote');
+  });
+
   it('still shows a card against an older server that sends no estimate', async () => {
     const screen = await render(<OnTheWay order={without(undefined)} />);
     expect(screen.text()).toContain('tracking.onTheWay');

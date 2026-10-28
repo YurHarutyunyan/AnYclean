@@ -225,6 +225,7 @@
     "order_closed": "This order is already finished or cancelled.",
     "too_large": "Too much data in one go. Try again with less.",
     "active_order": "You have an order in progress. You can delete the account once it's finished.",
+    "active_job": "You have a job on the way or in progress. You can delete the account once it's finished.",
     "card_price_change": "This time costs a different amount from what you paid by card. Pick a time on the same kind of day (weekday or weekend).",
     "repeat_needs_time": "Pick a time to repeat the cleaning.",
     "password_required": "Enter your password",

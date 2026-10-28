@@ -49,7 +49,10 @@ A client can have at most 5 open orders (not done or cancelled) and 30 photos pe
 user row. Orders stay for accounting, moved to one placeholder user (phone `deleted`, name "Deleted account", never
 able to sign in) with the address, map pin, notes, rating comment and payment return addresses removed. Orders still
 waiting for a cleaner are cancelled first (a card payment already taken becomes `refund_due`). While a cleaner is
-assigned, on the way or cleaning, the answer is `409 active_order`.
+assigned, on the way or cleaning, the answer is `409 active_order`. For an approved cleaner's account, her assigned
+jobs go back to automatic dispatch without her (the clients are told, the history says she can't come), her cleaner
+record is kept and switched off, and while one of her jobs is on the way or in progress the answer is
+`409 active_job`.
 
 The privacy policy and terms are at `/legal/privacy` and `/legal/terms` (`?lang=hy|ru|en`, Armenian by default),
 written in `src/legal/`. They are drafts for a lawyer to review; `[placeholders]` are highlighted on the page.

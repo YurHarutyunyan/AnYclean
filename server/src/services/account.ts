@@ -2,7 +2,7 @@
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { dropDocuments } from './cleanerSelf';
-import { releaseStaleOffers } from './dispatch';
+import { releaseStaleOffers, returnToDispatch } from './dispatch';
 import { markCancelled } from './orders';
 import type { PhotoStorage } from './photoStorage';
 import { deletePhotoFiles } from './photos';
@@ -44,6 +44,15 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
     const user = db.prepare('SELECT phone FROM users WHERE id = ?').get(userId) as { phone: string } | undefined;
     if (!user) throw new HttpError(404, 'not_found');
 
+    // A cleaner on the road or at work can't just vanish; her jobs still to come go back to dispatch below.
+    const working = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM orders WHERE status IN ('on_the_way', 'in_progress')
+           AND cleaner_id IN (SELECT id FROM cleaners WHERE user_id = ?)`,
+      )
+      .get(userId) as { n: number };
+    if (working.n > 0) throw new HttpError(409, 'active_job');
+
     const searching = db.prepare("SELECT id FROM orders WHERE client_id = ? AND status = 'searching'").all(userId) as {
       id: number;
     }[];
@@ -71,6 +80,14 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
     const documents = cleaner ? dropDocuments(db, cleaner.id) : [];
     db.prepare("DELETE FROM cleaners WHERE user_id = ? AND status != 'approved'").run(userId);
     db.prepare('UPDATE cleaners SET active = 0 WHERE user_id = ?').run(userId);
+    // Her jobs still to come go back to automatic dispatch without her (the client is told, as when a cleaner says
+    // she can't come).
+    const jobs = db
+      .prepare(
+        `SELECT id FROM orders WHERE status = 'assigned' AND cleaner_id IN (SELECT id FROM cleaners WHERE user_id = ?)`,
+      )
+      .all(userId) as { id: number }[];
+    for (const { id } of jobs) returnToDispatch(db, id);
     releaseStaleOffers(db);
     db.prepare('DELETE FROM push_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);

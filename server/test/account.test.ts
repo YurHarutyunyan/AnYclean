@@ -149,6 +149,48 @@ describe('account deletion', () => {
     assert.equal((await call('DELETE', '/auth/account', undefined, token)).status, 204);
   });
 
+  describe('of a cleaner', () => {
+    async function cleanerAccount() {
+      const token = await register('091000009', 'Mariam');
+      const { id: userId } = one("SELECT id FROM users WHERE name = 'Mariam'");
+      const cleaner = addCleaner(db, 'Mariam', '+37491000009');
+      db.prepare("UPDATE cleaners SET user_id = ?, status = 'approved', active = 1 WHERE id = ?").run(userId, cleaner);
+      return { token, cleaner };
+    }
+
+    it('gives her assigned jobs back to dispatch', async () => {
+      const { token, cleaner } = await cleanerAccount();
+      const client = await register();
+      const id = await placeOrder(client);
+      assignCleaner(db, id, cleaner);
+      assert.equal((await call('DELETE', '/auth/account', undefined, token)).status, 204);
+
+      const row = one('SELECT status, cleaner_id, cleaner_confirmation FROM orders WHERE id = ?', id);
+      assert.deepEqual([row.status, row.cleaner_id, row.cleaner_confirmation], ['searching', null, null]);
+      assert.equal(one('SELECT kind FROM order_events WHERE order_id = ? ORDER BY id DESC', id).kind, 'cleaner_declined');
+      // She is not offered it again, and she is switched off.
+      assert.equal(one('SELECT active FROM cleaners WHERE id = ?', cleaner).active, 0);
+      assert.equal(all("SELECT 1 FROM job_offers WHERE order_id = ? AND status = 'pending'", id).length, 0);
+    });
+
+    it('is refused while she is on the way or working', async () => {
+      const { token, cleaner } = await cleanerAccount();
+      const client = await register();
+      const id = await placeOrder(client);
+      assignCleaner(db, id, cleaner);
+      setStatus(db, id, 'on_the_way');
+      const refused = await call('DELETE', '/auth/account', undefined, token);
+      assert.deepEqual([refused.status, refused.json.error], [409, 'active_job']);
+      assert.equal(one('SELECT status FROM orders WHERE id = ?', id).status, 'on_the_way');
+      assert.equal((await call('GET', '/auth/me', undefined, token)).status, 200);
+
+      setStatus(db, id, 'in_progress');
+      assert.equal((await call('DELETE', '/auth/account', undefined, token)).json.error, 'active_job');
+      setStatus(db, id, 'done');
+      assert.equal((await call('DELETE', '/auth/account', undefined, token)).status, 204);
+    });
+  });
+
   it('marks a card payment for refund when deleting cancels a paid order', async () => {
     const token = await register();
     const id = await placeOrder(token);

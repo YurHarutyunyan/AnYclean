@@ -2,39 +2,59 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import type { OrderDetail } from '@shared/types';
+import type { CleanerOnTheWay, OrderDetail } from '@shared/types';
 import { Text } from '@/components/Text';
 import { TrackMap } from '@/components/TrackMap';
 import { Card, IconBadge } from '@/components/ui';
+import { formatDateTime } from '@/lib/orderFormat';
 import { colors, continuous, font, radius, spacing } from '@/theme';
 
 /** Her phone has not reported a position for this long: she may be out of signal (or the app was closed). */
 export const STALE_AFTER_MINUTES = 5;
 
-/** Where the cleaner is and about when she'll arrive, from her phone's latest position (refreshed by the polling). */
+/**
+ * What the client sees while the cleaner is on her way, always something:
+ * - fresh position: the map with her dot, distance and minutes;
+ * - older position (her phone stopped reporting): the last known one, dimmed, with "last seen N min ago" and the last
+ *   estimate marked as old;
+ * - no position yet: a time-based estimate (from her home pin, else the booked time) and the address on the map.
+ */
 export function OnTheWay({ order }: { order: OrderDetail }) {
-  const { t, i18n } = useTranslation();
-  const way = order.cleanerOnTheWay!;
-  // Ticks so "updated N min ago" stays right between polls.
+  const { i18n } = useTranslation();
+  if (order.cleanerOnTheWay) return <WithPosition order={order} way={order.cleanerOnTheWay} lang={i18n.language} />;
+  return <WithoutPosition order={order} lang={i18n.language} />;
+}
+
+function WithPosition({ order, way, lang }: { order: OrderDetail; way: CleanerOnTheWay; lang: string }) {
+  const { t } = useTranslation();
+  // Ticks so "last seen N min ago" stays right between polls.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, []);
   const ago = Math.max(0, Math.round((now - new Date(way.updatedAt).getTime()) / 60_000));
-  const stale = ago >= STALE_AFTER_MINUTES;
+  const stale = way.stale === true || ago >= STALE_AFTER_MINUTES;
+  const label =
+    way.etaMinutes === null
+      ? t('tracking.onTheWay')
+      : t(stale ? 'tracking.lastEta' : 'tracking.eta', { count: way.etaMinutes });
   return (
     <Card style={styles.onTheWay}>
       <View style={styles.row}>
         <IconBadge name="car" tone="solid" />
         <View style={styles.flex}>
           <Text style={styles.label} accessibilityLiveRegion="polite">
-            {stale || way.etaMinutes === null ? t('tracking.onTheWay') : t('tracking.eta', { count: way.etaMinutes })}
+            {label}
           </Text>
           <Text style={styles.sub}>
             {[
-              !stale && way.distanceKm !== null ? t('tracking.distance', { km: way.distanceKm }) : null,
-              ago < 1 ? t('tracking.updatedNow') : t('tracking.updatedAgo', { count: ago }),
+              way.distanceKm !== null ? t('tracking.distance', { km: way.distanceKm }) : null,
+              stale
+                ? t('tracking.lastSeen', { count: ago })
+                : ago < 1
+                  ? t('tracking.updatedNow')
+                  : t('tracking.updatedAgo', { count: ago }),
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -47,9 +67,47 @@ export function OnTheWay({ order }: { order: OrderDetail }) {
         </View>
       ) : null}
       <View style={[styles.trackMap, stale && styles.dimmed]}>
-        <TrackMap home={order.location} cleaner={way.location} lang={i18n.language} />
+        <TrackMap home={order.location} cleaner={way.location} lang={lang} />
       </View>
       <Text style={styles.sub}>{t(stale ? 'tracking.staleNote' : 'tracking.estimateNote')}</Text>
+    </Card>
+  );
+}
+
+/** She pressed "On my way" but her phone has not posted a position (yet): a guess, clearly labelled as one. */
+function WithoutPosition({ order, lang }: { order: OrderDetail; lang: string }) {
+  const { t } = useTranslation();
+  const est = order.cleanerEstimate ?? null;
+  const home = est?.basis === 'home' && est.etaMinutes !== null;
+  const expected = est?.expectedAt ? formatDateTime(t, est.expectedAt) : null;
+  let label = t('tracking.onTheWay');
+  let note = t('tracking.waitingNote');
+  if (home) {
+    label = t('tracking.estimatedHome', { count: est.etaMinutes! });
+    note = t('tracking.estimatedHomeNote');
+  } else if (expected) {
+    label = t('tracking.expected', { time: expected });
+    note = t('tracking.expectedNote');
+  }
+  return (
+    <Card style={styles.onTheWay}>
+      <View style={styles.row}>
+        <IconBadge name="car" tone="solid" />
+        <View style={styles.flex}>
+          <Text style={styles.label} accessibilityLiveRegion="polite">
+            {label}
+          </Text>
+          {home && est.distanceKm !== null ? (
+            <Text style={styles.sub}>{t('tracking.distance', { km: est.distanceKm })}</Text>
+          ) : null}
+        </View>
+      </View>
+      {order.location ? (
+        <View style={styles.trackMap}>
+          <TrackMap home={order.location} cleaner={home ? est.start : null} lang={lang} />
+        </View>
+      ) : null}
+      <Text style={styles.sub}>{note}</Text>
     </Card>
   );
 }

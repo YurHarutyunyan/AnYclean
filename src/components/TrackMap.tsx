@@ -9,7 +9,7 @@ import { trackMapHtml } from '@/lib/trackMapHtml';
 // Same typing workaround as MapPicker.
 const WebView = RNWebView as unknown as ComponentType<WebViewProps & { ref?: Ref<RNWebView> }>;
 
-export type TrackMapProps = { home: Location | null; cleaner: Location; lang: string };
+export type TrackMapProps = { home: Location | null; cleaner: Location | null; lang: string };
 
 export function TrackMap({ home, cleaner, lang }: TrackMapProps) {
   const ref = useRef<RNWebView>(null);
@@ -18,6 +18,7 @@ export function TrackMap({ home, cleaner, lang }: TrackMapProps) {
   const html = useMemo(() => trackMapHtml(home, cleaner, lang), []);
 
   useEffect(() => {
+    if (!cleaner) return;
     ref.current?.injectJavaScript(
       `window.postMessage(${JSON.stringify(JSON.stringify({ type: 'cleaner', ...cleaner }))}, '*'); true;`,
     );

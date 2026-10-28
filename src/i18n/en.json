@@ -521,7 +521,7 @@
     "notificationBody": "The client sees where you are until you start cleaning.",
     "background": "The client sees where you are and when you will arrive, until you tap Start cleaning.",
     "foreground": "The client sees where you are only while this app is open. Allow location \"Always\" in the phone settings to share it with the phone locked.",
-    "off": "Location is off, so the client can’t see where you are. Allow location for Havaqarar in the phone settings.",
+    "off": "Location is off, so the client can’t see where you are and only gets an estimated time. Allow location for Havaqarar in the phone settings.",
     "eta_one": "About {{count}} min away",
     "eta_other": "About {{count}} min away",
     "onTheWay": "On the way to you",
@@ -531,7 +531,17 @@
     "updatedAgo_other": "updated {{count}} min ago",
     "estimateNote": "An estimate from the distance; traffic can change it.",
     "stale": "Location not updating - she may be out of signal.",
-    "staleNote": "The last known position is shown; the arrival time is not updated."
+    "staleNote": "The last known position is shown; the arrival time is not updated.",
+    "lastEta_one": "Last estimate: about {{count}} min away",
+    "lastEta_other": "Last estimate: about {{count}} min away",
+    "lastSeen_one": "last seen {{count}} min ago",
+    "lastSeen_other": "last seen {{count}} min ago",
+    "estimatedHome_one": "About {{count}} min, estimated from her usual starting point",
+    "estimatedHome_other": "About {{count}} min, estimated from her usual starting point",
+    "estimatedHomeNote": "Her phone is not sharing its location yet, so this is a guess from the distance. The map shows roughly where she starts.",
+    "expected": "Expected around {{time}}",
+    "expectedNote": "Her phone is not sharing its location yet, so we can't show her on the map.",
+    "waitingNote": "Her phone is not sharing its location yet, so there is no arrival time. Call her if you need to."
   },
   "forgot": {
     "title": "Reset your password",

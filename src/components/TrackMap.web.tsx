@@ -10,6 +10,7 @@ export function TrackMap({ home, cleaner, lang }: TrackMapProps) {
   const html = useMemo(() => trackMapHtml(home, cleaner, lang), []);
 
   useEffect(() => {
+    if (!cleaner) return;
     ref.current?.contentWindow?.postMessage(JSON.stringify({ type: 'cleaner', ...cleaner }), '*');
   }, [cleaner]);
 

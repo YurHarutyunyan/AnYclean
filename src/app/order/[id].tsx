@@ -117,7 +117,7 @@ export default function OrderStatus() {
         {order.status === 'in_progress' ? <Elapsed since={eventTime(order, 'in_progress')} /> : null}
       </View>
 
-      {order.cleanerOnTheWay ? <OnTheWay order={order} /> : null}
+      {order.status === 'on_the_way' ? <OnTheWay order={order} /> : null}
 
       {order.cleaner ? (
         <Card style={styles.row}>

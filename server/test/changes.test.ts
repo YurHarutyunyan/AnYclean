@@ -20,6 +20,7 @@ import {
 } from '../src/services/orders';
 import { createRepeatOrders, stopRepeat } from '../src/services/repeats';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
+import { startPayment } from '../src/services/payments';
 import { rescheduleOrder } from '../src/services/reschedule';
 import { signedIn } from './panel';
 
@@ -110,6 +111,13 @@ describe('bookable times', () => {
       at('2026-11-01', 10), // past
     ];
     for (const time of bad) throwsCode(() => order(time), 'invalid_time');
+  });
+
+  it('accepts exactly the days the booking form offers: today and the next 13', () => {
+    // NOW is 1 Nov; the form's last day is 14 Nov.
+    order(at('2026-11-14', 18));
+    throwsCode(() => order(at('2026-11-15', 9)), 'invalid_time');
+    throwsCode(() => order(at('2026-11-15', 10)), 'invalid_time');
   });
 });
 
@@ -262,6 +270,28 @@ describe('rescheduling', () => {
   });
 });
 
+describe('moving a card order while its payment page is being created', () => {
+  it("doesn't change the price the payment was created for", async () => {
+    const id = order(at(TUE, 10), { paymentMethod: 'card' });
+    let amount = 0;
+    const slow = {
+      name: 'slow',
+      create: async (p: { amount: number }) => {
+        amount = p.amount;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { paymentId: 'p1', url: 'http://pay/p1' };
+      },
+      status: async () => 'pending' as const,
+    };
+    const paying = startPayment(db, slow, CLIENT, id, 'havaqarar://x', 'http://localhost/r');
+    throwsCode(() => rescheduleOrder(db, CLIENT, id, at(SAT, 10), NOW), 'card_price_change');
+    await paying;
+    assert.equal(amount, row(id).total);
+    // Once the payment exists, the rule for started payments applies.
+    throwsCode(() => rescheduleOrder(db, CLIENT, id, at(SAT, 10), NOW), 'card_price_change');
+  });
+});
+
 describe('cancelling', () => {
   it('is free until 24 hours before the start, flagged late after that', () => {
     const early = order(at(TUE, 10));
@@ -363,6 +393,25 @@ describe('repeat bookings', () => {
     order(at(TUE, 10), { repeatEvery: 7 });
     for (let h = 11; h < 15; h++) order(at(TUE, h));
     assert.equal(createRepeatOrders(db, new Date(at(TUE, 10))).length, 1);
+  });
+
+  it('stops by itself when the client cancels the first booking before any repeat was created', () => {
+    const first = order(at(TUE, 10), { repeatEvery: 7 });
+    const repeat = row(first).repeat_id;
+    cancelOrder(db, CLIENT, first, NOW);
+    assert.equal(getClientOrder(db, CLIENT, first).repeat?.active, false);
+    assert.deepEqual(createRepeatOrders(db, new Date(at(TUE, 10))), []);
+    const { n } = db.prepare('SELECT COUNT(*) AS n FROM orders WHERE repeat_id = ?').get(repeat) as { n: number };
+    assert.equal(n, 1);
+  });
+
+  it('keeps going when a cleaning of the repeat was already created, or when a later one is cancelled', () => {
+    const first = order(at(TUE, 10), { repeatEvery: 7 });
+    const [next] = createRepeatOrders(db, new Date(at(TUE, 10)));
+    cancelOrder(db, CLIENT, first, NOW);
+    assert.equal(getClientOrder(db, CLIENT, first).repeat?.active, true);
+    cancelOrder(db, CLIENT, next, NOW);
+    assert.equal(getClientOrder(db, CLIENT, next).repeat?.active, true);
   });
 
   it('stops: no more orders, and the ones already created stay', () => {

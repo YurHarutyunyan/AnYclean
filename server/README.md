@@ -49,7 +49,10 @@ A client can have at most 5 open orders (not done or cancelled) and 30 photos pe
 user row. Orders stay for accounting, moved to one placeholder user (phone `deleted`, name "Deleted account", never
 able to sign in) with the address, map pin, notes, rating comment and payment return addresses removed. Orders still
 waiting for a cleaner are cancelled first (a card payment already taken becomes `refund_due`). While a cleaner is
-assigned, on the way or cleaning, the answer is `409 active_order`.
+assigned, on the way or cleaning, the answer is `409 active_order`. For an approved cleaner's account, her assigned
+jobs go back to automatic dispatch without her (the clients are told, the history says she can't come), her cleaner
+record is kept and switched off, and while one of her jobs is on the way or in progress the answer is
+`409 active_job`.
 
 The privacy policy and terms are at `/legal/privacy` and `/legal/terms` (`?lang=hy|ru|en`, Armenian by default),
 written in `src/legal/`. They are drafts for a lawyer to review; `[placeholders]` are highlighted on the page.
@@ -71,6 +74,10 @@ moves orders through the statuses, and manages cleaners. It is on only when `ADM
 - **Orders.** Search by address or phone (client's or cleaner's, typed any way) and filter by status, job date
   (Yerevan days), district and cleaner. **Today** shows each cleaner's jobs for a day in time order with address,
   map link and phones, plus that day's orders still without a cleaner.
+  An order that is on the way or in progress can be cancelled by the dispatcher (a no-show, a mis-tap; a paid card
+  order becomes `refund_due`), and an "on the way" can be taken back to assigned ("Back to assigned": the cleaner
+  stays, the client gets no push). The client still cancels only while searching or assigned. A card order that
+  isn't paid can't be assigned or marked done (`card_unpaid`, 409; the panel says so).
 - **Refunds.** Cancelled card orders that were paid (`refund_due`). After sending the money back through the payment
   provider, "Mark refunded" sets the payment to `refunded` (who and when are kept); the app tells the client.
 - **Cash.** Done cash orders whose money the cleaner still holds, per cleaner; "Cash received from cleaner" records
@@ -142,7 +149,7 @@ those finished in the last 3 days): time, address, district, pin, job and the ca
 name, phone or notes. She answers like the SMS 1/2 (`POST /cleaner/jobs/:id/answer` with `confirmed` or
 `declined`) and moves the job along (`POST /cleaner/jobs/:id/status` with `on_the_way`, `in_progress`, `done`):
 the same status changes as the panel's, so the client's screen and pushes follow, and the history marks them
-"by the cleaner". Going on the way confirms the job; answering `declined` (also SMS reply 2, or "Mark declined" in the panel) sends the order back to searching: a new round of offers without her, the history says why, and the panel banner lists it. Pushes reach a cleaner with the
+"by the cleaner". Going on the way confirms the job, and is refused with `too_early` (409) more than 3 hours before a booked time (the panel isn't limited); answering `declined` (also SMS reply 2, or "Mark declined" in the panel) sends the order back to searching: a new round of offers without her, the history says why, and the panel banner lists it. Pushes reach a cleaner with the
 app when a job is assigned, moved, cancelled or given to someone else, and an applicant when she is approved or
 rejected (`notifyOrder`, `notifyCleaner`, `notifyApplicant` in `services/push.ts`). Still to come: pay by the
 timer and automatic dispatch (BACKLOG.md H10, H11).
@@ -177,10 +184,17 @@ already confirmed ("Assigned automatically" in the history). When nobody is left
 dispatcher (`orders.dispatch_ended`); the order page lists the offers and has "Offer again from the nearest"
 (`POST /admin/orders/:id/dispatch`, a new round). Such orders are listed in a banner at the top of the panel's orders page and marked in the list; the client's order
 (`searchingManually`) tells the app to say that an operator will call the phone number on the order to find a match. There is no push or
-email to dispatchers yet (BACKLOG). Orders without a map pin are never offered automatically; card
+email to dispatchers yet (BACKLOG). Orders without a map pin (the app lets the client skip it) are never offered automatically, so they are in the same banner ("no map pin") from the start; card
 orders are offered once paid; repeats are offered when created, and a moved order that lost its cleaner is offered
 again. Assigning by hand, cancelling or moving an order takes an open offer back. Cleaners added in the panel have
 no home pin and are only assigned by hand.
+
+**Abandoned orders.** The scheduler (every 5 minutes, after the payment check) cancels, with a push to the client and
+the history entry "Cancelled automatically" (`expired`): card orders still unpaid 30 minutes after they were made
+(not the ones a repeat created ahead of time), and orders still searching after their start time has passed (a paid
+card order becomes `refund_due`). Orders whose time has passed are never offered to cleaners, and the panel's
+"Offer again" refuses them (`start_passed`). "As soon as possible" orders have no start time and are left to the
+dispatcher.
 
 **On the way.** From "I'm on my way" until "Start cleaning" the cleaner's phone sends its position
 (`POST /cleaner/position`, at most every 20 s; in the background with the "Always" permission through
@@ -217,8 +231,8 @@ works before the owner adds cleaners. Once any cleaner exists (even an inactive 
 The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`, `REPEAT_CREATE_DAYS_AHEAD`).
 
 - Start times (`POST /orders`, reschedule) must be one of the booking slots (`TIME_SLOTS` in `shared/booking.ts`,
-  Yerevan time) and at least `MIN_LEAD_HOURS` ahead, else `400 invalid_time`. `scheduledAt: null` is "as soon as
-  possible".
+  Yerevan time), at least `MIN_LEAD_HOURS` ahead and within the days the form offers (today and the next
+  `BOOKING_DAYS_AHEAD - 1`), else `400 invalid_time`. `scheduledAt: null` is "as soon as possible".
 - `POST /orders/:id/reschedule { scheduledAt }` moves an order that is still waiting for a cleaner or assigned, with
   the same capacity rules as booking (`GET /slots?...&exclude=<orderId>` leaves the order itself out, so it doesn't
   hold a cleaner against itself; orders still waiting for a cleaner do hold one each, so the move is refused with
@@ -228,7 +242,8 @@ The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`
   already paid or opened can't change amount: `409 card_price_change`. Not movable any more: `409 invalid_transition`.
 - `POST /orders/:id/cancel` is free until 24 h before the start. Later it is still allowed, with no fee, but the
   panel shows "Late cancellation". Moving an order less than 24 h before its start shows "Moved late". An "as soon as
-  possible" order counts as late once a cleaner is assigned.
+  possible" order counts as late once a cleaner is assigned. Cancelling the first booking of a repeat before the
+  repeat created any later cleaning also stops the repeat (server only; the app shows `repeat.active: false`).
 - `POST /orders` with `repeatEvery: 7 | 14` (needs `scheduledAt`, else `400 repeat_needs_time`) saves a repeat.
   The 5-minute scheduler creates each next order 7 days before its cleaning, with the same capacity check; when no
   cleaner is free it creates it anyway and the panel shows "Repeat: no free cleaner". Cleanings missed while the
@@ -244,7 +259,12 @@ The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`
 implements `PaymentProvider` in `src/services/payments.ts` (create a payment page, report a status). `create` gets
 `returnBase` (`PUBLIC_URL/payments/return`) and must send the client back to `returnBase/<paymentId>`; the server
 checks the status there and redirects to the app link the app asked for. Notices go to `/payments/notify`.
-Asking to pay again while the provider still reports the payment as pending reopens the same page.
+Asking to pay again while the provider still reports the payment as pending reopens the same page. While a payment is being created at the provider the order is reserved: a second Pay request
+gets `payment_in_progress` (409), and moving the order to a time with another price gets `card_price_change`, so the
+amount of a payment is always the order's total.
+Every 5 minutes the scheduler checks all payments still pending at the provider, cancelled orders included (the client
+may have paid at the bank and never come back); a provider can also implement the optional `cancel` to close the
+page of a cancelled order's unpaid payment.
 If a paid order is cancelled (or the money arrives after cancelling) the payment becomes `refund_due` and the
 panel shows "refund needed".
 

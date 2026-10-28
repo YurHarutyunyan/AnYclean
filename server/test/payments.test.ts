@@ -3,8 +3,10 @@ import { beforeEach, describe, it } from 'node:test';
 
 import { createApp } from '../src/app';
 import { hashToken, openDb, type DB } from '../src/db';
+import { scheduler } from '../src/scheduler';
 import { setStatus } from '../src/services/orders';
-import { isAllowedReturnUrl, testProvider, type TestProvider } from '../src/services/payments';
+import { memoryPhotoStorage } from '../src/services/photoStorage';
+import { isAllowedReturnUrl, startPayment, testProvider, type TestProvider } from '../src/services/payments';
 
 let db: DB;
 let provider: TestProvider;
@@ -156,6 +158,44 @@ describe('card payments', () => {
     assert.equal((await call('GET', `/orders/${byDispatcher.json.id}`)).json.paymentStatus, 'refund_due');
   });
 
+  it('starts only one payment when two Pay requests arrive together', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    let created = 0;
+    const slow = {
+      ...provider,
+      create: async (p: Parameters<typeof provider.create>[0]) => {
+        created++;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return provider.create(p);
+      },
+    };
+    const start = () => startPayment(db, slow, 1, json.id, 'havaqarar://order/1', 'http://localhost/payments/return');
+    const results = await Promise.allSettled([start(), start()]);
+    assert.equal(created, 1);
+    assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+    // The one payment on record is the one the client was given.
+    const url = (results.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<string>).value;
+    const saved = db.prepare('SELECT payment_id, payment_url FROM orders WHERE id = ?').get(json.id) as {
+      payment_id: string;
+      payment_url: string;
+    };
+    assert.equal(saved.payment_url, url);
+    assert.equal(url.split('/').pop(), saved.payment_id);
+  });
+
+  it('lets the client pay again after the provider failed to create a payment', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const broken = {
+      ...provider,
+      create: async (): Promise<{ paymentId: string; url: string }> => {
+        throw new Error('bank down');
+      },
+    };
+    await assert.rejects(startPayment(db, broken, 1, json.id, 'havaqarar://x', 'http://localhost/r'));
+    const url = await startPayment(db, provider, 1, json.id, 'havaqarar://x', 'http://localhost/r');
+    assert.match(url, /\/payments\/test\//);
+  });
+
   it('asks the provider at most once per 15 seconds while the app polls', async () => {
     let checks = 0;
     app = createApp(db, { payments: { ...provider, status: async (id) => (checks++, provider.status(id)) } });
@@ -171,6 +211,62 @@ describe('card payments', () => {
     assert.deepEqual((await call('GET', '/config')).json, { cardPayments: false });
     const res = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
     assert.equal(res.json.error, 'card_unavailable');
+  });
+});
+
+describe('sweeping open payments', () => {
+  const silent = { name: 'test', send: async () => {} };
+  const sweep = () => scheduler({ db, notifier: silent, photos: memoryPhotoStorage(), payments: provider })();
+  const payUrl = async (id: number) =>
+    (await call('POST', `/orders/${id}/pay`, { returnUrl: 'havaqarar://order/1' })).json.url.split('/').pop() as string;
+  const state = (id: number) =>
+    db.prepare('SELECT status, payment_status FROM orders WHERE id = ?').get(id) as {
+      status: string;
+      payment_status: string;
+    };
+
+  it('records a payment made while the app was closed', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    provider.complete(await payUrl(json.id), true);
+    await sweep();
+    assert.equal(state(json.id).payment_status, 'paid');
+  });
+
+  it('marks money that arrived for a cancelled order as refund due', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const paymentId = await payUrl(json.id);
+    await call('POST', `/orders/${json.id}/cancel`);
+    provider.complete(paymentId, true);
+    await sweep();
+    assert.deepEqual(state(json.id), { status: 'cancelled', payment_status: 'refund_due' });
+  });
+
+  it('closes the payment page of a cancelled order so it can no longer be paid', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const paymentId = await payUrl(json.id);
+    await call('POST', `/orders/${json.id}/cancel`);
+    await sweep();
+    assert.equal(provider.get(paymentId)?.status, 'failed');
+    assert.equal(state(json.id).payment_status, 'failed');
+  });
+
+  it('keeps going and reports when the provider fails for one order', async () => {
+    const first = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const second = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    await payUrl(first.json.id);
+    provider.complete(await payUrl(second.json.id), true);
+    const reported: unknown[] = [];
+    let calls = 0;
+    const flaky = {
+      ...provider,
+      status: async (id: string) => {
+        if (calls++ === 0) throw new Error('bank down');
+        return provider.status(id);
+      },
+    };
+    await scheduler({ db, notifier: silent, photos: memoryPhotoStorage(), payments: flaky, reportError: (e) => reported.push(e) })();
+    assert.equal(reported.length, 1);
+    assert.equal(state(second.json.id).payment_status, 'paid');
   });
 });
 

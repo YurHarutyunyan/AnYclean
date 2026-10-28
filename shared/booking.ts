@@ -11,7 +11,8 @@ export const BOOKING_DAYS_AHEAD = 14;
 
 // Armenia has no daylight saving time, so Yerevan is always UTC+4.
 export const YEREVAN_OFFSET_MS = 4 * 3_600_000;
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
+export const DAY_MS = 24 * HOUR_MS;
 
 /** Today's date in Yerevan, YYYY-MM-DD. */
 export function yerevanDateKey(now = new Date()): string {

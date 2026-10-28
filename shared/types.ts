@@ -6,14 +6,19 @@ import type { ApartmentSize } from './pricing';
 export const ORDER_STATUSES = ['searching', 'assigned', 'on_the_way', 'in_progress', 'done', 'cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-/** The happy path, in order. `cancelled` can only follow the first two. */
+/** The happy path, in order. The client can cancel only the first two; the dispatcher until it is done. */
 export const STATUS_FLOW: OrderStatus[] = ['searching', 'assigned', 'on_the_way', 'in_progress', 'done'];
 
+/**
+ * Status changes the dispatcher and the cleaner can make. The cleaner's steps (CLEANER_JOB_STEPS) never include
+ * `cancelled`, and the client's own cancelling is limited to CANCELLABLE. Taking `on_the_way` back to `assigned`
+ * is not here: it is its own panel action (revertToAssigned on the server).
+ */
 export const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   searching: ['assigned', 'cancelled'],
   assigned: ['assigned', 'on_the_way', 'cancelled'],
-  on_the_way: ['in_progress'],
-  in_progress: ['done'],
+  on_the_way: ['in_progress', 'cancelled'],
+  in_progress: ['done', 'cancelled'],
   done: [],
   cancelled: [],
 };
@@ -143,7 +148,8 @@ export type OrderSummary = {
  * `repeat` (created by a repeat booking), `repeat_no_capacity` (created by a repeat although no cleaner was free),
  * `by_cleaner` (the cleaner moved her job along in the app: on the way, started, finished), `offer_accepted` (she
  * took an automatic offer; `detail` is the distance in km), `cleaner_declined` (the assigned cleaner can't come;
- * the order went back to searching; `detail` is her name).
+ * the order went back to searching; `detail` is her name), `expired` (the server cancelled the order; `detail` is
+ * `unpaid`: a card order not paid in time, or `no_cleaner`: nobody took it before its start time).
  */
 export const EVENT_KINDS = [
   'rescheduled',
@@ -153,6 +159,7 @@ export const EVENT_KINDS = [
   'by_cleaner',
   'offer_accepted',
   'cleaner_declined',
+  'expired',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 

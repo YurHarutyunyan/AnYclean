@@ -148,6 +148,11 @@ const eventLabel = (e: OrderEvent) => {
   }
   if (e.kind === 'offer_accepted') return `Assigned automatically: she accepted the offer (${e.detail} km away)`;
   if (e.kind === 'cleaner_declined') return `${e.detail ?? 'The cleaner'} can't come: the order is being offered again`;
+  if (e.kind === 'expired') {
+    return e.detail === 'unpaid'
+      ? 'Cancelled automatically: the card payment was not made in time'
+      : 'Cancelled automatically: no cleaner was found before the start time';
+  }
   if (e.kind === 'by_cleaner') return `${STATUS_LABELS[e.status]} (by the cleaner, in the app)`;
   if (e.kind === 'late_cancel') return `Cancelled by the client less than ${FREE_CANCEL_HOURS} h before`;
   if (e.kind === 'repeat' || e.kind === 'repeat_no_capacity') {
@@ -311,7 +316,7 @@ export function ordersPage(
                       <a href="/admin/orders/${o.id}">#${o.id}</a> ${when(o.scheduledAt)} · ${o.address} ·
                       <a href="tel:${o.clientPhone}">${o.clientPhone}</a> ·
                       <span class="busy"
-                        >${o.cleanerCancelled ? "the cleaner can't come" : 'nobody free within 25 km took it'}</span
+                        >${o.cleanerCancelled ? "the cleaner can't come" : o.noPin && !o.dispatchEnded ? 'no map pin, so no automatic offers' : 'nobody free within 25 km took it'}</span
                       >
                     </li>`,
                 )}
@@ -386,6 +391,7 @@ export function ordersPage(
                       ${o.lateChange === 'moved' ? html`<div class="busy">Moved late</div>` : ''}
                       ${o.dispatchEnded ? html`<div class="busy">Needs a cleaner by hand</div>` : ''}
                       ${o.cleanerCancelled ? html`<div class="busy">Cleaner can't come</div>` : ''}
+                      ${o.noPin ? html`<div class="busy">No map pin: assign by hand</div>` : ''}
                       ${o.repeatNoCapacity && o.status === 'searching' ? html`<div class="busy">Repeat: no free cleaner</div>` : ''}
                       ${o.repeatId !== null ? html`<div class="muted">Repeat booking</div>` : ''}
                     </td>
@@ -562,6 +568,20 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
                           <input type="hidden" name="status" value="${s}" /><button>${NEXT_STEP_LABELS[s]}</button>
                         </form> `,
                     )}
+                  ${
+                    o.status === 'on_the_way'
+                      ? html`<form
+                          class="inline"
+                          method="post"
+                          action="/admin/orders/${o.id}/status"
+                          onsubmit="return confirm('Take order #${o.id} back to assigned?')"
+                        >
+                          <input type="hidden" name="status" value="assigned" /><button class="secondary">
+                            Back to assigned
+                          </button>
+                        </form> `
+                      : ''
+                  }
                   ${
                     next.includes('cancelled')
                       ? html`<form

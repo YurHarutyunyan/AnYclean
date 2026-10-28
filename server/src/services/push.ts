@@ -12,7 +12,8 @@ export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
 /**
  * What happened to the order. Status changes made by the dispatcher, the card payment's outcome, and
  * `repeat_pay`: a repeat booking created the next card-paid order, which the client still has to pay, and
- * `cleaner_cancelled`: the assigned cleaner can't come, so the order is searching again.
+ * `cleaner_cancelled`: the assigned cleaner can't come, so the order is searching again, and `expired_unpaid` /
+ * `expired_no_cleaner`: the server cancelled an unpaid card order, or one nobody took before its time.
  */
 export type PushEvent =
   | 'assigned'
@@ -24,7 +25,9 @@ export type PushEvent =
   | 'paid'
   | 'payment_failed'
   | 'repeat_pay'
-  | 'cleaner_cancelled';
+  | 'cleaner_cancelled'
+  | 'expired_unpaid'
+  | 'expired_no_cleaner';
 
 /** The app's Android notification channel (created in src/lib/push.ts). */
 export const ANDROID_CHANNEL = 'orders';
@@ -145,6 +148,16 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Փնտրում ենք նոր հավաքարար',
       body: (a) => `Պատվեր #${a.id}՝ նախորդ հավաքարարը չի կարող գալ։ Մենք ձեզ համար այլ հավաքարար ենք փնտրում, օպերատորը կարող է զանգահարել ձեզ։`,
     },
+    expired_unpaid: {
+      title: 'Պատվերը չեղարկված է՝ չվճարված',
+      body: (a) => `Պատվեր #${a.id}՝ քարտային վճարումը 30 րոպեի ընթացքում չկատարվեց, ուստի պատվերը չեղարկվել է։ Կարող եք նոր պատվեր կատարել։`,
+    },
+    expired_no_cleaner: {
+      title: 'Հավաքարար չգտանք',
+      body: (a) =>
+        `Պատվեր #${a.id}՝ մինչև նշանակված ժամը հավաքարար չգտնվեց, ուստի պատվերը չեղարկվել է։` +
+        (a.refund ? ' Քարտով վճարած գումարը կվերադարձնենք։' : ' Կարող եք նոր պատվեր կատարել ուրիշ ժամի։'),
+    },
   },
   ru: {
     assigned: {
@@ -180,6 +193,16 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Ищем другого клинера',
       body: (a) => `Заказ №${a.id}: клинер не сможет приехать. Мы ищем вам другого, оператор может вам позвонить.`,
     },
+    expired_unpaid: {
+      title: 'Заказ отменён: не оплачен',
+      body: (a) => `Заказ №${a.id}: оплата картой не поступила за 30 минут, поэтому заказ отменён. Вы можете оформить новый.`,
+    },
+    expired_no_cleaner: {
+      title: 'Клинер не найден',
+      body: (a) =>
+        `Заказ №${a.id}: до назначенного времени мы не нашли клинера, поэтому заказ отменён.` +
+        (a.refund ? ' Оплату картой мы вернём.' : ' Вы можете оформить новый заказ на другое время.'),
+    },
   },
   en: {
     assigned: {
@@ -214,6 +237,16 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
     cleaner_cancelled: {
       title: 'Finding you another cleaner',
       body: (a) => `Order #${a.id}: your cleaner can't come. We are finding you another cleaner; an operator may call you.`,
+    },
+    expired_unpaid: {
+      title: 'Order cancelled: not paid',
+      body: (a) => `Order #${a.id}: the card payment wasn't made within 30 minutes, so the order was cancelled. You can book again.`,
+    },
+    expired_no_cleaner: {
+      title: 'No cleaner found',
+      body: (a) =>
+        `Order #${a.id}: we couldn't find a cleaner before the booked time, so the order was cancelled.` +
+        (a.refund ? ' Your card payment will be refunded.' : ' You can book again for another time.'),
     },
   },
 };

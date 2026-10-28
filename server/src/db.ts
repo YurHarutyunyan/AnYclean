@@ -337,6 +337,14 @@ ALTER TABLE cleaner_documents ADD COLUMN guided INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE cleaner_documents ADD COLUMN guided_steps TEXT NOT NULL DEFAULT '';
 ALTER TABLE cleaner_documents ADD COLUMN guided_note TEXT NOT NULL DEFAULT '';
 `,
+  // Lookups that grew with the number of orders: an order's history and photos, open orders by status (the
+  // scheduler's every-5-minutes queries) and a cleaner's open jobs.
+  `
+CREATE INDEX order_events_order ON order_events(order_id);
+CREATE INDEX order_photos_order ON order_photos(order_id);
+CREATE INDEX orders_status ON orders(status);
+CREATE INDEX orders_cleaner_status ON orders(cleaner_id, status);
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

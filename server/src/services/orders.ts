@@ -1,5 +1,13 @@
 // Order logic shared by the client API, the dispatcher panel and the dispatcher CLI.
-import { addDays, isTooSoon, slotToISO, TIME_SLOTS, YEREVAN_OFFSET_MS } from '../../../shared/booking';
+import {
+  addDays,
+  BOOKING_DAYS_AHEAD,
+  isTooSoon,
+  slotToISO,
+  TIME_SLOTS,
+  YEREVAN_OFFSET_MS,
+  yerevanDateKey,
+} from '../../../shared/booking';
 import { type District, isDistrict } from '../../../shared/districts';
 import { distanceKm, etaMinutes, POSITION_FRESH_MINUTES } from '../../../shared/geo';
 import { parseGuide, type PhotoGuide } from '../../../shared/guided';
@@ -35,8 +43,6 @@ import { returnToDispatch } from './dispatch';
 import { notifyCleaner, notifyOrder } from './push';
 import { startEta } from './routing';
 
-/** How far ahead an order may be scheduled. */
-const MAX_DAYS_AHEAD = 15;
 export const MAX_PHOTOS_PER_ORDER = 30;
 /** Orders not yet done or cancelled, per client: stops one account flooding the dispatcher (and the photo store). */
 export const MAX_OPEN_ORDERS_PER_CLIENT = 5;
@@ -149,12 +155,16 @@ export function addEvent(
 /**
  * Cancels an order. A card payment already taken becomes `refund_due`, so the dispatcher sees it.
  * `late`: the client cancelled less than FREE_CANCEL_HOURS before the start (flagged for the dispatcher).
- * `dispatcherId`: who cancelled it in the panel.
+ * `dispatcherId`: who cancelled it in the panel. `expired`: the server cancelled it (see services/expiry.ts).
  */
 export function markCancelled(
   db: DB,
   orderId: number,
-  { late = false, dispatcherId = null }: { late?: boolean; dispatcherId?: number | null } = {},
+  {
+    late = false,
+    dispatcherId = null,
+    expired = null,
+  }: { late?: boolean; dispatcherId?: number | null; expired?: 'unpaid' | 'no_cleaner' | null } = {},
 ) {
   db.transaction(() => {
     db.prepare(
@@ -165,7 +175,8 @@ export function markCancelled(
     ).run(late ? 1 : 0, orderId);
     withdrawOffers(db, orderId);
     clearCleanerPosition(db, orderId);
-    addEvent(db, orderId, 'cancelled', { dispatcherId, kind: late ? 'late_cancel' : null });
+    if (expired) addEvent(db, orderId, 'cancelled', { kind: 'expired', detail: expired });
+    else addEvent(db, orderId, 'cancelled', { dispatcherId, kind: late ? 'late_cancel' : null });
   })();
 }
 
@@ -175,11 +186,13 @@ export function markCancelled(
  */
 export function assertBookableTime(scheduledAt: string, now: Date) {
   const at = new Date(scheduledAt).getTime();
-  if (Number.isNaN(at) || at > now.getTime() + MAX_DAYS_AHEAD * 86_400_000) throw new HttpError(400, 'invalid_time');
+  if (Number.isNaN(at)) throw new HttpError(400, 'invalid_time');
   const local = new Date(at + YEREVAN_OFFSET_MS).toISOString(); // YYYY-MM-DDTHH:MM:SS.sssZ, Yerevan wall clock
   const date = local.slice(0, 10);
   const time = local.slice(11, 16);
-  if (Date.parse(slotToISO(date, time)) !== at || !TIME_SLOTS.includes(time) || isTooSoon(date, time, now)) {
+  // The booking form offers today and the next BOOKING_DAYS_AHEAD - 1 days (Yerevan), so the server accepts those.
+  const tooFar = date > addDays(yerevanDateKey(now), BOOKING_DAYS_AHEAD - 1);
+  if (Date.parse(slotToISO(date, time)) !== at || !TIME_SLOTS.includes(time) || tooFar || isTooSoon(date, time, now)) {
     throw new HttpError(400, 'invalid_time');
   }
 }
@@ -313,6 +326,8 @@ export type DispatchListOrder = OrderSummary & {
   dispatchEnded: string | null;
   /** The assigned cleaner said she can't come and the order has no new cleaner yet. */
   cleanerCancelled: boolean;
+  /** Waiting for a cleaner with no map pin (cash, or card already paid): automatic offers can't start. */
+  noPin: boolean;
 };
 
 /** What the dispatcher's order list can be narrowed to. Dates are Yerevan days (inclusive) of the job's time. */
@@ -393,16 +408,20 @@ export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] 
     repeatNoCapacity: r.repeat_no_capacity === 1,
     dispatchEnded: r.status === 'searching' ? r.dispatch_ended : null,
     cleanerCancelled: r.status === 'searching' && r.cleaner_declined === 1,
+    noPin:
+      r.status === 'searching' &&
+      (r.latitude === null || r.longitude === null) &&
+      (r.payment_method === 'cash' || r.payment_status === 'paid'),
   }));
 }
 
 /**
- * Orders that need a dispatcher: the automatic offers gave up, or the assigned cleaner said she can't come and
- * nobody has taken it since. Oldest first.
+ * Orders that need a dispatcher: the automatic offers gave up, the assigned cleaner said she can't come and
+ * nobody has taken it since, or there is no map pin so offers never start. Oldest first.
  */
 export function ordersNeedingManualAssignment(db: DB): DispatchListOrder[] {
   return searchOrders(db, { status: 'searching' })
-    .filter((o) => o.dispatchEnded !== null || o.cleanerCancelled)
+    .filter((o) => o.dispatchEnded !== null || o.cleanerCancelled || o.noPin)
     .sort((a, b) => a.id - b.id);
 }
 
@@ -616,8 +635,27 @@ export function addPhoto(db: DB, clientId: number, orderId: number, storageKey: 
 export function cancelOrder(db: DB, clientId: number, id: number, now = new Date()) {
   const r = getClientRow(db, clientId, id);
   if (!CANCELLABLE.includes(r.status)) throw new HttpError(409, 'invalid_transition');
-  markCancelled(db, id, { late: isLateChange({ scheduledAt: r.scheduled_at, status: r.status }, now) });
+  db.transaction(() => {
+    markCancelled(db, id, { late: isLateChange({ scheduledAt: r.scheduled_at, status: r.status }, now) });
+    if (r.repeat_id !== null) stopUnstartedRepeat(db, r.repeat_id, id, now);
+  })();
   if (r.cleaner_id !== null) notifyCleaner(db, r.cleaner_id, id, 'job_cancelled');
+}
+
+/**
+ * Cancelling the booking that started a repeat, before the repeat created any cleaning, ends the repeat: the client
+ * cancelled the whole thing, and would otherwise find weekly orders appearing that she never asked for.
+ * (The app could also offer "stop repeat" through the order's `repeat`; the server does it by itself.)
+ */
+function stopUnstartedRepeat(db: DB, repeatId: number, cancelledId: number, now: Date) {
+  const { n } = db
+    .prepare('SELECT COUNT(*) AS n FROM orders WHERE repeat_id = ? AND id != ?')
+    .get(repeatId, cancelledId) as { n: number };
+  if (n > 0) return;
+  db.prepare('UPDATE repeat_schedules SET active = 0, stopped_at = ? WHERE id = ? AND active = 1').run(
+    now.toISOString(),
+    repeatId,
+  );
 }
 
 export function rateOrder(db: DB, clientId: number, id: number, stars: number, comment: string | null) {
@@ -643,6 +681,11 @@ function assertTransition(r: OrderRow, to: OrderStatus) {
   if (!ALLOWED_TRANSITIONS[r.status].includes(to)) throw new HttpError(409, 'invalid_transition');
 }
 
+/** A card order is only served once paid: `card_unpaid` otherwise. */
+function assertPaid(r: OrderRow) {
+  if (r.payment_method === 'card' && r.payment_status !== 'paid') throw new HttpError(409, 'card_unpaid');
+}
+
 /** Takes back offers still waiting for an answer (the order was assigned, cancelled or moved). */
 export function withdrawOffers(db: DB, orderId: number) {
   db.prepare("UPDATE job_offers SET status = 'withdrawn' WHERE order_id = ? AND status = 'pending'").run(orderId);
@@ -661,6 +704,7 @@ export function assignCleaner(
 ) {
   const r = getRow(db, orderId);
   assertTransition(r, 'assigned');
+  assertPaid(r);
   const cleaner = db.prepare('SELECT active FROM cleaners WHERE id = ?').get(cleanerId) as
     { active: number } | undefined;
   if (!cleaner || !cleaner.active) throw new HttpError(400, 'invalid_cleaner');
@@ -694,6 +738,7 @@ export function setStatus(
 ) {
   const r = getRow(db, orderId);
   assertTransition(r, to);
+  if (to === 'done') assertPaid(r);
   if (to === 'cancelled') {
     markCancelled(db, orderId, { dispatcherId });
   } else {
@@ -705,6 +750,20 @@ export function setStatus(
   }
   notifyOrder(db, orderId, to);
   if (to === 'on_the_way') startEta(db, orderId);
+}
+
+/**
+ * The dispatcher takes an "on the way" back to assigned (a mis-tap, or she hasn't actually left): the cleaner stays,
+ * her position is forgotten, and the history says so. The client is not sent another push.
+ */
+export function revertToAssigned(db: DB, orderId: number, dispatcherId: number | null = null) {
+  const r = getRow(db, orderId);
+  if (r.status !== 'on_the_way') throw new HttpError(409, 'invalid_transition');
+  db.transaction(() => {
+    db.prepare("UPDATE orders SET status = 'assigned' WHERE id = ?").run(orderId);
+    clearCleanerPosition(db, orderId);
+    addEvent(db, orderId, 'assigned', { dispatcherId });
+  })();
 }
 
 /** The dispatcher has sent a cancelled order's card payment back: `refund_due` becomes `refunded`. */

@@ -32,6 +32,7 @@ import {
   cleanerOptions,
   getCleaner,
   getDispatchOrder,
+  getRow,
   listApplications,
   listCleaners,
   markCashReceived,
@@ -41,13 +42,14 @@ import {
   ordersNeedingManualAssignment,
   setCleanerActive,
   setConfirmation,
+  revertToAssigned,
   setStatus,
   updateCleaner,
   type WeekSchedule,
 } from '../services/orders';
 import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
 import { approveApplication, documentKey, rejectApplication } from '../services/cleanerSelf';
-import { offerHistory, releaseStaleOffers, startDispatch } from '../services/dispatch';
+import { offerHistory, releaseStaleOffers, startDispatch, startHasPassed } from '../services/dispatch';
 import { findClient, setClientPassword } from '../services/clients';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
@@ -66,6 +68,8 @@ import {
 
 const ERRORS: Record<string, string> = {
   invalid_transition: 'That change is not possible from the current status (the page may be out of date).',
+  start_passed: 'The start time of this order has already passed, so it is not offered to cleaners any more.',
+  card_unpaid: 'This card order has not been paid yet. Wait for the payment, or cancel the order.',
   invalid_cleaner: 'That cleaner is inactive or does not exist.',
   invalid_phone: 'Enter an Armenian mobile number, e.g. 091 234567.',
   invalid_input: 'Please fill in all fields.',
@@ -85,7 +89,7 @@ const ERRORS: Record<string, string> = {
   too_many_attempts: 'Too many wrong passwords. Try again in 15 minutes.',
 };
 
-const DISPATCH_STATUSES = ['on_the_way', 'in_progress', 'done', 'cancelled'] as const;
+const DISPATCH_STATUSES = ['assigned', 'on_the_way', 'in_progress', 'done', 'cancelled'] as const;
 const COOKIE = 'havaqarar_admin';
 /** Wrong passwords allowed per client address in LOGIN_WINDOW_MS before the login form refuses. */
 export const MAX_LOGIN_FAILURES = 10;
@@ -265,8 +269,13 @@ export function adminRoutes(
       // Starts the automatic offers again from the nearest cleaner (after nobody took it, or a pin was added).
       .post('/orders/:id/dispatch', async (c) => {
         const orderId = id(c.req.param('id'));
-        startDispatch(c.var.db, orderId);
-        return c.redirect(`/admin/orders/${orderId}`, 303);
+        return c.redirect(
+          await action(`/admin/orders/${orderId}`, () => {
+            if (startHasPassed(getRow(c.var.db, orderId))) throw new HttpError(409, 'start_passed');
+            startDispatch(c.var.db, orderId);
+          }),
+          303,
+        );
       })
       .post('/orders/:id/assign', async (c) => {
         const orderId = id(c.req.param('id'));
@@ -285,7 +294,9 @@ export function adminRoutes(
         return c.redirect(
           await action(`/admin/orders/${orderId}`, () => {
             if (!to) throw new HttpError(400, 'invalid_input');
-            setStatus(c.var.db, orderId, to, c.var.dispatcher.id);
+            // "Back to assigned" isn't a step along the flow: it undoes an "on the way".
+            if (to === 'assigned') revertToAssigned(c.var.db, orderId, c.var.dispatcher.id);
+            else setStatus(c.var.db, orderId, to, c.var.dispatcher.id);
           }),
           303,
         );

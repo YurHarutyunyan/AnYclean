@@ -23,6 +23,8 @@ export type PaymentProvider = {
   }>;
   /** Asks the provider for the real status. Redirects and webhooks are never trusted on their own. */
   status: (paymentId: string) => Promise<ProviderStatus>;
+  /** Closes an unpaid payment so its page can't be paid any more (the order was cancelled). Optional: not every provider can. */
+  cancel?: (paymentId: string) => Promise<void>;
 };
 
 /**
@@ -46,6 +48,10 @@ export function testProvider(publicUrl: string): TestProvider {
       return { paymentId, url: `${publicUrl}/payments/test/${paymentId}` };
     },
     status: async (paymentId) => payments.get(paymentId)?.status ?? 'failed',
+    cancel: async (paymentId) => {
+      const p = payments.get(paymentId);
+      if (p && p.status === 'pending') p.status = 'failed';
+    },
     get: (paymentId) => payments.get(paymentId),
     complete: (paymentId, ok) => {
       const p = payments.get(paymentId);
@@ -87,29 +93,53 @@ export async function startPayment(
   returnUrl: string,
   returnBase: string,
 ): Promise<string> {
-  const r = row(db, orderId, clientId);
   // An open payment may already be paid (notice missed): check before starting a second one and charging twice.
-  const paymentStatus = r.payment_status === 'pending' ? await refreshPayment(db, provider, orderId) : r.payment_status;
+  const first = row(db, orderId, clientId);
+  if (first.payment_status === 'pending' && first.payment_id) await refreshPayment(db, provider, orderId);
+  // Read again: the order may have changed during the check, or another Pay request may have finished meanwhile.
+  const r = row(db, orderId, clientId);
   // A cancelled order is never charged.
-  const payable = r.payment_method === 'card' && (paymentStatus === 'pending' || paymentStatus === 'failed');
+  const payable = r.payment_method === 'card' && (r.payment_status === 'pending' || r.payment_status === 'failed');
   if (!payable || r.status === 'cancelled') {
     throw new HttpError(409, 'nothing_to_pay');
   }
-  if (paymentStatus === 'pending' && r.payment_id && r.payment_url) {
+  if (r.payment_status === 'pending' && r.payment_id && r.payment_url) {
     // Still open: reopen the same page, and return to wherever the app asked this time.
     db.prepare('UPDATE orders SET payment_return_url = ? WHERE id = ?').run(returnUrl, orderId);
     return r.payment_url;
   }
-  const { paymentId, url } = await provider.create({
-    orderId,
-    amount: r.total,
-    description: `Havaqarar cleaning #${orderId}`,
-    returnBase,
-  });
-  db.prepare(
-    "UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ? WHERE id = ?",
-  ).run(paymentId, url, returnUrl, orderId);
-  return url;
+  // Reserved until the provider answers (nothing awaits between the checks above and here), so a second request
+  // can't create another payment, and a reschedule can't change the amount (see isPaymentStarting).
+  const reserved = startingPayments(db);
+  if (reserved.has(orderId)) throw new HttpError(409, 'payment_in_progress');
+  reserved.add(orderId);
+  try {
+    const { paymentId, url } = await provider.create({
+      orderId,
+      amount: r.total,
+      description: `Havaqarar cleaning #${orderId}`,
+      returnBase,
+    });
+    db.prepare(
+      "UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ? WHERE id = ?",
+    ).run(paymentId, url, returnUrl, orderId);
+    return url;
+  } finally {
+    reserved.delete(orderId);
+  }
+}
+
+// Orders whose payment is being created at the provider, per database (this server is a single process).
+const starting = new WeakMap<DB, Set<number>>();
+function startingPayments(db: DB): Set<number> {
+  let set = starting.get(db);
+  if (!set) starting.set(db, (set = new Set()));
+  return set;
+}
+
+/** A payment is being created for the order's current total right now: the total must not change until it is saved. */
+export function isPaymentStarting(db: DB, orderId: number): boolean {
+  return startingPayments(db).has(orderId);
 }
 
 /**
@@ -139,6 +169,32 @@ export async function refreshPayment(db: DB, provider: PaymentProvider, orderId:
     if (now === 'failed') notifyOrder(db, orderId, 'payment_failed');
   }
   return now;
+}
+
+/**
+ * Checks every payment still open at the provider, cancelled orders included: the client may have paid at the bank
+ * and never come back to the app (closed it, lost the notice, cancelled or deleted the account). A cancelled order
+ * whose payment turns out paid becomes `refund_due`; one still unpaid is closed at the provider, if it can, so the
+ * page can't be paid later. One order failing doesn't stop the rest; the first error is thrown at the end.
+ */
+export async function sweepPayments(db: DB, provider: PaymentProvider) {
+  const open = db
+    .prepare("SELECT id, status, payment_id FROM orders WHERE payment_id IS NOT NULL AND payment_status = 'pending'")
+    .all() as { id: number; status: string; payment_id: string }[];
+  let failure: unknown;
+  for (const o of open) {
+    try {
+      const now = await refreshPayment(db, provider, o.id);
+      if (now === 'pending' && o.status === 'cancelled' && provider.cancel) {
+        await provider.cancel(o.payment_id);
+        await refreshPayment(db, provider, o.id);
+      }
+    } catch (err) {
+      console.error(`Payment check failed for order ${o.id}`, err);
+      failure ??= err;
+    }
+  }
+  if (failure) throw failure;
 }
 
 export function findPayment(db: DB, paymentId: string): { orderId: number; returnUrl: string | null } | null {

@@ -18,6 +18,11 @@ export const OFFER_MS = { asap: 2 * 60_000, scheduled: 15 * 60_000 };
 /** How often expired offers are passed on (index.ts). */
 export const DISPATCH_INTERVAL_MS = 15_000;
 
+/** The booked time is already behind us: nobody is asked to take the job ("as soon as possible" has no time). */
+export function startHasPassed(r: { scheduled_at: string | null }, now = Date.now()): boolean {
+  return r.scheduled_at !== null && Date.parse(r.scheduled_at) < now;
+}
+
 /**
  * Starts (or restarts, from the panel) asking cleaners for this order. Does nothing unless the order waits for a
  * cleaner, has a map pin, and is cash or already paid by card. Returns the first offer's id, if any.
@@ -25,6 +30,7 @@ export const DISPATCH_INTERVAL_MS = 15_000;
 export function startDispatch(db: DB, orderId: number, now = Date.now()): number | null {
   const r = getRow(db, orderId);
   if (r.status !== 'searching' || r.latitude === null || r.longitude === null) return null;
+  if (startHasPassed(r, now)) return null;
   if (r.payment_method === 'card' && r.payment_status !== 'paid') return null;
   db.transaction(() => {
     withdrawOffers(db, orderId);
@@ -42,7 +48,7 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
   const id = db.transaction(() => {
     const r = getRow(db, orderId);
     if (r.status !== 'searching' || r.dispatch_round === 0 || r.dispatch_ended) return null;
-    if (r.latitude === null || r.longitude === null) return null;
+    if (r.latitude === null || r.longitude === null || startHasPassed(r, now)) return null;
     const open = db.prepare("SELECT 1 FROM job_offers WHERE order_id = ? AND status = 'pending'").get(orderId);
     if (open) return null;
     const place = { lat: r.latitude, lng: r.longitude };
@@ -197,20 +203,6 @@ export function expireOffers(db: DB, now = Date.now()): number {
     }
   }
   return due.length;
-}
-
-/**
- * Takes back the offers waiting for this cleaner (she went off duty or was deactivated) and asks the next
- * nearest cleaner for each of those orders.
- */
-export function withdrawCleanerOffers(db: DB, cleanerId: number, now = Date.now()) {
-  const open = db
-    .prepare("SELECT id, order_id FROM job_offers WHERE cleaner_id = ? AND status = 'pending'")
-    .all(cleanerId) as { id: number; order_id: number }[];
-  for (const o of open) {
-    db.prepare("UPDATE job_offers SET status = 'withdrawn' WHERE id = ?").run(o.id);
-    offerNext(db, o.order_id, now);
-  }
 }
 
 function approvedCleanerId(db: DB, userId: number): number {

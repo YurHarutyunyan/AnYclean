@@ -13,6 +13,7 @@ import {
   jobWindow,
   withdrawOffers,
 } from './orders';
+import { isPaymentStarting } from './payments';
 import { notifyCleaner, notifyOrder } from './push';
 import { cleanerIsFree, slotAvailable } from './slots';
 
@@ -42,7 +43,9 @@ export function rescheduleOrder(
 
   const addons = { deep: r.deep === 1, windows: r.windows === 1 };
   const price = calculatePrice({ size: r.apartment_size, addons, scheduledAt: newAt, now });
-  const paymentStarted = r.payment_id !== null && (r.payment_status === 'paid' || r.payment_status === 'pending');
+  const paymentStarted =
+    isPaymentStarting(db, id) ||
+    (r.payment_id !== null && (r.payment_status === 'paid' || r.payment_status === 'pending'));
   if (r.payment_method === 'card' && paymentStarted && price.total !== r.total) {
     throw new HttpError(409, 'card_price_change');
   }

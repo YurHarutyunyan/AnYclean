@@ -1,6 +1,8 @@
 // Pricing shared by the app (live estimate) and the server (the price the order is saved with).
 // A fixed price per apartment size, like other cleaning services in Yerevan. Amounts are in AMD.
 
+import { YEREVAN_OFFSET_MS } from './booking';
+
 export const APARTMENT_SIZES = ['studio', '1', '2', '3', '4plus'] as const;
 export type ApartmentSize = (typeof APARTMENT_SIZES)[number];
 
@@ -32,7 +34,6 @@ export const ESTIMATED_HOURS: Record<ApartmentSize, number> = {
 export const ADDON_HOURS: Record<AddonId, number> = { deep: 2, windows: 1 };
 
 // Armenia has no daylight saving time, so Yerevan is always UTC+4.
-const YEREVAN_OFFSET_MS = 4 * 60 * 60 * 1000;
 
 const round100 = (n: number) => Math.round(n / 100) * 100;
 

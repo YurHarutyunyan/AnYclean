@@ -71,6 +71,7 @@ function order(
 /** Takes the order through to done with the cleaner, then moves its job time to `jobAt` (an ISO time). */
 function doneOrder(clientId: number, cleanerId: number, jobAt?: string, paymentMethod: PaymentMethod = 'cash') {
   const id = order(clientId, { paymentMethod });
+  if (paymentMethod === 'card') db.prepare("UPDATE orders SET payment_status = 'paid', payment_id = 'pay' WHERE id = ?").run(id);
   assignCleaner(db, id, cleanerId);
   setStatus(db, id, 'on_the_way');
   setStatus(db, id, 'in_progress');

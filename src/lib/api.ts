@@ -39,6 +39,8 @@ let onUnauthorized: (() => void) | null = null;
 /** Whether a session token is loaded (a background task may run before the app has loaded it). */
 export const hasApiToken = () => token !== null;
 
+export const getApiToken = () => token;
+
 export function setApiToken(value: string | null) {
   token = value;
 }
@@ -48,29 +50,59 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** How long a request may take before it counts as a network failure; photo uploads get longer. */
+const TIMEOUT_MS = 15_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<T> {
   const isForm = body instanceof FormData;
-  let res: Response;
+  // A half-open connection never fails by itself: abort it, and treat that like any other network failure.
+  // A request can carry a session of its own (finishing an old sign-out); it never signs the current one out.
+  const sentWith = headers.Authorization ? null : token;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), isForm ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
   try {
-    res = await fetch(API_URL + path, {
-      method,
-      headers: {
-        Accept: 'application/json',
-        ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new ApiError('network', 0);
+    let res: Response;
+    let data: { error?: string } | null = null;
+    try {
+      res = await fetch(API_URL + path, {
+        method,
+        headers: {
+          Accept: 'application/json',
+          ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
+          ...(sentWith ? { Authorization: `Bearer ${sentWith}` } : {}),
+          ...headers,
+        },
+        body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
+      });
+      if (res.status !== 204) {
+        data = await res.json().catch(() => {
+          // The timeout can strike while the body is still arriving.
+          if (controller.signal.aborted) throw new Error('timeout');
+          return null;
+        });
+      }
+    } catch {
+      throw new ApiError('network', 0);
+    }
+    if (res.status === 204) return undefined as T;
+    if (!res.ok) {
+      // Only if the session that failed is still the current one: a late 401 must not sign out a newer sign-in.
+      if (res.status === 401 && sentWith && sentWith === token) onUnauthorized?.();
+      throw new ApiError(data?.error ?? 'server_error', res.status);
+    }
+    // A 2xx that isn't JSON (a proxy's page, a truncated body) is not an answer we can use.
+    if (data === null) throw new ApiError('server_error', res.status);
+    return data as T;
+  } finally {
+    clearTimeout(timer);
   }
-  if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    if (res.status === 401 && token) onUnauthorized?.();
-    throw new ApiError(data?.error ?? 'server_error', res.status);
-  }
-  return data as T;
 }
 
 /** A multipart form with the photo as `photo`, and any extra text fields. */
@@ -134,13 +166,18 @@ export const api = {
   setPassword: (password: string, email?: string) =>
     request<{ user: User }>('POST', '/auth/password', { password, email }),
   logout: () => request<void>('POST', '/auth/logout'),
+  /** Ends a session by its token, e.g. one that signed out while offline. */
+  logoutSession: (sessionToken: string) =>
+    request<void>('POST', '/auth/logout', undefined, { Authorization: `Bearer ${sessionToken}` }),
+  /** Removes a push token of the account that `sessionToken` belongs to. */
+  unregisterPushTokenFor: (sessionToken: string, pushToken: string) =>
+    request<void>('DELETE', '/push/tokens', { token: pushToken }, { Authorization: `Bearer ${sessionToken}` }),
   me: () => request<{ user: User }>('GET', '/auth/me'),
   /** Deletes the account and its personal data. Fails with `active_order` while a cleaner is on an order. */
   deleteAccount: () => request<void>('DELETE', '/auth/account'),
 
   /** Push notifications about orders go to this phone, in `language`. Registering again updates it. */
-  registerPushToken: (token: string, language: string) =>
-    request<void>('POST', '/push/tokens', { token, language }),
+  registerPushToken: (token: string, language: string) => request<void>('POST', '/push/tokens', { token, language }),
   unregisterPushToken: (token: string) => request<void>('DELETE', '/push/tokens', { token }),
 
   config: () => request<AppConfig>('GET', '/config'),
@@ -195,7 +232,12 @@ export const api = {
     if (q.exclude) params.set('exclude', String(q.exclude));
     return request<SlotsResponse>('GET', `/slots?${params}`);
   },
-  createOrder: (body: CreateOrderBody) => request<OrderDetail>('POST', '/orders', body),
+  /**
+   * `idempotencyKey` is the same for a retry of the same booking, so a server that supports it can ignore the
+   * duplicate (the server doesn't look at it yet).
+   */
+  createOrder: (body: CreateOrderBody, idempotencyKey?: string) =>
+    request<OrderDetail>('POST', '/orders', body, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
   listOrders: () => request<OrderSummary[]>('GET', '/orders'),
   getOrder: (id: number) => request<OrderDetail>('GET', `/orders/${id}`),
   cancelOrder: (id: number) => request<OrderDetail>('POST', `/orders/${id}/cancel`),

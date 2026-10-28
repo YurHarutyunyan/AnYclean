@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -16,7 +16,7 @@ import {
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
 import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
-import type { PaymentMethod } from '@shared/types';
+import type { CreateOrderBody, PaymentMethod } from '@shared/types';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
@@ -31,6 +31,10 @@ import { placeLabel } from '@/lib/orderFormat';
 import { enablePush } from '@/lib/push';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+
+/** A random key for one booking attempt. */
+const newKey = () =>
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 
 export default function NewOrder() {
   const { t, i18n } = useTranslation();
@@ -56,6 +60,31 @@ export default function NewOrder() {
   const [showIncluded, setShowIncluded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // Fields the client has changed: "Book again" fills in only the others, whenever its order arrives.
+  const touched = useRef(new Set<string>());
+  const touch = (field: string) => void touched.current.add(field);
+  const changeAddress = (v: string) => {
+    touch('address');
+    setAddress(v);
+  };
+  const changeNotes = (v: string) => {
+    touch('notes');
+    setNotes(v);
+  };
+  const changeSize = (v: ApartmentSize) => {
+    touch('size');
+    setSize(v);
+  };
+  const changeAsap = (v: boolean) => {
+    touch('asap');
+    setAsap(v);
+  };
+  const changePayment = (v: PaymentMethod) => {
+    touch('payment');
+    setPayment(v);
+  };
+  // Sent with the booking; kept for a retry of the same one (e.g. after a timeout), so it can't be created twice.
+  const attempt = useRef<{ key: string; body: string } | null>(null);
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
@@ -70,14 +99,21 @@ export default function NewOrder() {
       .getOrder(Number(from))
       .then((o) => {
         if (!current) return;
-        if (o.location) setPlace({ location: o.location, address: o.address, district: o.district, city: o.city });
-        setAddress(o.address);
-        setSize(o.apartmentSize);
-        setAddons({ deep: o.deep, windows: o.windows });
-        setNotes(o.notes);
-        setPayment(o.paymentMethod);
+        const mine = touched.current;
+        // A pin picked on the map already filled in the street: that counts as the client's own.
+        const picked = usePickedPlace.getState().place;
+        const addressOwn = mine.has('address') || !!picked;
+        // Without an address of its own the pin would overwrite one the client has typed.
+        if (o.location && !picked) {
+          setPlace({ location: o.location, address: addressOwn ? '' : o.address, district: o.district, city: o.city });
+        }
+        if (!addressOwn) setAddress(o.address);
+        if (!mine.has('size')) setSize(o.apartmentSize);
+        if (!mine.has('addons')) setAddons({ deep: o.deep, windows: o.windows });
+        if (!mine.has('notes')) setNotes(o.notes);
+        if (!mine.has('payment')) setPayment(o.paymentMethod);
         // Booking the same cleaning again is the moment to make it a repeat, which needs a time.
-        setAsap(false);
+        if (!mine.has('asap')) setAsap(false);
       })
       .catch(() => {}); // Nothing filled in: the client fills the form as usual.
     return () => {
@@ -103,6 +139,7 @@ export default function NewOrder() {
 
   const toggleAddon = (id: keyof Addons, on: boolean) => {
     selectionFeedback();
+    touch('addons');
     setAddons({ ...addons, [id]: on });
   };
 
@@ -119,7 +156,7 @@ export default function NewOrder() {
     setSubmitting(true);
     setError(null);
     try {
-      const order = await api.createOrder({
+      const body: CreateOrderBody = {
         address: [address.trim(), details.trim()].filter(Boolean).join(', '),
         location: place?.location ?? null,
         district: place?.district ?? null,
@@ -131,7 +168,10 @@ export default function NewOrder() {
         notes: notes.trim(),
         paymentMethod,
         repeatEvery: asap ? null : repeat,
-      });
+      };
+      const json = JSON.stringify(body);
+      if (attempt.current?.body !== json) attempt.current = { key: newKey(), body: json };
+      const order = await api.createOrder(body, attempt.current.key);
       // Photos are a bonus: the order already exists, so a failed upload doesn't block it (the order screen says so).
       let photosFailed = false;
       for (const photo of photos) {
@@ -194,9 +234,7 @@ export default function NewOrder() {
           <View style={styles.flex}>
             <Text style={styles.label}>{place ? t('map.pinned') : t('map.pin')}</Text>
             <Text style={styles.sub} numberOfLines={2}>
-              {place
-                ? placeLabel(place.district, place.city, i18n.language) || place.address
-                : t('map.pinHint')}
+              {place ? placeLabel(place.district, place.city, i18n.language) || place.address : t('map.pinHint')}
             </Text>
           </View>
           {place ? <Text style={styles.pinAction}>{t('map.change')}</Text> : null}
@@ -216,7 +254,7 @@ export default function NewOrder() {
           label={t('map.street')}
           placeholder={t('order.addressPlaceholder')}
           value={address}
-          onChangeText={setAddress}
+          onChangeText={changeAddress}
           autoComplete="street-address"
           textContentType="fullStreetAddress"
         />
@@ -231,10 +269,10 @@ export default function NewOrder() {
       <Section title={t('order.when')}>
         <View style={styles.row}>
           <View style={styles.flex}>
-            <Chip label={t('order.asap')} selected={asap} onPress={() => setAsap(true)} />
+            <Chip label={t('order.asap')} selected={asap} onPress={() => changeAsap(true)} />
           </View>
           <View style={styles.flex}>
-            <Chip label={t('order.schedule')} selected={!asap} onPress={() => setAsap(false)} />
+            <Chip label={t('order.schedule')} selected={!asap} onPress={() => changeAsap(false)} />
           </View>
         </View>
         {asap ? (
@@ -262,9 +300,7 @@ export default function NewOrder() {
                   </View>
                 ))}
               </View>
-              {repeat ? (
-                <Text style={styles.note}>{t('repeat.hint', { count: REPEAT_CREATE_DAYS_AHEAD })}</Text>
-              ) : null}
+              {repeat ? <Text style={styles.note}>{t('repeat.hint', { count: REPEAT_CREATE_DAYS_AHEAD })}</Text> : null}
             </View>
           </>
         )}
@@ -283,7 +319,7 @@ export default function NewOrder() {
                 caption={formatAMD(BASE_PRICES[s]).replace(' ֏', '')}
                 accessibilityLabel={`${t(`order.sizesLong.${s}`)}, ${formatAMD(BASE_PRICES[s])}`}
                 selected={s === size}
-                onPress={() => setSize(s)}
+                onPress={() => changeSize(s)}
               />
             </View>
           ))}
@@ -355,7 +391,7 @@ export default function NewOrder() {
           label={t('order.notes')}
           placeholder={t('order.notesPlaceholder')}
           value={notes}
-          onChangeText={setNotes}
+          onChangeText={changeNotes}
           multiline
         />
       </Section>
@@ -364,10 +400,18 @@ export default function NewOrder() {
         {cardAvailable ? (
           <View style={styles.row}>
             <View style={styles.flex}>
-              <Chip label={t('payment.cash')} selected={paymentMethod === 'cash'} onPress={() => setPayment('cash')} />
+              <Chip
+                label={t('payment.cash')}
+                selected={paymentMethod === 'cash'}
+                onPress={() => changePayment('cash')}
+              />
             </View>
             <View style={styles.flex}>
-              <Chip label={t('payment.card')} selected={paymentMethod === 'card'} onPress={() => setPayment('card')} />
+              <Chip
+                label={t('payment.card')}
+                selected={paymentMethod === 'card'}
+                onPress={() => changePayment('card')}
+              />
             </View>
           </View>
         ) : null}
@@ -378,7 +422,13 @@ export default function NewOrder() {
 }
 
 const styles = StyleSheet.create({
-  myLocation: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', minHeight: TOUCH_TARGET },
+  myLocation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    alignSelf: 'flex-start',
+    minHeight: TOUCH_TARGET,
+  },
   myLocationText: { fontSize: font.md, fontWeight: '600', color: colors.primary },
   flex: { flex: 1 },
   pressed: { opacity: 0.7 },

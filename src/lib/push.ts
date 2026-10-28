@@ -1,9 +1,9 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance, IosAuthorizationStatus } from 'expo-notifications';
-import { router } from 'expo-router';
+import { type Href, router, usePathname } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import i18n, { currentLanguage } from '@/i18n';
 import { api } from '@/lib/api';
@@ -91,35 +91,55 @@ function isAllowed(p: Notifications.NotificationPermissionsStatus): boolean {
   return p.granted || p.ios?.status === IosAuthorizationStatus.PROVISIONAL;
 }
 
-/** Before signing out: stop notifications for this account on this phone. The server also drops it on sign-out. */
-export async function disablePush(): Promise<void> {
-  const token = registered?.token;
+/**
+ * Before signing out: this phone's registered push token (so the sign-out can drop it on the server, now or later),
+ * and no longer registered here.
+ */
+export function takePushToken(): string | null {
+  const token = registered?.token ?? null;
   registered = null;
-  if (token) await api.unregisterPushToken(token).catch(() => {});
+  return token;
 }
 
-/** The account is gone (the server deleted its tokens): just forget the registration here. */
+/**
+ * The session is over (signed out, or the account is gone): forget the registration here and clear the
+ * notifications already delivered, so the next person to sign in on this phone doesn't see or tap the last one's.
+ */
 export function forgetPush() {
   registered = null;
+  if (supported) Notifications.dismissAllNotificationsAsync().catch(() => {});
+}
+
+/** Where a tapped notification leads, or null when that screen is already open (no duplicate on the stack). */
+export function notificationTarget(data: Record<string, unknown> | undefined, pathname: string): Href | null {
+  const orderId = Number(data?.orderId);
+  if (Number.isInteger(orderId) && orderId > 0) {
+    return pathname === `/order/${orderId}` ? null : { pathname: '/order/[id]', params: { id: String(orderId) } };
+  }
+  if (data?.url === '/cleaner') return pathname === '/cleaner' ? null : '/cleaner';
+  return null;
 }
 
 /**
  * Opens what a tapped notification is about, also when the tap launched the app: the client's order, or the
- * Cleaner screen for a cleaner's jobs and her application.
+ * Cleaner screen for a cleaner's jobs and her application. An order that isn't the signed-in client's (a
+ * notification left from someone else on this phone) just shows the order screen's "not found".
  */
 export function useNotificationTaps(enabled: boolean) {
+  const pathname = usePathname();
+  // Read when the tap happens, without re-subscribing on every navigation.
+  const current = useRef(pathname);
+  useEffect(() => {
+    current.current = pathname;
+  }, [pathname]);
+
   useEffect(() => {
     if (!supported || !enabled) return;
     const open = (response: Notifications.NotificationResponse | null) => {
       if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-      const data = response.notification.request.content.data;
-      const orderId = Number(data?.orderId);
       Notifications.clearLastNotificationResponse();
-      if (Number.isInteger(orderId) && orderId > 0) {
-        router.push({ pathname: '/order/[id]', params: { id: String(orderId) } });
-      } else if (data?.url === '/cleaner') {
-        router.push('/cleaner');
-      }
+      const target = notificationTarget(response.notification.request.content.data, current.current);
+      if (target) router.push(target);
     };
     open(Notifications.getLastNotificationResponse());
     const subscription = Notifications.addNotificationResponseReceivedListener(open);

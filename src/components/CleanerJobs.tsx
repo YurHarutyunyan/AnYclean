@@ -1,7 +1,6 @@
 // An approved cleaner's job offers and jobs. Offers (automatic dispatch) are accepted or declined before they
 // expire; jobs are confirmed or declined, then On my way → Start → Finish. The client's order screen and
 // notifications follow each step. Loads when the screen comes into view and every 15 s while it stays open.
-import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +17,7 @@ import { api } from '@/lib/api';
 import { successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
 import { syncTracking, type TrackingMode } from '@/lib/tracking';
+import { usePolling } from '@/lib/usePolling';
 import { colors, font, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
 
 const NEXT_STEP: Partial<Record<CleanerJob['status'], CleanerJobStep>> = {
@@ -59,13 +59,7 @@ export function CleanerJobs() {
     }
   }, [track]);
 
-  useFocusEffect(
-    useCallback(() => {
-      load();
-      const timer = setInterval(load, POLL_MS);
-      return () => clearInterval(timer);
-    }, [load]),
-  );
+  usePolling(load, POLL_MS);
 
   const answered = ({ offers: o, jobs: j }: { offers: JobOffer[]; jobs: CleanerJob[] }) => {
     setOffers(o);

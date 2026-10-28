@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -6,8 +6,9 @@ import type { District } from '@shared/districts';
 import type { ApartmentSize } from '@shared/pricing';
 import { Text } from '@/components/Text';
 import { Chip } from '@/components/ui';
-import { bookableDates, slotsFor } from '@/lib/dates';
+import { slotsFor } from '@/lib/dates';
 import { selectionFeedback } from '@/lib/haptics';
+import { useBookableDates } from '@/lib/useBookableDates';
 import { useDayLabel } from '@/lib/useDayLabel';
 import { useSlots } from '@/lib/useSlots';
 import { colors, font, spacing, TOUCH_TARGET } from '@/theme';
@@ -35,7 +36,7 @@ type Props = {
 export function SlotPicker({ date, onDateChange, time, onTimeChange, job, exclude, refreshKey, noSlotsText }: Props) {
   const { t } = useTranslation();
   const dayLabel = useDayLabel();
-  const dates = useMemo(() => bookableDates(), []);
+  const dates = useBookableDates();
   const freeSlots = useSlots({ date, ...job, exclude }, refreshKey);
   const slots = slotsFor(date).map((s) => {
     if (freeSlots.failed) return s;
@@ -44,6 +45,12 @@ export function SlotPicker({ date, onDateChange, time, onTimeChange, job, exclud
   });
   const noSlots = !freeSlots.loading && !slots.some((s) => s.available);
   const pickedGone = !!time && !freeSlots.loading && !slots.find((s) => s.time === time)?.available;
+
+  // The picked day has gone by (the screen was open past midnight): move to the first bookable one.
+  const dayGone = dates.length > 0 && !dates.includes(date);
+  useEffect(() => {
+    if (dayGone) onDateChange(dates[0]);
+  }, [dayGone, dates, onDateChange]);
 
   // A picked time that is no longer free (another day, a longer job, another district) is dropped.
   useEffect(() => {

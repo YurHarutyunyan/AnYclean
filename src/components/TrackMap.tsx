@@ -17,12 +17,15 @@ export function TrackMap({ home, cleaner, lang }: TrackMapProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const html = useMemo(() => trackMapHtml(home, cleaner, lang), []);
 
+  // The coordinates, not the object: a poll that brings the same position must not reframe the map.
+  const lat = cleaner?.lat;
+  const lng = cleaner?.lng;
   useEffect(() => {
-    if (!cleaner) return;
+    if (lat === undefined || lng === undefined) return;
     ref.current?.injectJavaScript(
-      `window.postMessage(${JSON.stringify(JSON.stringify({ type: 'cleaner', ...cleaner }))}, '*'); true;`,
+      `window.postMessage(${JSON.stringify(JSON.stringify({ type: 'cleaner', lat, lng }))}, '*'); true;`,
     );
-  }, [cleaner]);
+  }, [lat, lng]);
 
   return (
     <WebView

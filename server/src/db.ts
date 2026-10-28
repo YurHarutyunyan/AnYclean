@@ -305,11 +305,15 @@ CREATE TABLE password_resets (
 );
 `,
   // An application counts as submitted (cleaners.submitted_at) once the selfie and the ID front are uploaded and she
-  // sends it. Before that she is a draft: pending, but not in the dispatcher's list. Everyone already on the books
-  // counts as submitted, so nobody waiting disappears.
+  // sends it. Before that she is a draft: pending, but not in the dispatcher's list. Cleaners already approved or
+  // turned down count as submitted, and so do waiting applicants who have both photos; a waiting applicant without
+  // them is a draft (the office couldn't approve her anyway) and gets the Submit button in the app.
   `
 ALTER TABLE cleaners ADD COLUMN submitted_at TEXT;
-UPDATE cleaners SET submitted_at = COALESCE(applied_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+UPDATE cleaners SET submitted_at = COALESCE(applied_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+WHERE status != 'pending'
+   OR (EXISTS (SELECT 1 FROM cleaner_documents d WHERE d.cleaner_id = cleaners.id AND d.kind = 'selfie')
+   AND EXISTS (SELECT 1 FROM cleaner_documents d WHERE d.cleaner_id = cleaners.id AND d.kind = 'id_front'));
 `,
 ];
 

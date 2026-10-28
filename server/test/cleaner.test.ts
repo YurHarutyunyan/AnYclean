@@ -445,17 +445,25 @@ describe('cleaners in the app', () => {
     assert.equal((await post(`/admin/cleaners/${draftId}/reject`)).headers.get('Location'), '/admin/cleaners?error=not_pending');
   });
 
-  it('keeps applications that were waiting before drafts existed', async () => {
+  it('keeps waiting applications that already have both photos, and makes the rest drafts', async () => {
     const old = openDb(':memory:');
-    // The database as it was before the submitted_at migration, with an applicant waiting.
-    old.pragma('user_version', { simple: true });
+    // The database as it was before the submitted_at migration, with two applicants waiting.
     old.exec('ALTER TABLE cleaners DROP COLUMN submitted_at');
     old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 1}`);
-    old.prepare(
-      "INSERT INTO cleaners (name, phone, status, active, applied_at) VALUES ('Old', '+37491000000', 'pending', 0, '2026-01-01T00:00:00.000Z')",
-    ).run();
+    const add = (name: string, phone: string) =>
+      Number(
+        old
+          .prepare(
+            "INSERT INTO cleaners (name, phone, status, active, applied_at) VALUES (?, ?, 'pending', 0, '2026-01-01T00:00:00.000Z')",
+          )
+          .run(name, phone).lastInsertRowid,
+      );
+    const ready = add('Ready', '+37491000000');
+    add('Bare', '+37491000001');
+    for (const kind of ['selfie', 'id_front'])
+      old.prepare('INSERT INTO cleaner_documents (cleaner_id, kind, storage_key) VALUES (?, ?, ?)').run(ready, kind, `k-${kind}`);
     migrate(old);
-    assert.deepEqual(listApplications(old).map((c) => c.name), ['Old']);
+    assert.deepEqual(listApplications(old).map((c) => c.name), ['Ready']);
   });
 
   it('deletes drafts abandoned for two weeks, with their photos, but not sent applications', async () => {

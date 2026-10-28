@@ -369,6 +369,11 @@
     "text": "The app ran into an unexpected problem. Your orders are safe. Restart to carry on.",
     "restart": "Restart"
   },
+  "offline": {
+    "title": "No connection",
+    "text": "We couldn't reach the server to open your account. Check your internet connection; we'll keep trying.",
+    "retry": "Try again"
+  },
   "cleaner": {
     "title": "Work as a cleaner",
     "applyTitle": "Clean with Havaqarar",

@@ -50,7 +50,7 @@ describe('syncTracking', () => {
   it('stops after a start that was still waiting for the permission prompt', async () => {
     const started = syncTracking(true);
     const stopped = syncTracking(false);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
     releasePermission(true);
     await started;
     await expect(stopped).resolves.toBe('off');

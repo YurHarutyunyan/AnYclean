@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 
 import { CrashScreen } from '@/components/CrashScreen';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { OfflineScreen } from '@/components/OfflineScreen';
 import { enablePush, useNotificationTaps } from '@/lib/push';
 // Defines the background location task at startup (the OS may start the app just to run it).
 import '@/lib/tracking';
@@ -43,6 +44,7 @@ if (Platform.OS === 'web') WebBrowser.maybeCompleteAuthSession();
 // Keep the ink splash up until the first real screen can draw, then fade it out,
 // so the launch doesn't flash a blank loading screen in between.
 SplashScreen.preventAutoHideAsync().catch(() => {});
+const SPLASH_MAX_MS = 5_000;
 SplashScreen.setOptions({ duration: 250, fade: true });
 
 /** A screen that throws while rendering shows a friendly "Something went wrong — Restart" instead of a blank app. */
@@ -54,6 +56,7 @@ export default function RootLayout() {
   const { t, i18n } = useTranslation();
   const user = useAuth((s) => s.user);
   const status = useAuth((s) => s.status);
+  const offline = useAuth((s) => s.offline);
   const bootstrap = useAuth((s) => s.bootstrap);
   const [fontsLoaded, fontError] = useFonts({
     NotoSansArmenian_400Regular,
@@ -89,7 +92,14 @@ export default function RootLayout() {
   const ready = status !== 'loading' && languageReady && (fontsLoaded || !!fontError);
 
   useEffect(() => {
-    if (ready) SplashScreen.hide();
+    if (ready) {
+      SplashScreen.hide();
+      return;
+    }
+    // Never leave the splash up for good (a slow server, a font that doesn't come): after a few seconds the
+    // loading indicator below takes over.
+    const timer = setTimeout(() => SplashScreen.hide(), SPLASH_MAX_MS);
+    return () => clearTimeout(timer);
   }, [ready]);
 
   useEffect(() => {
@@ -109,6 +119,18 @@ export default function RootLayout() {
       <View style={[styles.outer, { justifyContent: 'center' }]}>
         <ActivityIndicator color={colors.primary} size="large" />
       </View>
+    );
+  }
+
+  // A saved session that couldn't be checked: keep it and say so, rather than showing the sign-in screen.
+  if (offline && !user) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <View style={styles.outer}>
+          <OfflineScreen onRetry={bootstrap} />
+        </View>
+      </SafeAreaProvider>
     );
   }
 

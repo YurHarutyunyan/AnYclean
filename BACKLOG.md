@@ -17,6 +17,7 @@ Status: `todo` · `doing` · `done` · `blocked (owner)`
 | A4 | Cleaner SMS: adapter for the chosen two-way SMS provider + inbound webhook mapping | developer | blocked (owner: provider) |
 | A5 | Yandex Maps key + domain restriction | owner | blocked (owner) |
 | A6 | Fiscal receipts (e-HDM) for card and cash sales | owner, developer | blocked (owner: accountant) |
+| A7 | Yandex routing key for arrival times: connect Distance Matrix API in the Yandex console, put the key in `server/.env` as `YANDEX_ROUTING_API_KEY`, restart the API (the Maps and Geocoder keys do not cover routing; until then the client sees the straight-line estimate). Buy a commercial plan before launch. Steps: `docs/yandex-routing.md` | owner | blocked (owner: key) |
 
 ## B. Production and launch
 

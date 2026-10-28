@@ -25,4 +25,12 @@ describe('startup checks', () => {
     assert.deepEqual(checkStartup({ ...base, showCodes: true, publicUrl: 'http://127.0.0.1:3100' }).warnings, []);
     assert.deepEqual(checkStartup({ ...base, publicUrl: 'https://api.havaqarar.am' }).warnings, []);
   });
+
+  it('warns when the no-money test card payment is on at a public address', () => {
+    const remote = checkStartup({ ...base, testPayments: true, publicUrl: 'https://api.havaqarar.am' });
+    assert.equal(remote.warnings.length, 1);
+    assert.match(remote.warnings[0], /PAYMENTS=test/);
+    assert.deepEqual(checkStartup({ ...base, testPayments: true }).warnings, []);
+    assert.deepEqual(checkStartup({ ...base, publicUrl: 'https://api.havaqarar.am' }).warnings, []);
+  });
 });

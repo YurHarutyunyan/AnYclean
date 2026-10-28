@@ -9,11 +9,14 @@ export function checkStartup({
   production,
   adminPassword,
   showCodes,
+  testPayments = false,
   publicUrl,
 }: {
   production: boolean;
   adminPassword?: string;
   showCodes: boolean;
+  /** PAYMENTS=test: card orders count as paid after a page that charges nothing. */
+  testPayments?: boolean;
   publicUrl: string;
 }): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
@@ -26,6 +29,11 @@ export function checkStartup({
   if (showCodes && !isLocal(publicUrl)) {
     warnings.push(
       `SHOW_CODES=1 with the public address ${publicUrl}: anyone can sign in as any phone number. Test servers only.`,
+    );
+  }
+  if (testPayments && !isLocal(publicUrl)) {
+    warnings.push(
+      `PAYMENTS=test with the public address ${publicUrl}: anyone can mark a card order paid without paying. Test servers only.`,
     );
   }
   return { errors, warnings };

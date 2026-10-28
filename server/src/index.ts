@@ -77,6 +77,7 @@ const startup = checkStartup({
   production: process.env.NODE_ENV === 'production',
   adminPassword,
   showCodes,
+  testPayments: process.env.PAYMENTS === 'test',
   publicUrl,
 });
 // The cleaner's share of each order's total, for the panel's earnings page.

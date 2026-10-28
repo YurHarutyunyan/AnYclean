@@ -20,6 +20,7 @@ import {
 } from '../src/services/orders';
 import { createRepeatOrders, stopRepeat } from '../src/services/repeats';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
+import { startPayment } from '../src/services/payments';
 import { rescheduleOrder } from '../src/services/reschedule';
 import { signedIn } from './panel';
 
@@ -259,6 +260,28 @@ describe('rescheduling', () => {
     // Same price (another weekday) is fine.
     rescheduleOrder(db, CLIENT, id, at(MON, 15), NOW);
     assert.equal(row(id).total, 20_000);
+  });
+});
+
+describe('moving a card order while its payment page is being created', () => {
+  it("doesn't change the price the payment was created for", async () => {
+    const id = order(at(TUE, 10), { paymentMethod: 'card' });
+    let amount = 0;
+    const slow = {
+      name: 'slow',
+      create: async (p: { amount: number }) => {
+        amount = p.amount;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { paymentId: 'p1', url: 'http://pay/p1' };
+      },
+      status: async () => 'pending' as const,
+    };
+    const paying = startPayment(db, slow, CLIENT, id, 'havaqarar://x', 'http://localhost/r');
+    throwsCode(() => rescheduleOrder(db, CLIENT, id, at(SAT, 10), NOW), 'card_price_change');
+    await paying;
+    assert.equal(amount, row(id).total);
+    // Once the payment exists, the rule for started payments applies.
+    throwsCode(() => rescheduleOrder(db, CLIENT, id, at(SAT, 10), NOW), 'card_price_change');
   });
 });
 

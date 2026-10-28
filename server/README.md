@@ -244,7 +244,9 @@ The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`
 implements `PaymentProvider` in `src/services/payments.ts` (create a payment page, report a status). `create` gets
 `returnBase` (`PUBLIC_URL/payments/return`) and must send the client back to `returnBase/<paymentId>`; the server
 checks the status there and redirects to the app link the app asked for. Notices go to `/payments/notify`.
-Asking to pay again while the provider still reports the payment as pending reopens the same page.
+Asking to pay again while the provider still reports the payment as pending reopens the same page. While a payment is being created at the provider the order is reserved: a second Pay request
+gets `payment_in_progress` (409), and moving the order to a time with another price gets `card_price_change`, so the
+amount of a payment is always the order's total.
 If a paid order is cancelled (or the money arrives after cancelling) the payment becomes `refund_due` and the
 panel shows "refund needed".
 

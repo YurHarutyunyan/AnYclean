@@ -4,7 +4,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { createApp } from '../src/app';
 import { hashToken, openDb, type DB } from '../src/db';
 import { setStatus } from '../src/services/orders';
-import { isAllowedReturnUrl, testProvider, type TestProvider } from '../src/services/payments';
+import { isAllowedReturnUrl, startPayment, testProvider, type TestProvider } from '../src/services/payments';
 
 let db: DB;
 let provider: TestProvider;
@@ -154,6 +154,44 @@ describe('card payments', () => {
     await call('GET', `/orders/${byDispatcher.json.id}`);
     setStatus(db, byDispatcher.json.id, 'cancelled');
     assert.equal((await call('GET', `/orders/${byDispatcher.json.id}`)).json.paymentStatus, 'refund_due');
+  });
+
+  it('starts only one payment when two Pay requests arrive together', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    let created = 0;
+    const slow = {
+      ...provider,
+      create: async (p: Parameters<typeof provider.create>[0]) => {
+        created++;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return provider.create(p);
+      },
+    };
+    const start = () => startPayment(db, slow, 1, json.id, 'havaqarar://order/1', 'http://localhost/payments/return');
+    const results = await Promise.allSettled([start(), start()]);
+    assert.equal(created, 1);
+    assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+    // The one payment on record is the one the client was given.
+    const url = (results.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<string>).value;
+    const saved = db.prepare('SELECT payment_id, payment_url FROM orders WHERE id = ?').get(json.id) as {
+      payment_id: string;
+      payment_url: string;
+    };
+    assert.equal(saved.payment_url, url);
+    assert.equal(url.split('/').pop(), saved.payment_id);
+  });
+
+  it('lets the client pay again after the provider failed to create a payment', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const broken = {
+      ...provider,
+      create: async (): Promise<{ paymentId: string; url: string }> => {
+        throw new Error('bank down');
+      },
+    };
+    await assert.rejects(startPayment(db, broken, 1, json.id, 'havaqarar://x', 'http://localhost/r'));
+    const url = await startPayment(db, provider, 1, json.id, 'havaqarar://x', 'http://localhost/r');
+    assert.match(url, /\/payments\/test\//);
   });
 
   it('asks the provider at most once per 15 seconds while the app polls', async () => {

@@ -87,29 +87,53 @@ export async function startPayment(
   returnUrl: string,
   returnBase: string,
 ): Promise<string> {
-  const r = row(db, orderId, clientId);
   // An open payment may already be paid (notice missed): check before starting a second one and charging twice.
-  const paymentStatus = r.payment_status === 'pending' ? await refreshPayment(db, provider, orderId) : r.payment_status;
+  const first = row(db, orderId, clientId);
+  if (first.payment_status === 'pending' && first.payment_id) await refreshPayment(db, provider, orderId);
+  // Read again: the order may have changed during the check, or another Pay request may have finished meanwhile.
+  const r = row(db, orderId, clientId);
   // A cancelled order is never charged.
-  const payable = r.payment_method === 'card' && (paymentStatus === 'pending' || paymentStatus === 'failed');
+  const payable = r.payment_method === 'card' && (r.payment_status === 'pending' || r.payment_status === 'failed');
   if (!payable || r.status === 'cancelled') {
     throw new HttpError(409, 'nothing_to_pay');
   }
-  if (paymentStatus === 'pending' && r.payment_id && r.payment_url) {
+  if (r.payment_status === 'pending' && r.payment_id && r.payment_url) {
     // Still open: reopen the same page, and return to wherever the app asked this time.
     db.prepare('UPDATE orders SET payment_return_url = ? WHERE id = ?').run(returnUrl, orderId);
     return r.payment_url;
   }
-  const { paymentId, url } = await provider.create({
-    orderId,
-    amount: r.total,
-    description: `Havaqarar cleaning #${orderId}`,
-    returnBase,
-  });
-  db.prepare(
-    "UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ? WHERE id = ?",
-  ).run(paymentId, url, returnUrl, orderId);
-  return url;
+  // Reserved until the provider answers (nothing awaits between the checks above and here), so a second request
+  // can't create another payment, and a reschedule can't change the amount (see isPaymentStarting).
+  const reserved = startingPayments(db);
+  if (reserved.has(orderId)) throw new HttpError(409, 'payment_in_progress');
+  reserved.add(orderId);
+  try {
+    const { paymentId, url } = await provider.create({
+      orderId,
+      amount: r.total,
+      description: `Havaqarar cleaning #${orderId}`,
+      returnBase,
+    });
+    db.prepare(
+      "UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ? WHERE id = ?",
+    ).run(paymentId, url, returnUrl, orderId);
+    return url;
+  } finally {
+    reserved.delete(orderId);
+  }
+}
+
+// Orders whose payment is being created at the provider, per database (this server is a single process).
+const starting = new WeakMap<DB, Set<number>>();
+function startingPayments(db: DB): Set<number> {
+  let set = starting.get(db);
+  if (!set) starting.set(db, (set = new Set()));
+  return set;
+}
+
+/** A payment is being created for the order's current total right now: the total must not change until it is saved. */
+export function isPaymentStarting(db: DB, orderId: number): boolean {
+  return startingPayments(db).has(orderId);
 }
 
 /**

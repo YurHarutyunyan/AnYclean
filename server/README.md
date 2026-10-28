@@ -128,6 +128,15 @@ ID front and kit photo are in; the dispatcher compares the selfie with the ID. W
 (`decided_by`, `decided_at`). Photos are kept while she works with us; rejecting the application or deleting
 the account deletes them.
 
+The app takes the selfie with a guided face check on the phone (look at the camera, eyes visible, turn left, right,
+up, down; `docs/face-capture.md`). The selfie upload may carry extra multipart fields saying how it was taken:
+`guided=1` with `steps` (comma-separated, all of `face,clear,left,right,up,down,photo` or it does not count), or
+`note` = `cannot` (she asked for the plain photo) / `unavailable` (no face detector in her build: Expo Go, web).
+They are stored per photo (`cleaner_documents.guided`, `guided_steps`, `guided_note`; `shared/guided.ts`) and the
+panel's application view shows "Guided face check passed" or "Plain photo, not guided (why)". Builds that send no
+fields count as plain photos ("older app"). **This is a hint for the dispatcher, not security**: the app says it, and
+any client can send the same fields. The dispatcher still compares the face with the ID.
+
 **Her jobs.** An approved cleaner sees her jobs in the app (`GET /cleaner/jobs`: open ones soonest first, then
 those finished in the last 3 days): time, address, district, pin, job and the cash to collect, never the client's
 name, phone or notes. She answers like the SMS 1/2 (`POST /cleaner/jobs/:id/answer` with `confirmed` or

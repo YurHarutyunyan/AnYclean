@@ -221,16 +221,17 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | H14 | Live cleaner location while on duty, for dispatch (instead of the home pin) | developer | todo (owner chose the home pin for now) |
 | H16 | Sign-in without Telegram by email + password; forgot password by an emailed code (Resend) | developer, security | done (owner: Resend account + verified sender domain for real emails) |
 | H15 | Client sees the cleaner on the way: map + estimated minutes; her phone shares location in the background | developer | done |
-| H17 | Guided face capture for the selfie, like in banks: the camera detects a face, asks her to look up, down, left and right to get the whole face, and to take off glasses, hat and similar; refuses photos with no face, several faces, a covered face or a bad picture; ID photos get a framing guide and a sharpness check. Today the selfie accepts any photo | developer, security, ui-ux | todo (owner: choose on-device check or a paid verification service) |
+| H17 | Guided face capture for the selfie, like in banks: the camera detects a face, asks her to look up, down, left and right to get the whole face, and to take off glasses, hat and similar; refuses photos with no face, several faces, a covered face or a bad picture; ID photos get a framing guide and a sharpness check. Today the selfie accepts any photo | developer, security, ui-ux | done (on the phone; needs a development build to test; owner: test on two real phones, check the hy/ru texts). Selfie only: ID photo framing and sharpness check is H18 |
+| H18 | ID photos (front/back): a framing overlay and a blur/too-dark check. Needs an own camera screen and pixel analysis; the face detector chosen for H17 does not give them | developer, ui-ux | todo |
 
-**H17 notes (options, nothing decided).** Needs a development build, not Expo Go, because live face detection runs in
-native code. (1) On-device: a camera library with ML face detection (for example Vision Camera frame processors with
-Google ML Kit or Apple Vision, or an Expo module if SDK 58 has one: check the docs first) giving head pose, eyes
-open/closed and face count; free, private, but liveness is easy to cheat and the server can't re-check it. (2) A
-verification service (Sumsub, Veriff, Onfido, Persona or a local provider): has real liveness, ID reading and
-selfie-to-ID face matching, costs per check, sends the photos to a third party (privacy policy and store forms must say
-so). Either way keep the dispatcher's manual check, and the server should still refuse empty or non-photo uploads.
-Whatever is chosen, the capture flow lives in `src/components/CleanerVerification.tsx`.
+**H17 notes (decided: on the phone).** The owner chose a free on-device check, no paid verification service for now.
+Built with Vision Camera 5 + ML Kit face detection (`react-native-vision-camera-face-detector`): needs a development
+build, not Expo Go (Expo Go and the web fall back to the plain camera, flagged for the dispatcher). Never run on a
+phone yet. Details, thresholds, limits and the device test list: `docs/face-capture.md`. Liveness is easy to cheat and
+the server can't re-check it, so the dispatcher's manual check stays. If cheating shows up, option 2 is a verification
+service (Sumsub, Veriff, Onfido, Persona or a local one): real liveness, ID reading and selfie-to-ID matching, a cost per
+check, photos sent to a third party (privacy policy and store forms must say so). The capture flow lives in
+`src/components/FaceCapture.tsx`, used by `src/components/CleanerVerification.tsx`.
 
 **H notes.** Details are in `server/README.md` (Sign-in; Cleaners: "Cleaners in the app", "Verification").
 Decisions taken: password sign-ups don't prove the phone (a Telegram code later takes the account back);

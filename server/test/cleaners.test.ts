@@ -212,6 +212,21 @@ describe('reminders and replies', () => {
   });
 });
 
+describe('request log', () => {
+  it('does not write photo signatures, which open private photos, into the log', async () => {
+    const logged: string[] = [];
+    const log = console.log;
+    console.log = (...args: unknown[]) => void logged.push(args.join(' '));
+    try {
+      await createApp(db, { log: true }).request('/photos/1?exp=1999999999&sig=0123456789abcdef0123456789abcdef');
+    } finally {
+      console.log = log;
+    }
+    assert.ok(logged.length > 0);
+    assert.ok(logged.every((l) => !l.includes('0123456789abcdef')));
+  });
+});
+
 describe('panel: cleaner profile', () => {
   it('saves districts and working days from the form', async () => {
     const app = createApp(db, { adminPassword: 'pw' });

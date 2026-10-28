@@ -39,6 +39,7 @@ A client can have at most 5 open orders (not done or cancelled) and 30 photos pe
 | --- | --- |
 | `TELEGRAM_GATEWAY_TOKEN` | Token from gateway.telegram.org. Without it codes are only printed in the server log. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Resend API key and a verified sender address, e.g. `Havaqarar <no-reply@havaqarar.am>`. Without them password reset codes are only printed in the server log. |
+| `YANDEX_ROUTING_API_KEY` | Yandex Distance Matrix key for the arrival time (see below, `docs/yandex-routing.md`). Optional: without it the client sees the straight-line estimate. |
 | `SHOW_CODES=1` | Test mode: also return the code to the app (ignored when a Telegram token is set). |
 | `TRUST_PROXY=1` | Behind a reverse proxy or tunnel: take the client address from `X-Forwarded-For` (for the per-address limit). |
 
@@ -136,6 +137,16 @@ the same status changes as the panel's, so the client's screen and pushes follow
 app when a job is assigned, moved, cancelled or given to someone else, and an applicant when she is approved or
 rejected (`notifyOrder`, `notifyCleaner`, `notifyApplicant` in `services/push.ts`). Still to come: pay by the
 timer and automatic dispatch (BACKLOG.md H10, H11).
+
+**Arrival time.** When she taps "On my way" the server (after the status change is saved, without making her wait)
+asks Yandex's Distance Matrix API for the driving time with traffic from her phone's last position, else her home
+pin, to the address (`services/routing.ts`; `YANDEX_ROUTING_API_KEY`, optional). The result is stored on the order
+(`eta_*` columns) and sent to the client as `eta: { minutes, distanceM, source: 'yandex' | 'estimate', updatedAt }`;
+the scheduler recomputes it every 5 minutes while the order is on the way, and it is cleared with the position when
+the order moves on. At most one Yandex call per order per 5 minutes, 30 a minute overall, a pause of 5 minutes after
+5 failures in a row, 8 s timeout; only coordinates are sent. Without the key, or when Yandex fails, the status change
+is unaffected and the client keeps the straight-line estimate (`source: 'estimate'` after a failure, no `eta` without
+a key). Cost and setup: `docs/yandex-routing.md`.
 
 From 19:00 Yerevan time the server texts each cleaner about tomorrow's assigned jobs (address, district, job,
 map link) and asks her to reply 1 (confirm) or 2 (can't come). A job today starting within 18 hours, or an

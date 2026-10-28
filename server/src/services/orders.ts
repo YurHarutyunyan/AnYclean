@@ -648,6 +648,11 @@ function assertTransition(r: OrderRow, to: OrderStatus) {
   if (!ALLOWED_TRANSITIONS[r.status].includes(to)) throw new HttpError(409, 'invalid_transition');
 }
 
+/** A card order is only served once paid: `card_unpaid` otherwise. */
+function assertPaid(r: OrderRow) {
+  if (r.payment_method === 'card' && r.payment_status !== 'paid') throw new HttpError(409, 'card_unpaid');
+}
+
 /** Takes back offers still waiting for an answer (the order was assigned, cancelled or moved). */
 export function withdrawOffers(db: DB, orderId: number) {
   db.prepare("UPDATE job_offers SET status = 'withdrawn' WHERE order_id = ? AND status = 'pending'").run(orderId);
@@ -666,6 +671,7 @@ export function assignCleaner(
 ) {
   const r = getRow(db, orderId);
   assertTransition(r, 'assigned');
+  assertPaid(r);
   const cleaner = db.prepare('SELECT active FROM cleaners WHERE id = ?').get(cleanerId) as
     { active: number } | undefined;
   if (!cleaner || !cleaner.active) throw new HttpError(400, 'invalid_cleaner');
@@ -699,6 +705,7 @@ export function setStatus(
 ) {
   const r = getRow(db, orderId);
   assertTransition(r, to);
+  if (to === 'done') assertPaid(r);
   if (to === 'cancelled') {
     markCancelled(db, orderId, { dispatcherId });
   } else {

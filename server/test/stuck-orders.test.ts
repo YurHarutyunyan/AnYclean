@@ -49,6 +49,51 @@ beforeEach(async () => {
   await addDispatcher(db, 'lilit', 'lilit-secret-1');
 });
 
+describe('card orders that were never paid', () => {
+  const unpaid = () => {
+    const cleaner = addCleaner(db, 'Mariam', '+37491000000');
+    const id = createOrder(db, 1, {
+      address: 'Abovyan 1',
+      location: null,
+      district: 'kentron',
+      scheduledAt: inDays(2),
+      apartmentSize: '2',
+      deep: false,
+      windows: false,
+      notes: '',
+      paymentMethod: 'card',
+    });
+    return { cleaner, id };
+  };
+
+  it("can't be given to a cleaner until paid", () => {
+    const { cleaner, id } = unpaid();
+    throwsCode(() => assignCleaner(db, id, cleaner, 1), 'card_unpaid');
+    assert.equal(state(id).status, 'searching');
+    db.prepare("UPDATE orders SET payment_status = 'paid', payment_id = 'p1' WHERE id = ?").run(id);
+    assignCleaner(db, id, cleaner, 1);
+    assert.equal(state(id).status, 'assigned');
+  });
+
+  it("can't be finished while unpaid", () => {
+    const { cleaner, id } = unpaid();
+    db.prepare("UPDATE orders SET payment_status = 'paid', payment_id = 'p1' WHERE id = ?").run(id);
+    assignCleaner(db, id, cleaner, 1);
+    setStatus(db, id, 'on_the_way');
+    setStatus(db, id, 'in_progress');
+    db.prepare("UPDATE orders SET payment_status = 'failed' WHERE id = ?").run(id);
+    throwsCode(() => setStatus(db, id, 'done'), 'card_unpaid');
+    assert.equal(state(id).status, 'in_progress');
+  });
+
+  it('says why in the panel', async () => {
+    const { cleaner, id } = unpaid();
+    const p = await signedIn(createApp(db, { adminPassword: 'pw' }), 'lilit', 'lilit-secret-1');
+    const res = await p.post(`/admin/orders/${id}/assign`, { cleanerId: String(cleaner) });
+    assert.equal(res.headers.get('Location'), `/admin/orders/${id}?error=card_unpaid`);
+  });
+});
+
 describe('a job that never finishes', () => {
   it('can be cancelled by the dispatcher while the cleaner is on the way or working', () => {
     const onTheWay = assigned();

@@ -69,6 +69,7 @@ import {
 const ERRORS: Record<string, string> = {
   invalid_transition: 'That change is not possible from the current status (the page may be out of date).',
   start_passed: 'The start time of this order has already passed, so it is not offered to cleaners any more.',
+  card_unpaid: 'This card order has not been paid yet. Wait for the payment, or cancel the order.',
   invalid_cleaner: 'That cleaner is inactive or does not exist.',
   invalid_phone: 'Enter an Armenian mobile number, e.g. 091 234567.',
   invalid_input: 'Please fill in all fields.',

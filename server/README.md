@@ -73,7 +73,8 @@ moves orders through the statuses, and manages cleaners. It is on only when `ADM
   map link and phones, plus that day's orders still without a cleaner.
   An order that is on the way or in progress can be cancelled by the dispatcher (a no-show, a mis-tap; a paid card
   order becomes `refund_due`), and an "on the way" can be taken back to assigned ("Back to assigned": the cleaner
-  stays, the client gets no push). The client still cancels only while searching or assigned.
+  stays, the client gets no push). The client still cancels only while searching or assigned. A card order that
+  isn't paid can't be assigned or marked done (`card_unpaid`, 409; the panel says so).
 - **Refunds.** Cancelled card orders that were paid (`refund_due`). After sending the money back through the payment
   provider, "Mark refunded" sets the payment to `refunded` (who and when are kept); the app tells the client.
 - **Cash.** Done cash orders whose money the cleaner still holds, per cleaner; "Cash received from cleaner" records

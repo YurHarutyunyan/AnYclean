@@ -318,6 +318,8 @@ export type DispatchListOrder = OrderSummary & {
   dispatchEnded: string | null;
   /** The assigned cleaner said she can't come and the order has no new cleaner yet. */
   cleanerCancelled: boolean;
+  /** Waiting for a cleaner with no map pin (cash, or card already paid): automatic offers can't start. */
+  noPin: boolean;
 };
 
 /** What the dispatcher's order list can be narrowed to. Dates are Yerevan days (inclusive) of the job's time. */
@@ -398,16 +400,20 @@ export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] 
     repeatNoCapacity: r.repeat_no_capacity === 1,
     dispatchEnded: r.status === 'searching' ? r.dispatch_ended : null,
     cleanerCancelled: r.status === 'searching' && r.cleaner_declined === 1,
+    noPin:
+      r.status === 'searching' &&
+      (r.latitude === null || r.longitude === null) &&
+      (r.payment_method === 'cash' || r.payment_status === 'paid'),
   }));
 }
 
 /**
- * Orders that need a dispatcher: the automatic offers gave up, or the assigned cleaner said she can't come and
- * nobody has taken it since. Oldest first.
+ * Orders that need a dispatcher: the automatic offers gave up, the assigned cleaner said she can't come and
+ * nobody has taken it since, or there is no map pin so offers never start. Oldest first.
  */
 export function ordersNeedingManualAssignment(db: DB): DispatchListOrder[] {
   return searchOrders(db, { status: 'searching' })
-    .filter((o) => o.dispatchEnded !== null || o.cleanerCancelled)
+    .filter((o) => o.dispatchEnded !== null || o.cleanerCancelled || o.noPin)
     .sort((a, b) => a.id - b.id);
 }
 

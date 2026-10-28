@@ -7,7 +7,15 @@ import { yerevanDateKey } from '../../shared/booking';
 import { createApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
 import { addDispatcher } from '../src/services/dispatchers';
-import { addCleaner, assignCleaner, createOrder, getDispatchOrder, revertToAssigned, setStatus } from '../src/services/orders';
+import {
+  addCleaner,
+  assignCleaner,
+  createOrder,
+  getDispatchOrder,
+  ordersNeedingManualAssignment,
+  revertToAssigned,
+  setStatus,
+} from '../src/services/orders';
 import { signedIn } from './panel';
 
 let db: DB;
@@ -91,6 +99,39 @@ describe('card orders that were never paid', () => {
     const p = await signedIn(createApp(db, { adminPassword: 'pw' }), 'lilit', 'lilit-secret-1');
     const res = await p.post(`/admin/orders/${id}/assign`, { cleanerId: String(cleaner) });
     assert.equal(res.headers.get('Location'), `/admin/orders/${id}?error=card_unpaid`);
+  });
+});
+
+describe('orders without a map pin', () => {
+  const noPin = (paymentMethod: 'cash' | 'card', location: { lat: number; lng: number } | null = null) =>
+    createOrder(db, 1, {
+      address: 'Abovyan 1',
+      location,
+      district: 'kentron',
+      scheduledAt: inDays(2),
+      apartmentSize: '2',
+      deep: false,
+      windows: false,
+      notes: '',
+      paymentMethod,
+    });
+
+  it('reach the dispatcher banner, since they are never offered automatically', async () => {
+    const cash = noPin('cash');
+    const paid = noPin('card');
+    db.prepare("UPDATE orders SET payment_status = 'paid', payment_id = 'p1' WHERE id = ?").run(paid);
+    const unpaidCard = noPin('card');
+    const pinned = noPin('cash', { lat: 40.18, lng: 44.51 });
+    const assignedNoPin = noPin('cash');
+    db.prepare("UPDATE orders SET status = 'assigned' WHERE id = ?").run(assignedNoPin);
+
+    // Card orders wait for payment first; pinned ones are offered automatically until that gives up.
+    assert.deepEqual(ordersNeedingManualAssignment(db).map((o) => o.id), [cash, paid]);
+    assert.ok(![unpaidCard, pinned].some((id) => ordersNeedingManualAssignment(db).some((o) => o.id === id)));
+
+    const page = await (await (await signedIn(createApp(db, { adminPassword: 'pw' }), 'lilit', 'lilit-secret-1')).get('/admin')).text();
+    assert.match(page, /2 orders need a dispatcher/);
+    assert.match(page, /no map pin/);
   });
 });
 

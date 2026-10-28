@@ -316,7 +316,7 @@ export function ordersPage(
                       <a href="/admin/orders/${o.id}">#${o.id}</a> ${when(o.scheduledAt)} · ${o.address} ·
                       <a href="tel:${o.clientPhone}">${o.clientPhone}</a> ·
                       <span class="busy"
-                        >${o.cleanerCancelled ? "the cleaner can't come" : 'nobody free within 25 km took it'}</span
+                        >${o.cleanerCancelled ? "the cleaner can't come" : o.noPin && !o.dispatchEnded ? 'no map pin, so no automatic offers' : 'nobody free within 25 km took it'}</span
                       >
                     </li>`,
                 )}
@@ -391,6 +391,7 @@ export function ordersPage(
                       ${o.lateChange === 'moved' ? html`<div class="busy">Moved late</div>` : ''}
                       ${o.dispatchEnded ? html`<div class="busy">Needs a cleaner by hand</div>` : ''}
                       ${o.cleanerCancelled ? html`<div class="busy">Cleaner can't come</div>` : ''}
+                      ${o.noPin ? html`<div class="busy">No map pin: assign by hand</div>` : ''}
                       ${o.repeatNoCapacity && o.status === 'searching' ? html`<div class="busy">Repeat: no free cleaner</div>` : ''}
                       ${o.repeatId !== null ? html`<div class="muted">Repeat booking</div>` : ''}
                     </td>

@@ -1,0 +1,67 @@
+// "Book again" fills the new order form with the old order, but never over what the client has already typed.
+import NewOrder from '@/app/order/new';
+import { api } from '@/lib/api';
+import { render } from '@/test/render';
+import type { OrderDetail } from '@shared/types';
+import { act } from 'react';
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+}));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn() },
+  Stack: { Screen: () => null },
+  useLocalSearchParams: () => ({ from: '3' }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock('@/components/Icon', () => ({ Icon: () => null }));
+jest.mock('@/components/PhotoStrip', () => ({ PhotoStrip: () => null }));
+jest.mock('@/components/SlotPicker', () => ({ SlotPicker: () => null }));
+jest.mock('@/lib/haptics', () => ({ selectionFeedback: jest.fn(), successFeedback: jest.fn() }));
+jest.mock('@/lib/push', () => ({ enablePush: jest.fn() }));
+jest.mock('@/lib/api', () => ({
+  ...jest.requireActual('@/lib/api'),
+  api: { getOrder: jest.fn(), config: jest.fn(async () => ({ cardPayments: false })), createOrder: jest.fn() },
+}));
+
+const mocked = api as unknown as Record<string, jest.Mock>;
+
+const previous = {
+  address: 'Old street 1',
+  apartmentSize: '3',
+  deep: true,
+  windows: false,
+  notes: 'old notes',
+  paymentMethod: 'cash',
+  location: null,
+} as unknown as OrderDetail;
+
+const deferred = () => {
+  let resolve: (o: OrderDetail) => void = () => {};
+  const promise = new Promise<OrderDetail>((r) => (resolve = r));
+  return { promise, resolve };
+};
+
+describe('book again', () => {
+  it('fills an untouched form', async () => {
+    mocked.getOrder.mockResolvedValue(previous);
+    const screen = await render(<NewOrder />);
+    expect(screen.root.container.queryAll((n) => n.props.value === 'Old street 1').length).toBeGreaterThan(0);
+    expect(screen.root.container.queryAll((n) => n.props.value === 'old notes').length).toBeGreaterThan(0);
+  });
+
+  it('keeps what the client typed while the old order was loading', async () => {
+    const pending = deferred();
+    mocked.getOrder.mockReturnValue(pending.promise);
+    const screen = await render(<NewOrder />);
+    await screen.type('map.street', 'My own street 5');
+    await act(async () => pending.resolve(previous));
+    const values = (value: string) => screen.root.container.queryAll((n) => n.props.value === value).length;
+    expect(values('My own street 5')).toBeGreaterThan(0);
+    expect(values('Old street 1')).toBe(0);
+    // ...while the fields she left alone are still filled in.
+    expect(values('old notes')).toBeGreaterThan(0);
+  });
+});

@@ -1,8 +1,9 @@
-// What the server does every 5 minutes: the next orders of repeat bookings, arrival times of cleaners on their way,
+// What the server does every 5 minutes: open card payments, the next orders of repeat bookings, arrival times of cleaners on their way,
 // cleaner reminders (including about those), and once a day the photo cleanup.
 import type { DB } from './db';
 import type { ErrorReporter } from './services/errorReporting';
 import { runDaily } from './services/jobs';
+import { type PaymentProvider, sweepPayments } from './services/payments';
 import type { PhotoStorage } from './services/photoStorage';
 import { cleanupPhotos } from './services/photos';
 import { type CleanerNotifier, sendReminders } from './services/reminders';
@@ -21,6 +22,7 @@ export function scheduler({
   photos,
   reportError,
   cardPayments = false,
+  payments,
 }: {
   db: DB;
   notifier: CleanerNotifier;
@@ -28,6 +30,8 @@ export function scheduler({
   reportError?: ErrorReporter;
   /** A card payment provider is set up; without one, card repeats create cash orders. */
   cardPayments?: boolean;
+  /** The card payment provider: its open payments are checked every run. */
+  payments?: PaymentProvider | null;
 }) {
   // A slow run (SMS provider timing out) must not overlap the next one and text the same cleaner twice.
   let running = false;
@@ -47,6 +51,7 @@ export function scheduler({
         const created = createRepeatOrders(db, new Date(now), { cardPayments });
         if (created.length) console.log(`Repeat bookings: created orders ${created.map((id) => `#${id}`).join(', ')}`);
       });
+      if (payments) await guarded('payments', () => sweepPayments(db, payments));
       await guarded('arrival-times', () => refreshEtas(db, now));
       await guarded('reminders', () => sendReminders(db, notifier, new Date(now)));
       await guarded('photo-cleanup', () =>

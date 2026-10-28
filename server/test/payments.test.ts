@@ -3,7 +3,9 @@ import { beforeEach, describe, it } from 'node:test';
 
 import { createApp } from '../src/app';
 import { hashToken, openDb, type DB } from '../src/db';
+import { scheduler } from '../src/scheduler';
 import { setStatus } from '../src/services/orders';
+import { memoryPhotoStorage } from '../src/services/photoStorage';
 import { isAllowedReturnUrl, startPayment, testProvider, type TestProvider } from '../src/services/payments';
 
 let db: DB;
@@ -209,6 +211,62 @@ describe('card payments', () => {
     assert.deepEqual((await call('GET', '/config')).json, { cardPayments: false });
     const res = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
     assert.equal(res.json.error, 'card_unavailable');
+  });
+});
+
+describe('sweeping open payments', () => {
+  const silent = { name: 'test', send: async () => {} };
+  const sweep = () => scheduler({ db, notifier: silent, photos: memoryPhotoStorage(), payments: provider })();
+  const payUrl = async (id: number) =>
+    (await call('POST', `/orders/${id}/pay`, { returnUrl: 'havaqarar://order/1' })).json.url.split('/').pop() as string;
+  const state = (id: number) =>
+    db.prepare('SELECT status, payment_status FROM orders WHERE id = ?').get(id) as {
+      status: string;
+      payment_status: string;
+    };
+
+  it('records a payment made while the app was closed', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    provider.complete(await payUrl(json.id), true);
+    await sweep();
+    assert.equal(state(json.id).payment_status, 'paid');
+  });
+
+  it('marks money that arrived for a cancelled order as refund due', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const paymentId = await payUrl(json.id);
+    await call('POST', `/orders/${json.id}/cancel`);
+    provider.complete(paymentId, true);
+    await sweep();
+    assert.deepEqual(state(json.id), { status: 'cancelled', payment_status: 'refund_due' });
+  });
+
+  it('closes the payment page of a cancelled order so it can no longer be paid', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const paymentId = await payUrl(json.id);
+    await call('POST', `/orders/${json.id}/cancel`);
+    await sweep();
+    assert.equal(provider.get(paymentId)?.status, 'failed');
+    assert.equal(state(json.id).payment_status, 'failed');
+  });
+
+  it('keeps going and reports when the provider fails for one order', async () => {
+    const first = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const second = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    await payUrl(first.json.id);
+    provider.complete(await payUrl(second.json.id), true);
+    const reported: unknown[] = [];
+    let calls = 0;
+    const flaky = {
+      ...provider,
+      status: async (id: string) => {
+        if (calls++ === 0) throw new Error('bank down');
+        return provider.status(id);
+      },
+    };
+    await scheduler({ db, notifier: silent, photos: memoryPhotoStorage(), payments: flaky, reportError: (e) => reported.push(e) })();
+    assert.equal(reported.length, 1);
+    assert.equal(state(second.json.id).payment_status, 'paid');
   });
 });
 

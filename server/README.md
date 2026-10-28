@@ -247,6 +247,9 @@ checks the status there and redirects to the app link the app asked for. Notices
 Asking to pay again while the provider still reports the payment as pending reopens the same page. While a payment is being created at the provider the order is reserved: a second Pay request
 gets `payment_in_progress` (409), and moving the order to a time with another price gets `card_price_change`, so the
 amount of a payment is always the order's total.
+Every 5 minutes the scheduler checks all payments still pending at the provider, cancelled orders included (the client
+may have paid at the bank and never come back); a provider can also implement the optional `cancel` to close the
+page of a cancelled order's unpaid payment.
 If a paid order is cancelled (or the money arrives after cancelling) the payment becomes `refund_due` and the
 panel shows "refund needed".
 

@@ -124,7 +124,7 @@ setInterval(() => {
 // Every 5 minutes: the next orders of repeat bookings, then reminders to cleaners (printed in the log until an
 // SMS provider is connected),
 // and once a day the cleanup of orphaned photos. A slow run never overlaps the next one.
-const tick = scheduler({ db, notifier: consoleNotifier, photos, reportError, cardPayments: payments !== null });
+const tick = scheduler({ db, notifier: consoleNotifier, photos, reportError, cardPayments: payments !== null, payments });
 setInterval(() => void tick(), SCHEDULER_INTERVAL_MS);
 void tick();
 

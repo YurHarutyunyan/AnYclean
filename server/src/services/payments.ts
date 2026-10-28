@@ -23,6 +23,8 @@ export type PaymentProvider = {
   }>;
   /** Asks the provider for the real status. Redirects and webhooks are never trusted on their own. */
   status: (paymentId: string) => Promise<ProviderStatus>;
+  /** Closes an unpaid payment so its page can't be paid any more (the order was cancelled). Optional: not every provider can. */
+  cancel?: (paymentId: string) => Promise<void>;
 };
 
 /**
@@ -46,6 +48,10 @@ export function testProvider(publicUrl: string): TestProvider {
       return { paymentId, url: `${publicUrl}/payments/test/${paymentId}` };
     },
     status: async (paymentId) => payments.get(paymentId)?.status ?? 'failed',
+    cancel: async (paymentId) => {
+      const p = payments.get(paymentId);
+      if (p && p.status === 'pending') p.status = 'failed';
+    },
     get: (paymentId) => payments.get(paymentId),
     complete: (paymentId, ok) => {
       const p = payments.get(paymentId);
@@ -163,6 +169,32 @@ export async function refreshPayment(db: DB, provider: PaymentProvider, orderId:
     if (now === 'failed') notifyOrder(db, orderId, 'payment_failed');
   }
   return now;
+}
+
+/**
+ * Checks every payment still open at the provider, cancelled orders included: the client may have paid at the bank
+ * and never come back to the app (closed it, lost the notice, cancelled or deleted the account). A cancelled order
+ * whose payment turns out paid becomes `refund_due`; one still unpaid is closed at the provider, if it can, so the
+ * page can't be paid later. One order failing doesn't stop the rest; the first error is thrown at the end.
+ */
+export async function sweepPayments(db: DB, provider: PaymentProvider) {
+  const open = db
+    .prepare("SELECT id, status, payment_id FROM orders WHERE payment_id IS NOT NULL AND payment_status = 'pending'")
+    .all() as { id: number; status: string; payment_id: string }[];
+  let failure: unknown;
+  for (const o of open) {
+    try {
+      const now = await refreshPayment(db, provider, o.id);
+      if (now === 'pending' && o.status === 'cancelled' && provider.cancel) {
+        await provider.cancel(o.payment_id);
+        await refreshPayment(db, provider, o.id);
+      }
+    } catch (err) {
+      console.error(`Payment check failed for order ${o.id}`, err);
+      failure ??= err;
+    }
+  }
+  if (failure) throw failure;
 }
 
 export function findPayment(db: DB, paymentId: string): { orderId: number; returnUrl: string | null } | null {

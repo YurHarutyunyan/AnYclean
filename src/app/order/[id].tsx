@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,7 @@ import { api, ApiError, photoUrl } from '@/lib/api';
 import { isOffline } from '@/lib/errorMessage';
 import { payForOrder } from '@/lib/payments';
 import { enablePush } from '@/lib/push';
+import { usePolling } from '@/lib/usePolling';
 import { selectionFeedback, successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
 import { colors, continuous, font, fonts, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
@@ -33,38 +34,45 @@ export default function OrderStatus() {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
   const lastStatus = useRef<string | null>(null);
+  // Every response gets a number when it arrives (actions) or when its request starts (polls); an older one can't
+  // overwrite a newer one, e.g. a slow poll that left before the client cancelled.
+  const requestSeq = useRef(0);
+  const appliedSeq = useRef(0);
+
+  /** The one way an order reaches the screen. `announce`: a change found by polling gets the success haptic. */
+  const applyOrder = useCallback((next: OrderDetail, seq: number, announce: boolean) => {
+    if (seq < appliedSeq.current) return;
+    appliedSeq.current = seq;
+    if (announce && lastStatus.current && lastStatus.current !== next.status) successFeedback();
+    lastStatus.current = next.status;
+    setOrder(next);
+    setError(null);
+  }, []);
+
+  /** An order returned by the client's own action (cancel, rate, stop repeating): newer than any poll in flight. */
+  const applyAction = useCallback((next: OrderDetail) => applyOrder(next, ++requestSeq.current, false), [applyOrder]);
 
   // A failed poll keeps the last known order on screen; the next poll tries again by itself.
   const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setLoading(true);
     try {
-      const next = await api.getOrder(id);
-      if (lastStatus.current && lastStatus.current !== next.status) successFeedback();
-      lastStatus.current = next.status;
-      setOrder(next);
-      setError(null);
+      applyOrder(await api.getOrder(id), seq, true);
     } catch (err) {
-      setError(err);
+      if (seq >= appliedSeq.current) setError(err);
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, applyOrder]);
 
   const final = order ? isFinal(order.status) : false;
+  const missing = error instanceof ApiError && error.code === 'not_found';
 
-  // Poll while the screen is visible and the order can still change.
-  useFocusEffect(
-    useCallback(() => {
-      load();
-      if (final) return;
-      const timer = setInterval(load, POLL_MS);
-      return () => clearInterval(timer);
-    }, [load, final]),
-  );
+  // Poll while the screen is visible and the order can still change (not once it's final or gone).
+  usePolling(load, POLL_MS, !final && !missing);
 
   if (!order) {
     // An order that doesn't exist (or isn't this client's) won't appear by trying again.
-    const missing = error instanceof ApiError && error.code === 'not_found';
     return (
       <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
         <Stack.Screen options={{ title: t('status.title', { id }) }} />
@@ -159,7 +167,7 @@ export default function OrderStatus() {
         />
       ) : null}
 
-      {order.status === 'done' ? <RateCard order={order} onRated={setOrder} /> : null}
+      {order.status === 'done' ? <RateCard order={order} onRated={applyAction} /> : null}
 
       <Card style={{ gap: spacing.md }}>
         <SectionTitle>{t('status.progress')}</SectionTitle>
@@ -199,7 +207,7 @@ export default function OrderStatus() {
 
       {!paymentDue ? <PaymentCard order={order} onPaid={load} /> : null}
 
-      {order.repeat ? <RepeatCard order={order} onChanged={setOrder} /> : null}
+      {order.repeat ? <RepeatCard order={order} onChanged={applyAction} /> : null}
 
       {CANCELLABLE.includes(order.status) ? (
         <Button
@@ -216,7 +224,7 @@ export default function OrderStatus() {
           onPress={() => router.push({ pathname: '/order/new', params: { from: String(order.id) } })}
         />
       ) : null}
-      {CANCELLABLE.includes(order.status) ? <CancelButton order={order} onCancelled={setOrder} /> : null}
+      {CANCELLABLE.includes(order.status) ? <CancelButton order={order} onCancelled={applyAction} /> : null}
       <Button label={t('status.home')} variant="secondary" icon="home" onPress={() => router.dismissTo('/')} />
     </ScrollView>
   );

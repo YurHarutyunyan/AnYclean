@@ -74,3 +74,35 @@ describe('timeout', () => {
     expect(await result).toMatchObject({ code: 'network' });
   });
 });
+
+describe('401', () => {
+  it('signs out when the current session is rejected', async () => {
+    const onUnauthorized = jest.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    setApiToken('old');
+    mockFetch.mockResolvedValue(json(401, { error: 'unauthorized' }));
+    await expect(api.me()).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0][1].headers.Authorization).toBe('Bearer old');
+  });
+
+  it('ignores a 401 for a request sent with a session that has since been replaced', async () => {
+    const onUnauthorized = jest.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    setApiToken('old');
+    mockFetch.mockImplementation(async () => {
+      setApiToken('new'); // signed in again while the request was in flight
+      return json(401, { error: 'unauthorized' });
+    });
+    await expect(api.me()).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a 401 on a request without a session (wrong code at sign-in)', async () => {
+    const onUnauthorized = jest.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    mockFetch.mockResolvedValue(json(401, { error: 'invalid_code' }));
+    await expect(api.verifyCode({ phone: '1', code: '2' })).rejects.toMatchObject({ code: 'invalid_code' });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+});

@@ -55,6 +55,7 @@ const UPLOAD_TIMEOUT_MS = 60_000;
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
   // A half-open connection never fails by itself: abort it, and treat that like any other network failure.
+  const sentWith = token;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), isForm ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
   try {
@@ -66,7 +67,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
         headers: {
           Accept: 'application/json',
           ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(sentWith ? { Authorization: `Bearer ${sentWith}` } : {}),
         },
         body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
         signal: controller.signal,
@@ -83,7 +84,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
     if (res.status === 204) return undefined as T;
     if (!res.ok) {
-      if (res.status === 401 && token) onUnauthorized?.();
+      // Only if the session that failed is still the current one: a late 401 must not sign out a newer sign-in.
+      if (res.status === 401 && sentWith && sentWith === token) onUnauthorized?.();
       throw new ApiError(data?.error ?? 'server_error', res.status);
     }
     return data as T;

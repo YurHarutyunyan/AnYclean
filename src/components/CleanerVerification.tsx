@@ -6,14 +6,17 @@ import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import type { GuideNote } from '@shared/guided';
 import { KIT_ITEMS, type KitItem } from '@shared/kit';
 import { type CleanerDocument, type CleanerSelf, REQUIRED_DOCUMENTS } from '@shared/types';
 import { Button } from '@/components/Button';
+import { FaceCapture, type FaceCaptureResult } from '@/components/FaceCapture';
 import { Icon } from '@/components/Icon';
 import { ErrorNotice, Notice } from '@/components/states';
 import { Text } from '@/components/Text';
 import { Card, IconBadge, Section } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, type PhotoFile } from '@/lib/api';
+import { loadFaceKit } from '@/lib/faceKit';
 import { selectionFeedback, successFeedback } from '@/lib/haptics';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
@@ -28,6 +31,9 @@ export function CleanerVerification({ cleaner, onChange }: Props) {
   const [busy, setBusy] = useState<CleanerDocument | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [permissionDenied, setPermissionDenied] = useState(false);
+  // The guided face check is open (full screen).
+  const [guided, setGuided] = useState(false);
+  const faceKit = loadFaceKit();
   const has = (kind: CleanerDocument) => cleaner.documents.includes(kind);
 
   // A draft application only needs the selfie and the ID front to be sent in; the kit comes after.
@@ -51,7 +57,14 @@ export function CleanerVerification({ cleaner, onChange }: Props) {
     }
   };
 
-  // Always the camera, never the gallery: the photo is taken now, by her.
+  const upload = async (kind: CleanerDocument, photo: PhotoFile, how: Record<string, string> = {}) => {
+    onChange((await api.uploadCleanerDocument(kind, photo, how)).cleaner);
+    setTaken((p) => ({ ...p, [kind]: photo.uri }));
+    successFeedback();
+  };
+
+  // Always the camera, never the gallery: the photo is taken now, by her. The selfie goes through the guided face
+  // check when this build has the face detector; otherwise (Expo Go, web) the plain camera, with a note saying why.
   const take = async (kind: CleanerDocument) => {
     setError(null);
     setPermissionDenied(false);
@@ -62,21 +75,56 @@ export function CleanerVerification({ cleaner, onChange }: Props) {
         setPermissionDenied(true);
         return;
       }
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        quality: 0.7,
-        cameraType: kind === 'selfie' ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
-      });
-      if (result.canceled) return;
-      const { uri, mimeType, fileName } = result.assets[0];
-      onChange((await api.uploadCleanerDocument(kind, { uri, mimeType, fileName })).cleaner);
-      setTaken((p) => ({ ...p, [kind]: uri }));
-      successFeedback();
+      if (kind === 'selfie' && faceKit) {
+        setGuided(true);
+        return;
+      }
+      await takePlain(kind, kind === 'selfie' ? 'unavailable' : undefined);
     } catch (err) {
       setError(err);
     } finally {
       setBusy(null);
     }
+  };
+
+  /** The system camera. For the selfie `note` says why it is not the guided check (sent for the dispatcher). */
+  const takePlain = async (kind: CleanerDocument, note?: GuideNote) => {
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      quality: 0.7,
+      cameraType: kind === 'selfie' ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
+    });
+    if (result.canceled) return;
+    const { uri, mimeType, fileName } = result.assets[0];
+    await upload(kind, { uri, mimeType, fileName }, note ? { note } : {});
+  };
+
+  // The guided check ended: with its photo, or with a request for the plain camera.
+  const guidedDone = async (result: FaceCaptureResult) => {
+    setGuided(false);
+    setBusy('selfie');
+    try {
+      await upload('selfie', { uri: result.uri, mimeType: 'image/jpeg', fileName: 'selfie.jpg' }, result.how);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const guidedPlain = async (note: GuideNote) => {
+    setGuided(false);
+    setBusy('selfie');
+    try {
+      await takePlain('selfie', note);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const guidedClosed = () => {
+    setGuided(false);
+    setBusy(null);
   };
 
   const toggleKit = async (item: KitItem) => {
@@ -112,9 +160,13 @@ export function CleanerVerification({ cleaner, onChange }: Props) {
       {complete ? <Notice tone="quiet" icon="checkCircle" text={t('verify.complete')} /> : null}
       {permissionDenied ? <Notice text={t('verify.cameraDenied')} /> : null}
       <ErrorNotice error={error} />
+      {guided && faceKit ? (
+        <FaceCapture kit={faceKit} onResult={guidedDone} onPlain={guidedPlain} onClose={guidedClosed} />
+      ) : null}
 
       <Step n={1} title={t('verify.faceTitle')} text={t('verify.faceText')} done={has('selfie')}>
         {photoButton('selfie', t('verify.takeSelfie'))}
+        {faceKit ? null : <Text style={styles.stepText}>{t('face.unavailable')}</Text>}
       </Step>
 
       <Step n={2} title={t('verify.idTitle')} text={t('verify.idText')} done={has('id_front')}>

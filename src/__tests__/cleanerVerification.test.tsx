@@ -64,11 +64,13 @@ describe('cleaner verification', () => {
     const screen = await render(<CleanerVerification cleaner={cleaner()} onChange={onChange} />);
     await screen.press(SELFIE);
     expect(picker.launchCameraAsync).toHaveBeenCalledWith(expect.objectContaining({ cameraType: 'front' }));
-    expect(mocked.uploadCleanerDocument).toHaveBeenCalledWith('selfie', {
-      uri: 'file:///selfie.jpg',
-      mimeType: 'image/jpeg',
-      fileName: 'selfie.jpg',
-    });
+    // No face detector in this build (as in Expo Go): the plain camera, flagged so the dispatcher sees it.
+    expect(mocked.uploadCleanerDocument).toHaveBeenCalledWith(
+      'selfie',
+      { uri: 'file:///selfie.jpg', mimeType: 'image/jpeg', fileName: 'selfie.jpg' },
+      { note: 'unavailable' },
+    );
+    expect(screen.text()).toContain('face.unavailable');
     expect(onChange).toHaveBeenCalledWith(next);
   });
 

@@ -13,11 +13,19 @@ export const devEmailSender: EmailSender = {
   send: async (to, subject, text) => console.log(`Email to ${to}: ${subject}\n${text}`),
 };
 
-export function resendSender(apiKey: string, from: string): EmailSender {
+/** Resend gets this long to answer. */
+export const EMAIL_TIMEOUT_MS = 10_000;
+
+export function resendSender(
+  apiKey: string,
+  from: string,
+  { fetch: doFetch = globalThis.fetch, timeoutMs = EMAIL_TIMEOUT_MS }: { fetch?: typeof globalThis.fetch; timeoutMs?: number } = {},
+): EmailSender {
   return {
     name: 'resend',
     send: async (to, subject, text) => {
-      const res = await fetch('https://api.resend.com/emails', {
+      const res = await doFetch('https://api.resend.com/emails', {
+        signal: AbortSignal.timeout(timeoutMs),
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ from, to: [to], subject, text }),

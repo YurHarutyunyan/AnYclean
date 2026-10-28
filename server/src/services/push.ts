@@ -61,6 +61,9 @@ export const RECEIPT_BATCH = 1000;
 export const RECEIPT_DELAY_MS = 15 * 60_000;
 const RECEIPT_TTL_MS = 24 * 3_600_000;
 
+/** Each request to Expo gets this long; a hung one would otherwise sit in the pending list for minutes. */
+export const EXPO_TIMEOUT_MS = 15_000;
+
 const EXPO_API = 'https://exp.host/--/api/v2/push';
 
 /**
@@ -71,7 +74,8 @@ export function expoTransport({
   accessToken,
   fetch: doFetch = globalThis.fetch,
   retryDelayMs = 1000,
-}: { accessToken?: string; fetch?: typeof globalThis.fetch; retryDelayMs?: number } = {}): PushTransport {
+  timeoutMs = EXPO_TIMEOUT_MS,
+}: { accessToken?: string; fetch?: typeof globalThis.fetch; retryDelayMs?: number; timeoutMs?: number } = {}): PushTransport {
   const post = async <T>(path: string, body: unknown): Promise<T> => {
     for (let attempt = 0; ; attempt++) {
       const res = await doFetch(`${EXPO_API}${path}`, {
@@ -83,6 +87,7 @@ export function expoTransport({
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.ok) return ((await res.json()) as { data: T }).data;
       const retry = res.status === 429 || res.status >= 500;

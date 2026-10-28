@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import { openDb, type DB } from '../src/db';
-import { checkCode, type CodeSender, consumeCode, requestCode } from '../src/services/verification';
+import { resendSender } from '../src/services/email';
+import { expoTransport } from '../src/services/push';
+import { checkCode, type CodeSender, consumeCode, requestCode, telegramSender } from '../src/services/verification';
 
 let db: DB;
 const sender: CodeSender = { channel: 'dev', send: async () => ({}) };
@@ -83,5 +85,27 @@ describe('verification codes', () => {
     await assert.rejects(requestCode(db, sender, PHONE, at(5 * 60)), { code: 'too_many_codes' });
     const next = await requestCode(db, sender, PHONE, at(3600));
     assert.doesNotThrow(() => checkCode(db, sender, PHONE, next.code, at(3601)));
+  });
+});
+
+describe('outside services that hang', () => {
+  // A fetch that never answers, until its abort signal fires (like a stuck connection).
+  const hanging = ((_url: unknown, init?: RequestInit) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    })) as typeof fetch;
+
+  it('gives up on Telegram and reports a failed send instead of waiting for minutes', async () => {
+    const telegram = telegramSender('token', { fetch: hanging, timeoutMs: 20 });
+    await assert.rejects(telegram.send(PHONE, '123456'), { code: 'code_send_failed', status: 502 });
+  });
+
+  it('gives up on Resend', async () => {
+    const mail = resendSender('key', 'a@b.am', { fetch: hanging, timeoutMs: 20 });
+    await assert.rejects(mail.send('x@y.am', 's', 't'), { code: 'email_send_failed', status: 502 });
+  });
+
+  it('gives up on Expo', async () => {
+    await assert.rejects(expoTransport({ fetch: hanging, timeoutMs: 20 }).receipts(['x']));
   });
 });

@@ -24,12 +24,22 @@ export type CodeSender = {
 
 const GATEWAY = 'https://gatewayapi.telegram.org';
 
-export function telegramSender(token: string): CodeSender {
+/** Telegram gets this long to answer; a hung connection would otherwise hold the phone's send lock for minutes. */
+export const GATEWAY_TIMEOUT_MS = 10_000;
+
+export function telegramSender(
+  token: string,
+  { fetch: doFetch = globalThis.fetch, timeoutMs = GATEWAY_TIMEOUT_MS }: { fetch?: typeof globalThis.fetch; timeoutMs?: number } = {},
+): CodeSender {
   const call = async (method: string, params: Record<string, unknown>) => {
-    const res = await fetch(`${GATEWAY}/${method}`, {
+    const res = await doFetch(`${GATEWAY}/${method}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
+      signal: AbortSignal.timeout(timeoutMs),
+    }).catch((err: Error) => {
+      console.error(`Telegram Gateway ${method} failed:`, err.name);
+      throw new HttpError(502, 'code_send_failed');
     });
     const data = (await res.json().catch(() => null)) as
       | { ok: true; result: { request_id: string } }

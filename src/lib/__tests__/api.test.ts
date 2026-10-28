@@ -37,6 +37,24 @@ describe('errors', () => {
   });
 });
 
+describe('answers', () => {
+  it('treats a 2xx without a JSON body as server_error', async () => {
+    mockFetch.mockResolvedValue({ status: 200, ok: true, json: async () => Promise.reject(new Error('html')) });
+    await expect(api.listOrders()).rejects.toMatchObject({ code: 'server_error', status: 200 });
+  });
+
+  it('accepts a 204 with no body', async () => {
+    mockFetch.mockResolvedValue({ status: 204, ok: true });
+    await expect(api.logout()).resolves.toBeUndefined();
+  });
+
+  it('sends the idempotency key when creating an order', async () => {
+    mockFetch.mockResolvedValue(json(200, { id: 1 }));
+    await api.createOrder({} as never, 'key-1');
+    expect(mockFetch.mock.calls[0][1].headers['Idempotency-Key']).toBe('key-1');
+  });
+});
+
 describe('timeout', () => {
   it('gives up on a silent connection after 15 s as a network error', async () => {
     jest.useFakeTimers();

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -16,7 +16,7 @@ import {
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
 import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
-import type { PaymentMethod } from '@shared/types';
+import type { CreateOrderBody, PaymentMethod } from '@shared/types';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
@@ -31,6 +31,10 @@ import { placeLabel } from '@/lib/orderFormat';
 import { enablePush } from '@/lib/push';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+
+/** A random key for one booking attempt. */
+const newKey = () =>
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 
 export default function NewOrder() {
   const { t, i18n } = useTranslation();
@@ -56,6 +60,8 @@ export default function NewOrder() {
   const [showIncluded, setShowIncluded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // Sent with the booking; kept for a retry of the same one (e.g. after a timeout), so it can't be created twice.
+  const attempt = useRef<{ key: string; body: string } | null>(null);
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
@@ -119,7 +125,7 @@ export default function NewOrder() {
     setSubmitting(true);
     setError(null);
     try {
-      const order = await api.createOrder({
+      const body: CreateOrderBody = {
         address: [address.trim(), details.trim()].filter(Boolean).join(', '),
         location: place?.location ?? null,
         district: place?.district ?? null,
@@ -131,7 +137,10 @@ export default function NewOrder() {
         notes: notes.trim(),
         paymentMethod,
         repeatEvery: asap ? null : repeat,
-      });
+      };
+      const json = JSON.stringify(body);
+      if (attempt.current?.body !== json) attempt.current = { key: newKey(), body: json };
+      const order = await api.createOrder(body, attempt.current.key);
       // Photos are a bonus: the order already exists, so a failed upload doesn't block it (the order screen says so).
       let photosFailed = false;
       for (const photo of photos) {
@@ -194,9 +203,7 @@ export default function NewOrder() {
           <View style={styles.flex}>
             <Text style={styles.label}>{place ? t('map.pinned') : t('map.pin')}</Text>
             <Text style={styles.sub} numberOfLines={2}>
-              {place
-                ? placeLabel(place.district, place.city, i18n.language) || place.address
-                : t('map.pinHint')}
+              {place ? placeLabel(place.district, place.city, i18n.language) || place.address : t('map.pinHint')}
             </Text>
           </View>
           {place ? <Text style={styles.pinAction}>{t('map.change')}</Text> : null}
@@ -262,9 +269,7 @@ export default function NewOrder() {
                   </View>
                 ))}
               </View>
-              {repeat ? (
-                <Text style={styles.note}>{t('repeat.hint', { count: REPEAT_CREATE_DAYS_AHEAD })}</Text>
-              ) : null}
+              {repeat ? <Text style={styles.note}>{t('repeat.hint', { count: REPEAT_CREATE_DAYS_AHEAD })}</Text> : null}
             </View>
           </>
         )}
@@ -378,7 +383,13 @@ export default function NewOrder() {
 }
 
 const styles = StyleSheet.create({
-  myLocation: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', minHeight: TOUCH_TARGET },
+  myLocation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    alignSelf: 'flex-start',
+    minHeight: TOUCH_TARGET,
+  },
   myLocationText: { fontSize: font.md, fontWeight: '600', color: colors.primary },
   flex: { flex: 1 },
   pressed: { opacity: 0.7 },

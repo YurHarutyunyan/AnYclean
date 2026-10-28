@@ -52,7 +52,12 @@ export function setUnauthorizedHandler(handler: () => void) {
 const TIMEOUT_MS = 15_000;
 const UPLOAD_TIMEOUT_MS = 60_000;
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<T> {
   const isForm = body instanceof FormData;
   // A half-open connection never fails by itself: abort it, and treat that like any other network failure.
   const sentWith = token;
@@ -66,6 +71,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
         method,
         headers: {
           Accept: 'application/json',
+          ...headers,
           ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
           ...(sentWith ? { Authorization: `Bearer ${sentWith}` } : {}),
         },
@@ -88,6 +94,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       if (res.status === 401 && sentWith && sentWith === token) onUnauthorized?.();
       throw new ApiError(data?.error ?? 'server_error', res.status);
     }
+    // A 2xx that isn't JSON (a proxy's page, a truncated body) is not an answer we can use.
+    if (data === null) throw new ApiError('server_error', res.status);
     return data as T;
   } finally {
     clearTimeout(timer);
@@ -160,8 +168,7 @@ export const api = {
   deleteAccount: () => request<void>('DELETE', '/auth/account'),
 
   /** Push notifications about orders go to this phone, in `language`. Registering again updates it. */
-  registerPushToken: (token: string, language: string) =>
-    request<void>('POST', '/push/tokens', { token, language }),
+  registerPushToken: (token: string, language: string) => request<void>('POST', '/push/tokens', { token, language }),
   unregisterPushToken: (token: string) => request<void>('DELETE', '/push/tokens', { token }),
 
   config: () => request<AppConfig>('GET', '/config'),
@@ -216,7 +223,12 @@ export const api = {
     if (q.exclude) params.set('exclude', String(q.exclude));
     return request<SlotsResponse>('GET', `/slots?${params}`);
   },
-  createOrder: (body: CreateOrderBody) => request<OrderDetail>('POST', '/orders', body),
+  /**
+   * `idempotencyKey` is the same for a retry of the same booking, so a server that supports it can ignore the
+   * duplicate (the server doesn't look at it yet).
+   */
+  createOrder: (body: CreateOrderBody, idempotencyKey?: string) =>
+    request<OrderDetail>('POST', '/orders', body, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
   listOrders: () => request<OrderSummary[]>('GET', '/orders'),
   getOrder: (id: number) => request<OrderDetail>('GET', `/orders/${id}`),
   cancelOrder: (id: number) => request<OrderDetail>('POST', `/orders/${id}/cancel`),

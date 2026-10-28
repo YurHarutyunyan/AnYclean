@@ -45,7 +45,8 @@ export default function OrderStatus() {
     appliedSeq.current = seq;
     if (announce && lastStatus.current && lastStatus.current !== next.status) successFeedback();
     lastStatus.current = next.status;
-    setOrder(next);
+    // The same order again (most polls): keep the old object so nothing below re-renders.
+    setOrder((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     setError(null);
   }, []);
 
@@ -53,23 +54,29 @@ export default function OrderStatus() {
   const applyAction = useCallback((next: OrderDetail) => applyOrder(next, ++requestSeq.current, false), [applyOrder]);
 
   // A failed poll keeps the last known order on screen; the next poll tries again by itself.
-  const load = useCallback(async () => {
-    const seq = ++requestSeq.current;
-    setLoading(true);
-    try {
-      applyOrder(await api.getOrder(id), seq, true);
-    } catch (err) {
-      if (seq >= appliedSeq.current) setError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [id, applyOrder]);
+  // `quiet`: a background poll doesn't show the busy state of the Retry button.
+  const fetchOrder = useCallback(
+    async (quiet: boolean) => {
+      const seq = ++requestSeq.current;
+      if (!quiet) setLoading(true);
+      try {
+        applyOrder(await api.getOrder(id), seq, true);
+      } catch (err) {
+        if (seq >= appliedSeq.current) setError(err);
+      } finally {
+        if (!quiet) setLoading(false);
+      }
+    },
+    [id, applyOrder],
+  );
+  const load = useCallback(() => fetchOrder(false), [fetchOrder]);
+  const poll = useCallback(() => fetchOrder(true), [fetchOrder]);
 
   const final = order ? isFinal(order.status) : false;
   const missing = error instanceof ApiError && error.code === 'not_found';
 
   // Poll while the screen is visible and the order can still change (not once it's final or gone).
-  usePolling(load, POLL_MS, !final && !missing);
+  usePolling(poll, POLL_MS, !final && !missing);
 
   if (!order) {
     // An order that doesn't exist (or isn't this client's) won't appear by trying again.

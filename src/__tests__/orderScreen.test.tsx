@@ -17,7 +17,8 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('expo-image', () => ({ Image: () => null }));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
-jest.mock('@/components/OnTheWay', () => ({ OnTheWay: () => null }));
+const mockOnTheWay = jest.fn((_props: unknown) => null);
+jest.mock('@/components/OnTheWay', () => ({ OnTheWay: (props: unknown) => mockOnTheWay(props) }));
 jest.mock('@/lib/haptics', () => ({ selectionFeedback: jest.fn(), successFeedback: jest.fn() }));
 jest.mock('@/lib/payments', () => ({ payForOrder: jest.fn() }));
 jest.mock('@/lib/push', () => ({ enablePush: jest.fn() }));
@@ -84,6 +85,15 @@ describe('order screen', () => {
     await render(<OrderStatus />);
     await tick(5000);
     expect(successFeedback).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-render the screen when a poll brings the same order', async () => {
+    mocked.getOrder.mockImplementation(async () => order('on_the_way'));
+    await render(<OrderStatus />);
+    const renders = mockOnTheWay.mock.calls.length;
+    await tick(15_000);
+    expect(mocked.getOrder).toHaveBeenCalledTimes(4);
+    expect(mockOnTheWay.mock.calls.length).toBe(renders);
   });
 
   it('stops polling once the order is not found', async () => {

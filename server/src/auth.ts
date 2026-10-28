@@ -30,13 +30,27 @@ export function endSession(db: DB, token: string) {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
 }
 
+/**
+ * What rate limits count a client by. An IPv6 home connection owns a whole /64 (2^64 addresses it can rotate
+ * through), so those are counted as one client by their first 64 bits; IPv4-mapped IPv6 is plain IPv4.
+ */
+export function limitKey(address: string): string {
+  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return mapped[1];
+  if (!address.includes(':')) return address;
+  const [head, tail] = address.split('%')[0].split('::');
+  const first = head ? head.split(':') : [];
+  const last = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? first : [...first, ...Array(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last];
+  return `${groups.slice(0, 4).map((g) => (parseInt(g || '0', 16) || 0).toString(16)).join(':')}::/64`;
+}
+
 /** The client's address for rate limits: behind a reverse proxy (`trustProxy`), the last X-Forwarded-For entry. */
 export function clientAddress(c: Context, trustProxy: boolean): string {
-  return (
+  const address =
     (trustProxy && c.req.header('X-Forwarded-For')?.split(',').pop()?.trim()) ||
-    (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ||
-    'unknown'
-  );
+    (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress;
+  return address ? limitKey(address) : 'unknown';
 }
 
 /** The signed-in user of an `Authorization: Bearer <token>` header, if the session is valid. */

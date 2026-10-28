@@ -254,6 +254,22 @@ describe('auth', () => {
     assert.equal((await viaProxy(99)).status, 429);
   });
 
+  it('counts all addresses of one IPv6 /64 as one client', async () => {
+    app = createApp(db, { codeSender: sender, trustProxy: true });
+    // One home connection owns a whole /64: 2^64 addresses it can rotate through.
+    const viaProxy = (ip: string, i: number) =>
+      app.request('/auth/code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
+        body: JSON.stringify({ phone: `0910${String(i).padStart(5, '0')}` }),
+      });
+    for (let i = 0; i < CODES_PER_IP_PER_HOUR; i++) assert.equal((await viaProxy(`2001:db8:1:2::${i + 1}`, i)).status, 200);
+    assert.equal((await viaProxy('2001:0db8:0001:0002:abcd:ef01:2345:6789', 500)).status, 429);
+    // Another /64, and an IPv4-mapped address (which is just IPv4), are other clients.
+    assert.equal((await viaProxy('2001:db8:1:3::1', 501)).status, 200);
+    assert.equal((await viaProxy('::ffff:10.0.0.9', 502)).status, 200);
+  });
+
   it('ends sessions after 180 days', async () => {
     const token = await register();
     db.prepare("UPDATE sessions SET created_at = '2020-01-01T00:00:00.000Z'").run();

@@ -239,7 +239,8 @@ The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`
   already paid or opened can't change amount: `409 card_price_change`. Not movable any more: `409 invalid_transition`.
 - `POST /orders/:id/cancel` is free until 24 h before the start. Later it is still allowed, with no fee, but the
   panel shows "Late cancellation". Moving an order less than 24 h before its start shows "Moved late". An "as soon as
-  possible" order counts as late once a cleaner is assigned.
+  possible" order counts as late once a cleaner is assigned. Cancelling the first booking of a repeat before the
+  repeat created any later cleaning also stops the repeat (server only; the app shows `repeat.active: false`).
 - `POST /orders` with `repeatEvery: 7 | 14` (needs `scheduledAt`, else `400 repeat_needs_time`) saves a repeat.
   The 5-minute scheduler creates each next order 7 days before its cleaning, with the same capacity check; when no
   cleaner is free it creates it anyway and the panel shows "Repeat: no free cleaner". Cleanings missed while the

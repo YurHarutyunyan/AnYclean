@@ -627,8 +627,27 @@ export function addPhoto(db: DB, clientId: number, orderId: number, storageKey: 
 export function cancelOrder(db: DB, clientId: number, id: number, now = new Date()) {
   const r = getClientRow(db, clientId, id);
   if (!CANCELLABLE.includes(r.status)) throw new HttpError(409, 'invalid_transition');
-  markCancelled(db, id, { late: isLateChange({ scheduledAt: r.scheduled_at, status: r.status }, now) });
+  db.transaction(() => {
+    markCancelled(db, id, { late: isLateChange({ scheduledAt: r.scheduled_at, status: r.status }, now) });
+    if (r.repeat_id !== null) stopUnstartedRepeat(db, r.repeat_id, id, now);
+  })();
   if (r.cleaner_id !== null) notifyCleaner(db, r.cleaner_id, id, 'job_cancelled');
+}
+
+/**
+ * Cancelling the booking that started a repeat, before the repeat created any cleaning, ends the repeat: the client
+ * cancelled the whole thing, and would otherwise find weekly orders appearing that she never asked for.
+ * (The app could also offer "stop repeat" through the order's `repeat`; the server does it by itself.)
+ */
+function stopUnstartedRepeat(db: DB, repeatId: number, cancelledId: number, now: Date) {
+  const { n } = db
+    .prepare('SELECT COUNT(*) AS n FROM orders WHERE repeat_id = ? AND id != ?')
+    .get(repeatId, cancelledId) as { n: number };
+  if (n > 0) return;
+  db.prepare('UPDATE repeat_schedules SET active = 0, stopped_at = ? WHERE id = ? AND active = 1').run(
+    now.toISOString(),
+    repeatId,
+  );
 }
 
 export function rateOrder(db: DB, clientId: number, id: number, stars: number, comment: string | null) {

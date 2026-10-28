@@ -388,6 +388,25 @@ describe('repeat bookings', () => {
     assert.equal(createRepeatOrders(db, new Date(at(TUE, 10))).length, 1);
   });
 
+  it('stops by itself when the client cancels the first booking before any repeat was created', () => {
+    const first = order(at(TUE, 10), { repeatEvery: 7 });
+    const repeat = row(first).repeat_id;
+    cancelOrder(db, CLIENT, first, NOW);
+    assert.equal(getClientOrder(db, CLIENT, first).repeat?.active, false);
+    assert.deepEqual(createRepeatOrders(db, new Date(at(TUE, 10))), []);
+    const { n } = db.prepare('SELECT COUNT(*) AS n FROM orders WHERE repeat_id = ?').get(repeat) as { n: number };
+    assert.equal(n, 1);
+  });
+
+  it('keeps going when a cleaning of the repeat was already created, or when a later one is cancelled', () => {
+    const first = order(at(TUE, 10), { repeatEvery: 7 });
+    const [next] = createRepeatOrders(db, new Date(at(TUE, 10)));
+    cancelOrder(db, CLIENT, first, NOW);
+    assert.equal(getClientOrder(db, CLIENT, first).repeat?.active, true);
+    cancelOrder(db, CLIENT, next, NOW);
+    assert.equal(getClientOrder(db, CLIENT, next).repeat?.active, true);
+  });
+
   it('stops: no more orders, and the ones already created stay', () => {
     const first = order(at(TUE, 10), { repeatEvery: 7 });
     const [next] = createRepeatOrders(db, new Date(at(TUE, 10)));

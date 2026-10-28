@@ -4,6 +4,7 @@ import type { AuthResponse, User } from '@shared/types';
 import { ApiError, api, setApiToken, setUnauthorizedHandler } from '@/lib/api';
 import { disablePush, forgetPush } from '@/lib/push';
 import { loadToken, saveToken } from '@/lib/tokenStorage';
+import { stopTracking } from '@/lib/tracking';
 
 type AuthState = {
   user: User | null;
@@ -35,6 +36,8 @@ export const useAuth = create<AuthState>()((set, get) => {
   const clear = async () => {
     // Ending the session on the server also dropped this phone's push token there.
     forgetPush();
+    // Before the token goes: the background task and its Android notification must not outlive the session.
+    await stopTracking().catch(() => {});
     setApiToken(null);
     set({ user: null });
     await saveToken(null);

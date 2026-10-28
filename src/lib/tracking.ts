@@ -24,7 +24,11 @@ async function send(coords: { latitude: number; longitude: number }) {
   try {
     // The OS may wake the app for this task before the session is loaded.
     if (!hasApiToken()) setApiToken(await loadToken());
-    if (!hasApiToken()) return;
+    if (!hasApiToken()) {
+      // Signed out (or the session is gone) while the task still runs: stop it and its notification.
+      await stopTracking();
+      return;
+    }
     await api.reportPosition(coords.latitude, coords.longitude);
   } catch (err) {
     if (err instanceof ApiError && (err.code === 'not_on_the_way' || err.status === 401)) await stopTracking();

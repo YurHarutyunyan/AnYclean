@@ -41,6 +41,7 @@ import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { returnToDispatch } from './dispatch';
 import { notifyCleaner, notifyOrder } from './push';
+import { touchReliability } from './reliability';
 import { startEta } from './routing';
 
 export const MAX_PHOTOS_PER_ORDER = 30;
@@ -684,6 +685,7 @@ export function rateOrder(db: DB, clientId: number, id: number, stars: number, c
       ).run(r.cleaner_id, r.cleaner_id);
     }
   })();
+  touchReliability(db, r.cleaner_id);
 }
 
 // ---- Dispatcher actions ----
@@ -759,6 +761,7 @@ export function setStatus(
       addEvent(db, orderId, to, { dispatcherId, kind });
     })();
   }
+  if (to === 'done' || to === 'cancelled') touchReliability(db, r.cleaner_id);
   notifyOrder(db, orderId, to);
   if (to === 'on_the_way') startEta(db, orderId);
 }
@@ -831,6 +834,9 @@ export type CleanerProfile = Cleaner & {
   selfieGuide: PhotoGuide | null;
   /** When the application was approved or rejected. */
   decidedAt: string | null;
+  /** The stored reliability score 0-100 and the jobs it was counted from (services/reliability.ts). */
+  reliabilityScore: number;
+  reliabilityJobs: number;
 };
 
 type CleanerRow = Cleaner & {
@@ -847,6 +853,8 @@ type CleanerRow = Cleaner & {
   home_address: string;
   kit_items: string;
   decided_at: string | null;
+  reliability_score: number;
+  reliability_jobs: number;
 };
 
 function toProfile(
@@ -878,6 +886,8 @@ function toProfile(
     kitItems: (JSON.parse(r.kit_items) as unknown[]).filter(isKitItem),
     selfieGuide,
     decidedAt: r.decided_at,
+    reliabilityScore: r.reliability_score,
+    reliabilityJobs: r.reliability_jobs,
   };
 }
 

@@ -15,9 +15,14 @@ export function distanceKm(a: Location, b: Location): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
+/** Minutes to drive `km` of straight line, unrounded: an estimate, not a route. */
+export function travelMinutes(km: number): number {
+  return ((km * ROAD_FACTOR) / CITY_SPEED_KMH) * 60;
+}
+
 /** Minutes to drive `km` of straight line, rounded up, at least 1: an estimate, not a route. */
 export function etaMinutes(km: number): number {
-  return Math.max(1, Math.ceil(((km * ROAD_FACTOR) / CITY_SPEED_KMH) * 60));
+  return Math.max(1, Math.ceil(travelMinutes(km)));
 }
 
 /** The client sees the cleaner's position only while it is at most this old (her phone may have lost signal). */

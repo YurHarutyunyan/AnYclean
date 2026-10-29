@@ -9,6 +9,7 @@ import { HttpError } from '../errors';
 import { JOB_COLUMNS, type JobRow, toJob } from './cleanerJobs';
 import { addEvent, assignCleaner, getRow, jobWindow, listCleaners, withdrawOffers } from './orders';
 import { notifyCleaner, notifyOrder } from './push';
+import { touchReliability } from './reliability';
 import { cleanerIsFree } from './slots';
 
 /** How far the search widens, in km. Cleaners further than the last step are never asked automatically. */
@@ -110,7 +111,7 @@ export function returnToDispatch(db: DB, orderId: number, now = Date.now()) {
 
 /** The database part of returnToDispatch. Callers inside a transaction run restartDispatch after it commits. */
 export function releaseJob(db: DB, orderId: number, now = Date.now()) {
-  db.transaction(() => {
+  const cleanerId = db.transaction(() => {
     const r = getRow(db, orderId);
     if (r.status !== 'assigned' || r.cleaner_id === null) throw new HttpError(409, 'invalid_transition');
     const c = db.prepare('SELECT name, home_lat, home_lng FROM cleaners WHERE id = ?').get(r.cleaner_id) as {
@@ -129,8 +130,8 @@ export function releaseJob(db: DB, orderId: number, now = Date.now()) {
         ? distanceKm({ lat: c.home_lat, lng: c.home_lng }, { lat: r.latitude, lng: r.longitude })
         : 0;
     db.prepare(
-      `INSERT INTO job_offers (order_id, cleaner_id, round, distance_km, radius_km, offered_at, expires_at, status, answered_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'declined', ?)`,
+      `INSERT INTO job_offers (order_id, cleaner_id, round, distance_km, radius_km, offered_at, expires_at, status, answered_at, released)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'declined', ?, 1)`,
     ).run(
       orderId,
       r.cleaner_id,
@@ -141,7 +142,9 @@ export function releaseJob(db: DB, orderId: number, now = Date.now()) {
       now,
       now,
     );
+    return r.cleaner_id;
   })();
+  touchReliability(db, cleanerId, now);
 }
 
 /** After releaseJob has committed: tells the client and offers the job to the next cleaner. */
@@ -187,10 +190,11 @@ export function releaseStaleOffers(db: DB, now = Date.now()): number {
  */
 export function expireOffers(db: DB, now = Date.now()): number {
   const due = db
-    .prepare("SELECT id, order_id FROM job_offers WHERE status = 'pending' AND expires_at <= ?")
-    .all(now) as { id: number; order_id: number }[];
+    .prepare("SELECT id, order_id, cleaner_id FROM job_offers WHERE status = 'pending' AND expires_at <= ?")
+    .all(now) as { id: number; order_id: number; cleaner_id: number }[];
   for (const o of due) {
     db.prepare("UPDATE job_offers SET status = 'expired' WHERE id = ? AND status = 'pending'").run(o.id);
+    touchReliability(db, o.cleaner_id, now);
     try {
       offerNext(db, o.order_id, now);
     } catch (err) {
@@ -269,6 +273,7 @@ export function answerOffer(db: DB, userId: number, offerId: number, accept: boo
     db.prepare('UPDATE job_offers SET status = ?, answered_at = ? WHERE id = ? AND status = ?').run(status, now, offerId, 'pending');
   if (!accept) {
     close('declined');
+    touchReliability(db, cleanerId, now);
     offerNext(db, offer.order_id, now);
     return;
   }
@@ -294,6 +299,7 @@ export function answerOffer(db: DB, userId: number, offerId: number, accept: boo
     assignCleaner(db, offer.order_id, cleanerId, null, { distanceKm: offer.distance_km });
     return true;
   })();
+  if (taken) touchReliability(db, cleanerId, now);
   if (!taken) {
     offerNext(db, offer.order_id, now);
     throw new HttpError(409, 'offer_gone');

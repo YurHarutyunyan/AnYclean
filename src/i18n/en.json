@@ -107,6 +107,23 @@
       "deep": "Deep cleaning",
       "windows": "Window washing"
     },
+    "addonInfoLabel": "What {{name}} includes",
+    "addonInfo": {
+      "deep": {
+        "1": "Inside the oven and microwave",
+        "2": "Inside the fridge",
+        "3": "Inside kitchen cabinets and drawers (emptied beforehand)",
+        "4": "Limescale removal in the bathroom and kitchen",
+        "5": "Baseboards, doors and door frames wiped by hand",
+        "6": "Behind and under light furniture and appliances"
+      },
+      "windows": {
+        "1": "Glass, inside and outside where it can be reached safely",
+        "2": "Frames and window sills",
+        "3": "Tracks and seals",
+        "4": "Balcony windows count as windows"
+      }
+    },
     "hoursHint": "Choose the apartment size to see the price",
     "hoursShort_one": "{{count}} h",
     "hoursShort_other": "{{count}} h",

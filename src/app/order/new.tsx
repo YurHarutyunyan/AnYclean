@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import {
   ADDON_IDS,
+  type AddonId,
   addonPrice,
   type Addons,
   APARTMENT_SIZES,
@@ -39,6 +40,9 @@ import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme
 const newKey = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 
+/** Numbered lines under `order.addonInfo.<add-on>` that say what the add-on includes. */
+const ADDON_INFO: Record<AddonId, number[]> = { deep: [1, 2, 3, 4, 5, 6], windows: [1, 2, 3, 4] };
+
 export default function NewOrder() {
   const { t, i18n } = useTranslation();
   // `from`: "Book again" on a finished order fills the form with that order's address and job.
@@ -64,6 +68,8 @@ export default function NewOrder() {
   const [preferred, setPreferred] = useState<number | null>(null);
   const [photos, setPhotos] = useState<PhotoFile[]>([]);
   const [showIncluded, setShowIncluded] = useState(false);
+  // Which add-on's list of what it includes is open.
+  const [addonInfo, setAddonInfo] = useState<AddonId | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [promoCode, setPromoCode] = useState('');
@@ -385,10 +391,23 @@ export default function NewOrder() {
 
         <Card style={styles.extras}>
           {ADDON_IDS.map((id) => (
-            <View key={id} style={styles.row}>
+            <Fragment key={id}>
+            <View style={styles.row}>
               <IconBadge name={id} tone={addons[id] ? 'solid' : 'soft'} />
               <View style={styles.flex}>
-                <Text style={styles.label}>{t(`order.addons.${id}`)}</Text>
+                <View style={styles.labelRow}>
+                  <Text style={styles.label}>{t(`order.addons.${id}`)}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('order.addonInfoLabel', { name: t(`order.addons.${id}`) })}
+                    accessibilityState={{ expanded: addonInfo === id }}
+                    hitSlop={12}
+                    onPress={() => setAddonInfo((open) => (open === id ? null : id))}
+                    style={({ pressed }) => [styles.infoButton, pressed && styles.pressed]}
+                  >
+                    <Icon name="info" size={18} color={addonInfo === id ? colors.primary : colors.textMuted} />
+                  </Pressable>
+                </View>
                 <Text style={styles.sub}>
                   {size
                     ? `+${formatAMD(addonPrice(id, size))}`
@@ -406,6 +425,17 @@ export default function NewOrder() {
                 accessibilityLabel={t(`order.addons.${id}`)}
               />
             </View>
+            {addonInfo === id ? (
+              <View style={styles.included}>
+                {ADDON_INFO[id].map((n) => (
+                  <View key={n} style={styles.includedRow}>
+                    <Icon name="check" size={16} color={colors.primary} />
+                    <Text style={styles.includedText}>{t(`order.addonInfo.${id}.${n}`)}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            </Fragment>
           ))}
           <View style={styles.divider} />
           <View style={styles.row}>
@@ -524,6 +554,8 @@ const styles = StyleSheet.create({
   extras: { gap: spacing.lg, marginTop: spacing.xs },
   toggleRow: { minHeight: TOUCH_TARGET },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  infoButton: { padding: 2 },
   included: { gap: spacing.sm, marginTop: -spacing.xs },
   includedRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingLeft: spacing.sm },
   includedText: { flex: 1, fontSize: font.md, lineHeight: 20, color: colors.text, marginTop: -2 },

@@ -87,6 +87,16 @@ describe('new order: price and validation', () => {
     expect(screen.text()).toMatch(/durationValue\s+20 000 ֏/);
   });
 
+  it('opens and closes the list of what an add-on includes behind its info button', async () => {
+    const screen = await render(<NewOrder />);
+    expect(screen.text()).not.toContain('order.addonInfo.deep.1');
+    await screen.press('order.addonInfoLabel'); // the first info button belongs to deep cleaning
+    for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`order.addonInfo.deep.${n}`);
+    expect(screen.text()).not.toContain('order.addonInfo.windows.1');
+    await screen.press('order.addonInfoLabel');
+    expect(screen.text()).not.toContain('order.addonInfo.deep.1');
+  });
+
   it('asks for what is missing, in order, and does not book', async () => {
     const screen = await render(<NewOrder />);
     expect(screen.text()).toContain('order.needSize');

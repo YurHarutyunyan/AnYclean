@@ -754,7 +754,9 @@ export function setStatus(
 
 /**
  * The dispatcher takes an "on the way" back to assigned (a mis-tap, or she hasn't actually left): the cleaner stays,
- * her position is forgotten, and the history says so. The client is not sent another push.
+ * her position is forgotten, and the history says so. The client is told by push that she hasn't left yet (the
+ * earlier "on the way" would otherwise stand). Cleaners are told by push where they use the app, as in the other
+ * flows; an SMS-only cleaner is not texted by any flow here, the dispatcher phones her.
  */
 export function revertToAssigned(db: DB, orderId: number, dispatcherId: number | null = null) {
   const r = getRow(db, orderId);
@@ -764,6 +766,7 @@ export function revertToAssigned(db: DB, orderId: number, dispatcherId: number |
     clearCleanerPosition(db, orderId);
     addEvent(db, orderId, 'assigned', { dispatcherId });
   })();
+  notifyOrder(db, orderId, 'not_left_yet');
 }
 
 /** The dispatcher has sent a cancelled order's card payment back: `refund_due` becomes `refunded`. */

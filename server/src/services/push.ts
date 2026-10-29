@@ -13,7 +13,8 @@ export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
  * What happened to the order. Status changes made by the dispatcher, the card payment's outcome, and
  * `repeat_pay`: a repeat booking created the next card-paid order, which the client still has to pay, and
  * `cleaner_cancelled`: the assigned cleaner can't come, so the order is searching again, and `expired_unpaid` /
- * `expired_no_cleaner`: the server cancelled an unpaid card order, or one nobody took before its time.
+ * `expired_no_cleaner`: the server cancelled an unpaid card order, or one nobody took before its time, and
+ * `not_left_yet`: the dispatcher took "on the way" back, the cleaner hasn't left.
  */
 export type PushEvent =
   | 'assigned'
@@ -27,7 +28,8 @@ export type PushEvent =
   | 'repeat_pay'
   | 'cleaner_cancelled'
   | 'expired_unpaid'
-  | 'expired_no_cleaner';
+  | 'expired_no_cleaner'
+  | 'not_left_yet';
 
 /** The app's Android notification channel (created in src/lib/push.ts). */
 export const ANDROID_CHANNEL = 'orders';
@@ -120,6 +122,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Հավաքարարը ճանապարհին է',
       body: () => 'Խնդրում ենք համոզվել, որ դուռը բացող կա։',
     },
+    not_left_yet: {
+      title: 'Հավաքարարը դեռ չի դուրս եկել',
+      body: (a) => `Պատվեր #${a.id}՝ հավաքարարը դեռ ճանապարհ չի ընկել։ Երբ դուրս գա, կտեղեկացնենք։`,
+    },
     in_progress: { title: 'Մաքրումը սկսվել է', body: (a) => `Պատվեր #${a.id}՝ հավաքարարը սկսել է աշխատանքը։` },
     done: { title: 'Մաքրումն ավարտված է', body: () => 'Ինչպե՞ս անցավ մաքրումը։ Հպեք՝ գնահատելու համար։' },
     cancelled: {
@@ -165,6 +171,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       body: (a) => (a.cleaner ? `Ваш клинер: ${a.cleaner} (заказ №${a.id}).` : `Заказ №${a.id}`),
     },
     on_the_way: { title: 'Клинер едет к вам', body: () => 'Пожалуйста, убедитесь, что кто-то сможет открыть дверь.' },
+    not_left_yet: {
+      title: 'Клинер ещё не выехал',
+      body: (a) => `Заказ №${a.id}: клинер ещё не выехал. Мы сообщим, когда он отправится.`,
+    },
     in_progress: { title: 'Уборка началась', body: (a) => `Заказ №${a.id}: клинер приступил к работе.` },
     done: { title: 'Всё чисто!', body: () => 'Как прошла уборка? Нажмите, чтобы оценить.' },
     cancelled: {
@@ -210,6 +220,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       body: (a) => (a.cleaner ? `${a.cleaner} will clean your home (order #${a.id}).` : `Order #${a.id}`),
     },
     on_the_way: { title: 'Your cleaner is on the way', body: () => 'Please make sure someone can open the door.' },
+    not_left_yet: {
+      title: 'Your cleaner has not left yet',
+      body: (a) => `Order #${a.id}: the cleaner has not left yet. We will tell you when she does.`,
+    },
     in_progress: { title: 'Cleaning has started', body: (a) => `Order #${a.id}: the cleaner has started work.` },
     done: { title: 'All clean!', body: () => 'How was the cleaning? Tap to rate it.' },
     cancelled: {

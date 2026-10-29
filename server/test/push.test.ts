@@ -6,7 +6,7 @@ import { createApp } from '../src/app';
 import { hashToken, openDb, type DB } from '../src/db';
 import { deleteAccount } from '../src/services/account';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
-import { addCleaner, assignCleaner, setConfirmation, setStatus } from '../src/services/orders';
+import { addCleaner, assignCleaner, revertToAssigned, setConfirmation, setStatus } from '../src/services/orders';
 import { testProvider, type TestProvider } from '../src/services/payments';
 import { createRepeatOrders } from '../src/services/repeats';
 import { rescheduleOrder } from '../src/services/reschedule';
@@ -207,6 +207,17 @@ describe('notifications on order changes', () => {
         status,
       );
     }
+  });
+
+  it('tells the client when the dispatcher takes "on the way" back', async () => {
+    const id = await newOrder();
+    assignCleaner(db, id, addCleaner(db, 'Mariam', '+37493000000'));
+    setStatus(db, id, 'on_the_way');
+    await delivered();
+    revertToAssigned(db, id);
+    const [msg] = await delivered();
+    assert.equal(msg.title, 'Your cleaner has not left yet');
+    assert.match(msg.body, new RegExp(`#${id}`));
   });
 
   it('asks for a rating when the cleaning is done', async () => {

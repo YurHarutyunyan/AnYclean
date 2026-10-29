@@ -90,7 +90,7 @@ export function createApp(
   const app = new Hono<AppEnv>();
   // The SMS webhook secret and photo signatures (they open private photos) travel in the query string; keep them out of the log.
   if (log) app.use(logger((line, ...rest) => console.log(line.replace(/\b(secret|sig)=[^&\s]*/g, '$1=***'), ...rest)));
-  app.use(cors());
+  app.use(cors({ exposeHeaders: ['X-Has-More'] }));
   // Bodies are parsed in memory, so cap their size first: a photo upload may be large, everything else is small.
   const photoLimit = bodyLimit({
     maxSize: MAX_PHOTO_BYTES + 64 * 1024,

@@ -306,9 +306,20 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
   })();
 }
 
-export function listClientOrders(db: DB, clientId: number): OrderSummary[] {
-  const rows = db.prepare('SELECT * FROM orders WHERE client_id = ? ORDER BY id DESC').all(clientId) as OrderRow[];
-  return rows.map(toSummary);
+/**
+ * The client's orders, newest first. With `limit` a page: orders older than the cursor `before` (an order id; ids grow
+ * with creation time), and `hasMore` says whether older ones remain. Without `limit` all of them (older app builds).
+ */
+export function listClientOrders(
+  db: DB,
+  clientId: number,
+  { limit, before }: { limit?: number; before?: number } = {},
+): { orders: OrderSummary[]; hasMore: boolean } {
+  const rows = db
+    .prepare('SELECT * FROM orders WHERE client_id = ? AND id < ? ORDER BY id DESC LIMIT ?')
+    .all(clientId, before ?? Number.MAX_SAFE_INTEGER, limit === undefined ? -1 : limit + 1) as OrderRow[];
+  const hasMore = limit !== undefined && rows.length > limit;
+  return { orders: rows.slice(0, limit).map(toSummary), hasMore };
 }
 
 export type DispatchListOrder = OrderSummary & {

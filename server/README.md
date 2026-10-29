@@ -42,6 +42,14 @@ nothing, even when the body differs (the key, not the body, identifies the attem
 validation, since its time slot is now taken by that very order). Another user's identical key is independent. After
 24 hours the key can be used again for a new order. Without the header every request creates an order.
 
+**Paging the order list.** `GET /orders` still returns every order as a JSON array, newest first. Two optional query
+parameters make it a page: `limit` (1 to 100) and `before` (an order id: only older orders, ids grow with creation time,
+so it is the `created_at`/`id` cursor). With `limit` the response carries `X-Has-More: 1` or `0` (exposed to the web app
+through CORS); the body stays a plain array so old app builds are unaffected. Bad values give `400 invalid_input`. How
+the app can adopt it: request `/orders?limit=20`, show the array, and while `X-Has-More` is `1` request
+`/orders?limit=20&before=<id of the last order shown>` for the next page (infinite scroll or a "Show older" button);
+refresh the first page for pull-to-refresh and merge by id.
+
 | Variable | Meaning |
 | --- | --- |
 | `TELEGRAM_GATEWAY_TOKEN` | Token from gateway.telegram.org. Without it codes are only printed in the server log. |

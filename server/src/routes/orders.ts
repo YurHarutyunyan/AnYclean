@@ -47,6 +47,13 @@ const createSchema = z.object({
   repeatEvery: z.custom<RepeatEvery>(isRepeatEvery, { message: 'invalid_input' }).nullable().default(null),
 });
 
+export const MAX_ORDERS_PAGE = 100;
+
+const pagingSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(MAX_ORDERS_PAGE).optional(),
+  before: z.coerce.number().int().min(1).optional(),
+});
+
 const rescheduleSchema = z.object({ scheduledAt: z.iso.datetime({ offset: true }) });
 
 const ratingSchema = z.object({
@@ -106,7 +113,13 @@ export const orderRoutes = (
       startDispatch(c.var.db, id);
       return c.json(clientOrder(c, id), 201);
     })
-    .get('/', (c) => c.json(listClientOrders(c.var.db, c.var.user.id)))
+    .get('/', (c) => {
+      const { limit, before } = pagingSchema.parse(c.req.query());
+      const { orders, hasMore } = listClientOrders(c.var.db, c.var.user.id, { limit, before });
+      // The array stays the body (older app builds); a page also says in a header whether older orders remain.
+      if (limit !== undefined) c.header('X-Has-More', hasMore ? '1' : '0');
+      return c.json(orders);
+    })
     .get('/:id', async (c) => {
       const id = orderId(c.req.param('id'));
       const order = clientOrder(c, id);

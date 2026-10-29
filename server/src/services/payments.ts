@@ -17,7 +17,17 @@ export type PaymentProvider = {
    * Creates a payment and returns the page where the client pays. After paying, the provider sends the client
    * to `${returnBase}/<paymentId>` on this server, which checks the status and goes back to the app.
    */
-  create: (p: { orderId: number; amount: number; description: string; returnBase: string }) => Promise<{
+  create: (p: {
+    orderId: number;
+    amount: number;
+    description: string;
+    returnBase: string;
+    /**
+     * `order-<id>-<attempt>`: the same for a retry after a lost answer, new for each payment that was saved.
+     * A provider that supports idempotency keys should return the payment it already made for a key.
+     */
+    idempotencyKey: string;
+  }) => Promise<{
     paymentId: string;
     url: string;
   }>;
@@ -40,12 +50,16 @@ export type TestProvider = PaymentProvider & {
 
 export function testProvider(publicUrl: string): TestProvider {
   const payments = new Map<string, TestPayment>();
+  const byKey = new Map<string, { paymentId: string; url: string }>();
   return {
     name: 'test',
-    create: async ({ amount, returnBase }) => {
+    create: async ({ amount, returnBase, idempotencyKey }) => {
+      const known = byKey.get(idempotencyKey);
+      if (known) return known;
       const paymentId = `test_${randomBytes(8).toString('hex')}`;
+      byKey.set(idempotencyKey, { paymentId, url: `${publicUrl}/payments/test/${paymentId}` });
       payments.set(paymentId, { status: 'pending', amount, returnUrl: `${returnBase}/${paymentId}` });
-      return { paymentId, url: `${publicUrl}/payments/test/${paymentId}` };
+      return byKey.get(idempotencyKey)!;
     },
     status: async (paymentId) => payments.get(paymentId)?.status ?? 'failed',
     cancel: async (paymentId) => {
@@ -68,12 +82,13 @@ type PaymentRow = {
   payment_status: PaymentStatus;
   payment_id: string | null;
   payment_url: string | null;
+  payment_attempts: number;
 };
 
 function row(db: DB, orderId: number, clientId?: number): PaymentRow {
   const r = db
     .prepare(
-      `SELECT id, status, total, payment_method, payment_status, payment_id, payment_url FROM orders WHERE id = ?${clientId ? ' AND client_id = ?' : ''}`,
+      `SELECT id, status, total, payment_method, payment_status, payment_id, payment_url, payment_attempts FROM orders WHERE id = ?${clientId ? ' AND client_id = ?' : ''}`,
     )
     .get(...(clientId ? [orderId, clientId] : [orderId])) as PaymentRow | undefined;
   if (!r) throw new HttpError(404, 'not_found');
@@ -123,9 +138,12 @@ export async function startPayment(
       amount: r.total,
       description: `Havaqarar cleaning #${orderId}`,
       returnBase,
+      // A crash between create and the save below leaves the attempt number unchanged, so the retry's key is the same.
+      idempotencyKey: `order-${orderId}-${r.payment_attempts + 1}`,
     });
     db.prepare(
-      "UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ?, payment_started_at = ? WHERE id = ?",
+      `UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ?,
+         payment_started_at = ?, payment_attempts = payment_attempts + 1 WHERE id = ?`,
     ).run(paymentId, url, returnUrl, new Date().toISOString(), orderId);
     return url;
   } finally {

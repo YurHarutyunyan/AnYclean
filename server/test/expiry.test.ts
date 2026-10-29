@@ -179,7 +179,7 @@ describe('the scheduler', () => {
     const idle = order('card');
     setCreated(opening, minutesAgo(45));
     setCreated(idle, minutesAgo(45));
-    const pay = (id: number) => provider.create({ orderId: id, amount: 1, description: '', returnBase: 'x' });
+    const pay = (id: number) => provider.create({ orderId: id, amount: 1, description: '', returnBase: 'x', idempotencyKey: `k-${id}` });
     const a = await pay(opening);
     const b = await pay(idle);
     const set = db.prepare("UPDATE orders SET payment_id = ?, payment_status = 'pending', payment_started_at = ? WHERE id = ?");

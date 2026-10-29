@@ -346,8 +346,12 @@ CREATE INDEX orders_status ON orders(status);
 CREATE INDEX orders_cleaner_status ON orders(cleaner_id, status);
 `,
   // When the client last opened or reopened a payment page: such an order is not called unpaid for a while,
-  // so a page opened just before the deadline can be paid.
-  `ALTER TABLE orders ADD COLUMN payment_started_at TEXT;`,
+  // so a page opened just before the deadline can be paid. And how many payments were created for the order, which
+  // numbers the provider's idempotency key.
+  `
+ALTER TABLE orders ADD COLUMN payment_started_at TEXT;
+ALTER TABLE orders ADD COLUMN payment_attempts INTEGER NOT NULL DEFAULT 0;
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

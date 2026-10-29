@@ -501,7 +501,7 @@ describe('cleaners in the app', () => {
       old.exec(`DROP INDEX ${index}`);
     }
     // And the payment-page time after that.
-    old.exec('ALTER TABLE orders DROP COLUMN payment_started_at');
+    for (const column of ['payment_started_at', 'payment_attempts']) old.exec(`ALTER TABLE orders DROP COLUMN ${column}`);
     old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 5}`);
     const add = (name: string, phone: string) =>
       Number(

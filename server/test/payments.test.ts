@@ -196,6 +196,34 @@ describe('card payments', () => {
     assert.match(url, /\/payments\/test\//);
   });
 
+  it('gives the provider a key per attempt, the same one again if the first answer was lost', async () => {
+    const keys: (string | undefined)[] = [];
+    let lose = true;
+    app = createApp(db, {
+      payments: {
+        ...provider,
+        create: async (p) => {
+          keys.push(p.idempotencyKey);
+          const created = await provider.create(p);
+          if (lose) {
+            lose = false;
+            throw new Error('connection lost after the bank created it');
+          }
+          return created;
+        },
+      },
+    });
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const pay = () => call('POST', `/orders/${json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    assert.equal((await pay()).status, 500);
+    const paid = await pay();
+    assert.equal(paid.status, 200);
+    // The payment failed: the next attempt is a new payment, with a new key.
+    provider.complete(paid.json.url.split('/').pop(), false);
+    await pay();
+    assert.deepEqual(keys, [`order-${json.id}-1`, `order-${json.id}-1`, `order-${json.id}-2`]);
+  });
+
   it('asks the provider at most once per 15 seconds while the app polls', async () => {
     let checks = 0;
     app = createApp(db, { payments: { ...provider, status: async (id) => (checks++, provider.status(id)) } });

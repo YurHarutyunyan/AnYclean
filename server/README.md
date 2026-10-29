@@ -348,3 +348,7 @@ query strings, headers and bodies are never sent. At most 30 reports a minute. `
 `deploy/` has the Docker setup (API, Caddy for HTTPS, Litestream backups) and `deploy/DEPLOY.md` the steps.
 With `NODE_ENV=production` (set in the image) the server refuses to start unless `ADMIN_PASSWORD` has at least
 16 characters. It prints a loud warning when `SHOW_CODES=1` is used with a public `PUBLIC_URL`.
+
+**Shutdown.** On SIGTERM or SIGINT (`docker stop`, a deploy) the server stops accepting connections, lets in-flight
+requests and a running scheduler job finish for up to 8 seconds (then cuts the connections), stops its timers, flushes
+error reports, checkpoints the database WAL, closes the database and exits 0 (`src/shutdown.ts`).

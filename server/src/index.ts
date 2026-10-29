@@ -13,6 +13,7 @@ import { yandexTransport } from './services/routing';
 import { s3ConfigFromEnv, s3PhotoStorage } from './services/s3';
 import { devEmailSender, resendSender } from './services/email';
 import { devSender, telegramSender } from './services/verification';
+import { createShutdown } from './shutdown';
 import { checkStartup, parseSharePercent } from './startup';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -109,28 +110,35 @@ const app = createApp(db, {
   cleanerSharePercent: cleanerSharePercent ?? 50,
 });
 
+// The schedulers' timers, stopped on shutdown.
+const timers: NodeJS.Timeout[] = [];
+
 // Delivery receipts of push notifications: drop the tokens of phones that uninstalled the app.
-setInterval(() => checkReceipts(db).catch((err) => console.error('Push receipts failed', err)), 15 * 60_000);
+timers.push(setInterval(() => checkReceipts(db).catch((err) => console.error('Push receipts failed', err)), 15 * 60_000));
 
 // Automatic dispatch: offers nobody answered in time go on to the next nearest cleaner.
-setInterval(() => {
-  try {
-    expireOffers(db);
-  } catch (err) {
-    console.error('Dispatch failed', err);
-    reportError?.(err, { source: 'scheduler', job: 'dispatch' });
-  }
-}, DISPATCH_INTERVAL_MS);
+timers.push(
+  setInterval(() => {
+    try {
+      expireOffers(db);
+    } catch (err) {
+      console.error('Dispatch failed', err);
+      reportError?.(err, { source: 'scheduler', job: 'dispatch' });
+    }
+  }, DISPATCH_INTERVAL_MS),
+);
 
 // Every 5 minutes: the next orders of repeat bookings, then reminders to cleaners (printed in the log until an
 // SMS provider is connected),
 // and once a day the cleanup of orphaned photos. A slow run never overlaps the next one.
 const tick = scheduler({ db, notifier: consoleNotifier, photos, reportError, cardPayments: payments !== null, payments });
-setInterval(() => void tick(), SCHEDULER_INTERVAL_MS);
-void tick();
+let tickRunning: Promise<void> = Promise.resolve();
+const runTick = () => (tickRunning = tick());
+timers.push(setInterval(() => void runTick(), SCHEDULER_INTERVAL_MS));
+void runTick();
 
 // 0.0.0.0 so phones on the same Wi-Fi can reach it.
-serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
+const server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
   console.log(`Havaqarar API on http://localhost:${info.port}`);
   console.log(
     adminPassword
@@ -156,3 +164,15 @@ serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
       : `No TELEGRAM_GATEWAY_TOKEN: sign-in codes are printed here${showCodes ? ' and shown in the app (test mode)' : ''}`,
   );
 });
+
+// SIGTERM (docker stop, deploys) and SIGINT: finish in-flight requests, stop the timers, close the database cleanly.
+const shutdown = createShutdown({
+  server,
+  db,
+  timers,
+  clearTimer: clearInterval,
+  running: () => tickRunning,
+  flush: async () => void (await reportError?.flush()),
+  exit: process.exit,
+});
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => void shutdown(signal));

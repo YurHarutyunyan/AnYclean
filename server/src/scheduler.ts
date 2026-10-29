@@ -52,10 +52,17 @@ export function scheduler({
         const created = createRepeatOrders(db, new Date(now), { cardPayments });
         if (created.length) console.log(`Repeat bookings: created orders ${created.map((id) => `#${id}`).join(', ')}`);
       });
-      if (payments) await guarded('payments', () => sweepPayments(db, payments));
+      // A failed (or absent) check means a payment may have been made without being seen: nothing is called unpaid then.
+      let paymentsChecked = !payments;
+      if (payments) {
+        await guarded('payments', async () => {
+          await sweepPayments(db, payments);
+          paymentsChecked = true;
+        });
+      }
       // After the payment check, so a payment made meanwhile is seen before its order is called unpaid.
       await guarded('expire-orders', async () => {
-        const closed = expireOrders(db, now);
+        const closed = expireOrders(db, now, { unpaid: paymentsChecked });
         if (closed.length) console.log(`Expired orders: cancelled ${closed.map((id) => `#${id}`).join(', ')}`);
       });
       await guarded('arrival-times', () => refreshEtas(db, now));

@@ -13,17 +13,21 @@ export const UNPAID_CARD_MINUTES = 30;
  * A paid card order cancelled this way becomes `refund_due`. The orders a repeat booking creates ahead of time are
  * not cancelled for being unpaid (the client is asked to pay in her own time), only once their time has passed.
  * The client is told by push. Returns the cancelled order ids.
+ * With `unpaid: false` the unpaid card orders are left alone: the payment check didn't succeed, so a payment
+ * made at the bank can't be ruled out.
  */
-export function expireOrders(db: DB, now = Date.now()): number[] {
+export function expireOrders(db: DB, now = Date.now(), { unpaid: checkUnpaid = true } = {}): number[] {
   const unpaidBefore = new Date(now - UNPAID_CARD_MINUTES * 60_000).toISOString();
-  const unpaid = db
-    .prepare(
-      `SELECT id FROM orders
-       WHERE status = 'searching' AND payment_method = 'card' AND payment_status IN ('pending', 'failed')
-         AND created_at <= ?
-         AND NOT EXISTS (SELECT 1 FROM order_events WHERE order_id = orders.id AND kind IN ('repeat', 'repeat_no_capacity'))`,
-    )
-    .all(unpaidBefore) as { id: number }[];
+  const unpaid = checkUnpaid
+    ? (db
+        .prepare(
+          `SELECT id FROM orders
+           WHERE status = 'searching' AND payment_method = 'card' AND payment_status IN ('pending', 'failed')
+             AND created_at <= ?
+             AND NOT EXISTS (SELECT 1 FROM order_events WHERE order_id = orders.id AND kind IN ('repeat', 'repeat_no_capacity'))`,
+        )
+        .all(unpaidBefore) as { id: number }[])
+    : [];
   const cancelled: number[] = [];
   for (const { id } of unpaid) {
     markCancelled(db, id, { expired: 'unpaid' });

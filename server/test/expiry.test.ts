@@ -155,4 +155,20 @@ describe('the scheduler', () => {
     await scheduler({ db, notifier: silent, photos: memoryPhotoStorage() })(NOW);
     assert.equal(state(id).status, 'cancelled');
   });
+
+  it('does not call a card order unpaid when the payment check failed', async () => {
+    const id = order('card');
+    setCreated(id, minutesAgo(45));
+    db.prepare("UPDATE orders SET payment_id = 'p1', payment_status = 'pending' WHERE id = ?").run(id);
+    const silent = { name: 'test', send: async () => {} };
+    const down = {
+      name: 'test',
+      create: async () => ({ paymentId: 'x', url: 'x' }),
+      status: async (): Promise<'paid'> => {
+        throw new Error('bank down');
+      },
+    };
+    await scheduler({ db, notifier: silent, photos: memoryPhotoStorage(), payments: down, reportError: () => {} })(NOW);
+    assert.equal(state(id).status, 'searching');
+  });
 });

@@ -24,7 +24,12 @@ number that already has an account can't be registered again, and when its owner
 password, the email and the other sessions of that account are wiped. A signed-in client sets or changes the
 password (and the email, if none yet) in Account (`POST /auth/password`, at least 8 characters, scrypt hash); their
 other sessions end. Wrong passwords are limited to 10 an hour per email and 30 an hour (with sign-ups) per client
-address, in memory.
+address, in memory. Guesses are counted before the slow password check (and given back on success), so a burst sent
+at once cannot beat the limit, and an email with no account counts the same as one with an account. Per-address
+limits (codes, passwords, resets and the panel login) count an IPv6 address by its /64 prefix as one client, since a
+home connection owns the whole /64; IPv4-mapped addresses count as plain IPv4. Calls to Telegram, Resend and Expo give
+up after 10-15 s (a Telegram failure answers `502 code_send_failed`), so a stuck provider cannot hold a phone's sign-in.
+The request log hides the SMS webhook secret and the signature of photo addresses (`sig=`).
 
 **Forgot password.** `POST /auth/password/forgot` emails a 6-digit code (valid 15 minutes, one a minute, five an hour
 per email, 5 wrong tries) to an email that has a password; the answer is the same for any valid email, and sends and
@@ -72,6 +77,12 @@ record is kept and switched off, and while one of her jobs is on the way or in p
 The privacy policy and terms are at `/legal/privacy` and `/legal/terms` (`?lang=hy|ru|en`, Armenian by default),
 written in `src/legal/`. They are drafts for a lawyer to review; `[placeholders]` are highlighted on the page.
 
+## Support page
+
+`/support` (`?lang=hy|ru|en`, `src/legal/support.ts`) is the Support URL for the app stores, linked from the app's
+Account screen and the legal pages. It explains how to get help and shows the contact details from `SUPPORT_EMAIL`,
+`SUPPORT_PHONE` and `SUPPORT_HOURS` (set at least an email or a phone before submitting to the stores).
+
 ## Dispatching
 
 The dispatcher panel is at http://localhost:3000/admin. It lists open orders soonest first,
@@ -91,7 +102,7 @@ moves orders through the statuses, and manages cleaners. It is on only when `ADM
   map link and phones, plus that day's orders still without a cleaner.
   An order that is on the way or in progress can be cancelled by the dispatcher (a no-show, a mis-tap; a paid card
   order becomes `refund_due`), and an "on the way" can be taken back to assigned ("Back to assigned": the cleaner
-  stays, the client gets no push). The client still cancels only while searching or assigned. A card order that
+  stays, the client is told by push that she hasn't left yet). The client still cancels only while searching or assigned. A card order that
   isn't paid can't be assigned or marked done (`card_unpaid`, 409; the panel says so).
 - **Refunds.** Cancelled card orders that were paid (`refund_due`). After sending the money back through the payment
   provider, "Mark refunded" sets the payment to `refunded` (who and when are kept); the app tells the client.
@@ -167,7 +178,7 @@ the same status changes as the panel's, so the client's screen and pushes follow
 "by the cleaner". Going on the way confirms the job, and is refused with `too_early` (409) more than 3 hours before a booked time (the panel isn't limited); answering `declined` (also SMS reply 2, or "Mark declined" in the panel) sends the order back to searching: a new round of offers without her, the history says why, and the panel banner lists it. Pushes reach a cleaner with the
 app when a job is assigned, moved, cancelled or given to someone else, and an applicant when she is approved or
 rejected (`notifyOrder`, `notifyCleaner`, `notifyApplicant` in `services/push.ts`). Still to come: pay by the
-timer and automatic dispatch (BACKLOG.md H10, H11).
+timer (BACKLOG.md H10).
 
 **Arrival time.** When she taps "On my way" the server (after the status change is saved, without making her wait)
 asks Yandex's Distance Matrix API for the driving time with traffic from her phone's last position, else her home
@@ -306,7 +317,9 @@ belongs to whoever signed in on it last.
 The client is told, in each phone's language, when a cleaner is assigned (with her name, also on reassigning), is on
 the way, starts, finishes (asking for a rating), when the dispatcher cancels the order (not when the client does),
 when the client moves the order (whether the cleaner stays or a new one is being found), and when a card payment goes
-through or fails. Tapping opens the order. Sending goes through the
+through or fails, when the assigned cleaner can't come and the order goes back to searching, when the dispatcher takes
+"on the way" back ("the cleaner hasn't left yet"), and when the server cancels an unpaid card order or one nobody took
+before its time (see "Abandoned orders"). Tapping opens the order. Sending goes through the
 [Expo push service](https://docs.expo.dev/push-notifications/sending-notifications/) in the background (batches of
 100); a failed push is only logged. Tokens Expo reports as `DeviceNotRegistered` (app uninstalled) are dropped, at
 once from the ticket or from the delivery receipt checked every 15 minutes.
@@ -358,7 +371,7 @@ query strings, headers and bodies are never sent. At most 30 reports a minute. `
 
 `deploy/` has the Docker setup (API, Caddy for HTTPS, Litestream backups) and `deploy/DEPLOY.md` the steps.
 With `NODE_ENV=production` (set in the image) the server refuses to start unless `ADMIN_PASSWORD` has at least
-16 characters. It prints a loud warning when `SHOW_CODES=1` is used with a public `PUBLIC_URL`, and another when `NODE_ENV=production` or a
+16 characters. It prints a loud warning when `SHOW_CODES=1` or `PAYMENTS=test` (the no-money card page: any client can mark an order paid) is used with a public `PUBLIC_URL`, and another when `NODE_ENV=production` or a
 public `PUBLIC_URL` is used without `TRUST_PROXY=1` (behind a proxy all clients would share one rate-limit bucket).
 
 **Shutdown.** On SIGTERM or SIGINT (`docker stop`, a deploy) the server stops accepting connections, lets in-flight

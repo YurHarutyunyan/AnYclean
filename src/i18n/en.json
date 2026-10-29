@@ -142,7 +142,9 @@
     "deepExtra": "+{{percent}}% of the price",
     "weekendShort": "weekend +10%",
     "titleAgain": "Book again",
-    "noSlotsDay": "No free times this day. Pick another day."
+    "noSlotsDay": "No free times this day. Pick another day.",
+    "notesTitle": "Comments",
+    "notesHint": "Entrance code, pets, anything that needs attention."
   },
   "time": {
     "today": "Today",

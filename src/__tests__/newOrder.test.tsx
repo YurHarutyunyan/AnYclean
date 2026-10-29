@@ -1,0 +1,289 @@
+// The new order form, as the client uses it: pick a size, an address and a time, then book.
+import { act } from 'react';
+import { router } from 'expo-router';
+
+import NewOrder from '@/app/order/new';
+import { ApiError, api } from '@/lib/api';
+import { enablePush } from '@/lib/push';
+import { usePickedPlace } from '@/store/pickedPlace';
+import { flush, render } from '@/test/render';
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+}));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn() },
+  Stack: { Screen: () => null },
+  useLocalSearchParams: () => ({}),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock('@/components/Icon', () => ({ Icon: () => null }));
+jest.mock('@/components/PhotoStrip', () => ({ PhotoStrip: () => null }));
+jest.mock('@/lib/haptics', () => ({ selectionFeedback: jest.fn(), successFeedback: jest.fn() }));
+jest.mock('@/lib/push', () => ({ enablePush: jest.fn() }));
+
+// The slot picker has its own tests; here it just lets the test pick a time.
+let picker: { date: string; time: string | null; onTimeChange: (t: string | null) => void; job: object };
+jest.mock('@/components/SlotPicker', () => ({
+  SlotPicker: (props: typeof picker) => {
+    picker = props;
+    return null;
+  },
+}));
+jest.mock('@/lib/api', () => ({
+  ...jest.requireActual('@/lib/api'),
+  api: { getOrder: jest.fn(), config: jest.fn(), createOrder: jest.fn(), uploadPhoto: jest.fn() },
+}));
+
+const mocked = api as unknown as Record<string, jest.Mock>;
+const submit = 'order.submitNoPrice';
+const spot = { lat: 40.18, lng: 44.51 };
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  // Wednesday 12:00 in Yerevan: "today" is a weekday with afternoon slots left. Only Date is faked.
+  jest.useFakeTimers({
+    now: new Date('2026-10-28T08:00:00Z'),
+    doNotFake: [
+      'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
+      'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
+      'setTimeout', 'clearTimeout',
+    ],
+  });
+  usePickedPlace.setState({ place: null });
+  mocked.config.mockResolvedValue({ cardPayments: false });
+  mocked.createOrder.mockResolvedValue({ id: 42 });
+  mocked.uploadPhoto.mockResolvedValue(undefined);
+});
+afterEach(() => jest.useRealTimers());
+
+const fillBasics = async (screen: Awaited<ReturnType<typeof render>>) => {
+  await screen.pressText('order.sizes.2');
+  await screen.type('map.street', 'Abovyan 12');
+};
+
+describe('new order: price and validation', () => {
+  it('shows the size prices and, once a size is picked, the fixed total', async () => {
+    const screen = await render(<NewOrder />);
+    expect(screen.has('order.sizesLong.2, 20 000 ֏')).toBe(true);
+    expect(screen.has('order.sizesLong.4plus, 30 000 ֏')).toBe(true);
+    expect(screen.text()).not.toMatch(/order\.durationValue\s+20 000/);
+
+    await screen.pressText('order.sizes.2');
+    expect(screen.text()).toMatch(/order\.durationValue\s+20 000 ֏/);
+  });
+
+  it('adds deep cleaning and windows to the total, and takes them off again', async () => {
+    const screen = await render(<NewOrder />);
+    await screen.pressText('order.sizes.1');
+    await screen.toggle('order.addons.deep', true);
+    expect(screen.text()).toMatch(/durationValue\s+24 000 ֏/); // 15 000 + 60%
+    await screen.toggle('order.addons.windows', true);
+    expect(screen.text()).toMatch(/durationValue\s+29 000 ֏/);
+    await screen.toggle('order.addons.deep', false);
+    expect(screen.text()).toMatch(/durationValue\s+20 000 ֏/);
+  });
+
+  it('asks for what is missing, in order, and does not book', async () => {
+    const screen = await render(<NewOrder />);
+    expect(screen.text()).toContain('order.needSize');
+    expect(screen.isDisabled(submit)).toBe(true);
+
+    await screen.pressText('order.sizes.2');
+    expect(screen.text()).toContain('order.needAddress');
+
+    await screen.type('map.street', 'Ab');
+    expect(screen.isDisabled(submit)).toBe(true);
+    await screen.type('map.street', 'Abovyan 12');
+    expect(screen.isDisabled(submit)).toBe(false);
+
+    await screen.pressText('order.schedule');
+    expect(screen.text()).toContain('order.needTime');
+    expect(screen.isDisabled(submit)).toBe(true);
+    expect(mocked.createOrder).not.toHaveBeenCalled();
+
+    await act(async () => picker.onTimeChange('15:00'));
+    expect(screen.isDisabled(submit)).toBe(false);
+  });
+});
+
+describe('new order: booking', () => {
+  it('books a cash order as soon as possible and goes to the order screen', async () => {
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.type('map.details', 'floor 3');
+    await screen.type('order.notes', '  ring twice  ');
+    await screen.press(submit);
+
+    expect(mocked.createOrder).toHaveBeenCalledTimes(1);
+    const [body, key] = mocked.createOrder.mock.calls[0];
+    expect(body).toMatchObject({
+      address: 'Abovyan 12, floor 3',
+      location: null,
+      scheduledAt: null,
+      apartmentSize: '2',
+      deep: false,
+      windows: false,
+      notes: 'ring twice',
+      paymentMethod: 'cash',
+      repeatEvery: null,
+    });
+    expect(key).toEqual(expect.any(String));
+    expect(router.replace).toHaveBeenCalledWith({ pathname: '/order/[id]', params: { id: '42' } });
+    expect(enablePush).toHaveBeenCalledWith({ ask: true });
+  });
+
+  it('books the picked slot at Yerevan time, as a weekly repeat', async () => {
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.pressText('order.schedule');
+    expect(picker.date).toBe('2026-10-28');
+    expect(picker.job).toMatchObject({ size: '2', deep: false, windows: false, district: null });
+    await act(async () => picker.onTimeChange('16:00'));
+    await screen.pressText('repeat.every7');
+    await screen.press(submit);
+
+    expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({
+      scheduledAt: '2026-10-28T16:00:00+04:00',
+      repeatEvery: 7,
+    });
+  });
+
+  it('sends no repeat for an as-soon-as-possible order, even if one was chosen before', async () => {
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.pressText('order.schedule');
+    await act(async () => picker.onTimeChange('16:00'));
+    await screen.pressText('repeat.every14');
+    await screen.pressText('order.asap');
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({ scheduledAt: null, repeatEvery: null });
+  });
+
+  it('uses the address, pin and district picked on the map', async () => {
+    const screen = await render(<NewOrder />);
+    expect(screen.text()).toContain('map.pin');
+    await act(async () => {
+      usePickedPlace.getState().set({ location: spot, address: 'Tumanyan 5', district: 'kentron', city: 'Yerevan' });
+    });
+    expect(screen.text()).toContain('map.pinned');
+    expect(screen.root.container.queryAll((n) => n.props.value === 'Tumanyan 5').length).toBeGreaterThan(0);
+
+    await screen.pressText('order.sizes.3');
+    await screen.pressText('order.schedule');
+    expect(picker.job).toMatchObject({ district: 'kentron' });
+    await screen.pressText('order.asap');
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({
+      address: 'Tumanyan 5',
+      location: spot,
+      district: 'kentron',
+      city: 'Yerevan',
+    });
+  });
+
+  it('opens the map for the pin and for "use my current location"', async () => {
+    const screen = await render(<NewOrder />);
+    await screen.pressText('map.pin');
+    expect(router.push).toHaveBeenLastCalledWith('/order/map');
+    await screen.pressText('map.useMyLocation');
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/order/map', params: { locate: '1' } });
+  });
+
+  it('forgets the pin when the form is left', async () => {
+    const screen = await render(<NewOrder />);
+    await act(async () => {
+      usePickedPlace.getState().set({ location: spot, address: 'Old street 1', district: null, city: null });
+    });
+    await act(async () => screen.root.unmount());
+    expect(usePickedPlace.getState().place).toBeNull();
+  });
+});
+
+describe('new order: payment', () => {
+  it('offers no card choice while card payments are off', async () => {
+    const screen = await render(<NewOrder />);
+    await flush();
+    expect(screen.text()).not.toContain('payment.card');
+    expect(screen.text()).toContain('order.paymentNote');
+  });
+
+  it('books by card when chosen: opens the payment on the order screen and defers the notification prompt', async () => {
+    mocked.config.mockResolvedValue({ cardPayments: true });
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    expect(screen.text()).toContain('payment.cash');
+    await screen.pressText('payment.card');
+    expect(screen.text()).toContain('payment.cardNote');
+    await screen.press(submit);
+
+    expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({ paymentMethod: 'card' });
+    expect(router.replace).toHaveBeenCalledWith({ pathname: '/order/[id]', params: { id: '42', pay: '1' } });
+    expect(enablePush).not.toHaveBeenCalled();
+  });
+
+  it('stays on cash when the config cannot be loaded', async () => {
+    mocked.config.mockRejectedValue(new ApiError('network', 0));
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    expect(screen.text()).not.toContain('payment.card');
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({ paymentMethod: 'cash' });
+  });
+});
+
+describe('new order: failures', () => {
+  it('shows the error, stays on the form, and a retry of the same booking reuses its key', async () => {
+    mocked.createOrder.mockRejectedValueOnce(new ApiError('network', 0));
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.press(submit);
+    expect(screen.text()).toContain('errors.network');
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.isDisabled(submit)).toBe(false);
+
+    await screen.press(submit);
+    expect(mocked.createOrder).toHaveBeenCalledTimes(2);
+    expect(mocked.createOrder.mock.calls[1][1]).toBe(mocked.createOrder.mock.calls[0][1]);
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses a new key when the booking was changed before the retry', async () => {
+    mocked.createOrder.mockRejectedValueOnce(new ApiError('network', 0));
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.press(submit);
+    await screen.pressText('order.sizes.3');
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[1][1]).not.toBe(mocked.createOrder.mock.calls[0][1]);
+  });
+
+  it('drops the picked time when someone took it meanwhile', async () => {
+    mocked.createOrder.mockRejectedValueOnce(new ApiError('slot_unavailable', 409));
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.pressText('order.schedule');
+    await act(async () => picker.onTimeChange('16:00'));
+    await screen.press(submit);
+
+    expect(screen.text()).toContain('errors.slot_unavailable');
+    expect(picker.time).toBeNull();
+    expect(screen.isDisabled(submit)).toBe(true); // a time must be picked again
+  });
+
+  it('ignores a second tap while the booking is on its way', async () => {
+    let finish: (o: { id: number }) => void = () => {};
+    mocked.createOrder.mockReturnValue(new Promise((r) => (finish = r)));
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.press(submit);
+    expect(screen.isDisabled(submit)).toBe(true);
+    await expect(screen.press(submit)).rejects.toThrow('disabled');
+    expect(mocked.createOrder).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish({ id: 7 }));
+    expect(router.replace).toHaveBeenCalledWith({ pathname: '/order/[id]', params: { id: '7' } });
+  });
+});

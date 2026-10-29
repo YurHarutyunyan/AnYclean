@@ -49,7 +49,7 @@ export const MAX_PHOTOS_PER_ORDER = 30;
 export const MAX_OPEN_ORDERS_PER_CLIENT = 5;
 const CLOSED = "('done', 'cancelled')";
 
-type OrderRow = {
+export type OrderRow = {
   id: number;
   client_id: number;
   address: string;

@@ -194,10 +194,11 @@ describe('automatic dispatch', () => {
     const late = await call('POST', `/cleaner/offers/${offer.offerId}/accept`, anna.token);
     assert.deepEqual([late.status, late.json.error], [409, 'offer_gone']);
 
+    // Mariam finishes at 13:00 at the same square, so for the 15:00 job she is closer than Anna's home.
     const other = await order(client, '15:00');
-    assert.equal((await offers(anna.token)).length, 1);
+    assert.equal((await offers(mariam.token)).length, 1);
     await call('POST', `/orders/${other}/cancel`, client);
-    assert.deepEqual(await offers(anna.token), []);
+    assert.deepEqual(await offers(mariam.token), []);
   });
 
   it('refuses an answer after the time is up', async () => {

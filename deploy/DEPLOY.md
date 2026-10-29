@@ -107,6 +107,10 @@ downloads the latest backup, brings back the photos from their last daily copy (
 disk; photos in a bucket stay where they are), and starts everything again. Then check `/health` and the panel.
 Litestream keeps a week of history; the photo copy is the state of last night.
 
+If a step fails (for example the backup cannot be downloaded), the script prints `RESTORE FAILED`, puts the original
+database back, starts the API again and exits non-zero: the site keeps running on the old data. `./restore.sh --dry-run`
+prints the docker commands without running them.
+
 ## Photo backups (photos on the server disk)
 
 Litestream backs up only the database. While photos are on the server disk (`PHOTOS_S3_BUCKET` empty), copy them

@@ -30,6 +30,7 @@ const ICONS = {
   cash: { sf: 'banknote', md: 'payments' },
   card: { sf: 'creditcard', md: 'credit-card' },
   home: { sf: 'house.fill', md: 'home' },
+  grid: { sf: 'square.grid.2x2.fill', md: 'grid-view' },
   phone: { sf: 'phone.fill', md: 'phone' },
   lock: { sf: 'lock.fill', md: 'lock' },
   star: { sf: 'star.fill', md: 'star' },

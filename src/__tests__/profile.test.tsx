@@ -1,0 +1,55 @@
+import { router } from 'expo-router';
+
+import Account from '@/app/account';
+import Profile from '@/app/(tabs)/profile';
+import { openLegal, openSupport } from '@/lib/legal';
+import { flush, render } from '@/test/render';
+
+const mockSignOut = jest.fn();
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+}));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Redirect: jest.fn(() => null) }));
+jest.mock('@/components/Icon', () => ({ Icon: () => null }));
+jest.mock('@/lib/legal', () => ({ openLegal: jest.fn(), openSupport: jest.fn() }));
+jest.mock('@/store/authStore', () => ({
+  useAuth: (select: (s: object) => unknown) =>
+    select({
+      user: { id: 'u1', name: 'Anna', phone: '091000000', hasPassword: false },
+      signOut: mockSignOut,
+      deleteAccount: jest.fn(),
+    }),
+}));
+
+it('shows the name and phone, and opens the support page from "Help and contact"', async () => {
+  const screen = await render(<Profile />);
+  expect(screen.text()).toContain('Anna');
+  expect(screen.text()).toContain('091000000');
+  await screen.press('account.helpContact');
+  await flush();
+  expect(openSupport).toHaveBeenCalledTimes(1);
+});
+
+it('opens the legal pages, the cleaner screen, and signs out', async () => {
+  const screen = await render(<Profile />);
+  await screen.pressText('account.terms');
+  expect(openLegal).toHaveBeenCalledWith('terms');
+  await screen.pressText('account.workAsCleaner');
+  expect(router.push).toHaveBeenCalledWith('/cleaner');
+  await screen.pressText('auth.logout');
+  expect(mockSignOut).toHaveBeenCalled();
+});
+
+it('asks twice before deleting the account', async () => {
+  const screen = await render(<Profile />);
+  expect(screen.text()).not.toContain('account.deleteTitle');
+  await screen.pressText('account.delete');
+  expect(screen.text()).toContain('account.deleteTitle');
+});
+
+it('keeps /account working by redirecting to the Profile tab', async () => {
+  const { Redirect } = jest.requireMock('expo-router');
+  await render(<Account />);
+  expect(Redirect.mock.calls[0][0]).toEqual({ href: '/profile' });
+});

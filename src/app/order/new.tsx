@@ -32,6 +32,7 @@ import { api, ApiError, type PhotoFile } from '@/lib/api';
 import { bookableDates, isWeekend, slotToISO } from '@/lib/dates';
 import { selectionFeedback } from '@/lib/haptics';
 import { placeLabel } from '@/lib/orderFormat';
+import { ADDON_INFO } from '@/lib/services';
 import { enablePush } from '@/lib/push';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
@@ -39,9 +40,6 @@ import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme
 /** A random key for one booking attempt. */
 const newKey = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
-
-/** Numbered lines under `order.addonInfo.<add-on>` that say what the add-on includes. */
-const ADDON_INFO: Record<AddonId, number[]> = { deep: [1, 2, 3, 4, 5, 6], windows: [1, 2, 3, 4] };
 
 export default function NewOrder() {
   const { t, i18n } = useTranslation();

@@ -8,10 +8,11 @@ import { act } from 'react';
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
+let mockParams: Record<string, string> = { from: '3' };
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn() },
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ from: '3' }),
+  useLocalSearchParams: () => mockParams,
 }));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
@@ -50,13 +51,35 @@ const selectedChips = (screen: Awaited<ReturnType<typeof render>>, label: string
   ).length;
 
 describe('book again', () => {
-  beforeEach(() => mocked.favourites.mockResolvedValue([]));
+  beforeEach(() => {
+    mockParams = { from: '3' };
+    mocked.favourites.mockResolvedValue([]);
+  });
 
   it('fills an untouched form', async () => {
     mocked.getOrder.mockResolvedValue(previous);
     const screen = await render(<NewOrder />);
     expect(screen.root.container.queryAll((n) => n.props.value === 'Old street 1').length).toBeGreaterThan(0);
     expect(screen.root.container.queryAll((n) => n.props.value === 'old notes').length).toBeGreaterThan(0);
+  });
+
+  it('books a general cleaning again when the earlier order was one, and a regular cleaning otherwise', async () => {
+    mocked.getOrder.mockResolvedValue(previous);
+    const deepScreen = await render(<NewOrder />);
+    expect(deepScreen.text()).toContain('order.addons.deep'); // the fixed General cleaning row
+    expect(deepScreen.text()).toMatch(/durationValue\s+40 000 ֏/); // 3 rooms (25 000) + 60%
+    expect(deepScreen.has('order.addons.deep')).toBe(false); // no toggle for it
+
+    mocked.getOrder.mockResolvedValue({ ...previous, deep: false });
+    const plain = await render(<NewOrder />);
+    expect(plain.text()).not.toContain('order.addons.deep');
+  });
+
+  it('keeps the service named in the link over the earlier order', async () => {
+    mockParams = { from: '3', service: 'general' };
+    mocked.getOrder.mockResolvedValue({ ...previous, deep: false });
+    const screen = await render(<NewOrder />);
+    expect(screen.text()).toContain('order.addons.deep');
   });
 
   it('keeps what the client typed while the old order was loading', async () => {

@@ -12,7 +12,6 @@ import {
   type ApartmentSize,
   BASE_PRICES,
   calculatePrice,
-  DEEP_EXTRA,
   formatAMD,
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
@@ -41,7 +40,8 @@ const newKey = () =>
 export default function NewOrder() {
   const { t, i18n } = useTranslation();
   // `from`: "Book again" on a finished order fills the form with that order's address and job.
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  // `service=general`: a general cleaning (the deep clean is part of it, not a toggle).
+  const { from, service } = useLocalSearchParams<{ from?: string; service?: string }>();
   const place = usePickedPlace((s) => s.place);
   const setPlace = usePickedPlace((s) => s.set);
 
@@ -56,7 +56,8 @@ export default function NewOrder() {
   // Bumped to ask for free times again after the server said the picked one was just taken.
   const [slotsRefresh, setSlotsRefresh] = useState(0);
   const [size, setSize] = useState<ApartmentSize | null>(null);
-  const [addons, setAddons] = useState<Addons>({ deep: false, windows: false });
+  const [general, setGeneral] = useState(service === 'general');
+  const [windows, setWindows] = useState(false);
   const [notes, setNotes] = useState('');
   // The client's favourites and which one is asked first (null: any cleaner). "Book again" preselects the earlier one.
   const [favourites, setFavourites] = useState<FavouriteCleaner[]>([]);
@@ -97,6 +98,7 @@ export default function NewOrder() {
   const attempt = useRef<{ key: string; body: string } | null>(null);
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
+  const addons: Addons = { deep: general, windows };
   const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
   // A card order copied by "Book again" turns into cash when card payments are off.
   const paymentMethod: PaymentMethod = cardAvailable ? payment : 'cash';
@@ -121,7 +123,9 @@ export default function NewOrder() {
         }
         if (!addressOwn) setAddress(o.address);
         if (!mine.has('size')) setSize(o.apartmentSize);
-        if (!mine.has('addons')) setAddons({ deep: o.deep, windows: o.windows });
+        if (!mine.has('addons')) setWindows(o.windows);
+        // The earlier order decides which service it is, unless the link named one.
+        if (!service) setGeneral(o.deep);
         if (!mine.has('notes')) setNotes(o.notes);
         if (!mine.has('payment')) setPayment(o.paymentMethod);
         // Booking the same cleaning again is the moment to make it a repeat, which needs a time.
@@ -132,7 +136,7 @@ export default function NewOrder() {
     return () => {
       current = false;
     };
-  }, [from, setPlace]);
+  }, [from, service, setPlace]);
 
   useEffect(() => {
     api
@@ -157,10 +161,10 @@ export default function NewOrder() {
     if (place?.address) setAddress(place.address);
   }
 
-  const toggleAddon = (id: keyof Addons, on: boolean) => {
+  const toggleWindows = (on: boolean) => {
     selectionFeedback();
     touch('addons');
-    setAddons({ ...addons, [id]: on });
+    setWindows(on);
   };
 
   const missing = !size
@@ -216,7 +220,11 @@ export default function NewOrder() {
 
   return (
     <FormScreen
-      title={from ? t('order.titleAgain') : t('order.title')}
+      title={
+        from
+          ? t(general ? 'order.titleAgainGeneral' : 'order.titleAgain')
+          : t(general ? 'order.titleGeneral' : 'order.title')
+      }
       submitLabel={t('order.submitNoPrice')}
       onSubmit={submit}
       submitDisabled={!!missing}
@@ -350,10 +358,19 @@ export default function NewOrder() {
         </View>
 
         <Card style={styles.extras}>
-          {ADDON_IDS.map((id) => (
+          {general ? (
+            <View style={styles.row}>
+              <IconBadge name="deep" tone="solid" />
+              <View style={styles.flex}>
+                <Text style={styles.label}>{t('order.addons.deep')}</Text>
+                <Text style={styles.sub}>{size ? `+${formatAMD(addonPrice('deep', size))}` : t('order.generalIncluded')}</Text>
+              </View>
+            </View>
+          ) : null}
+          {ADDON_IDS.filter((id) => id !== 'deep').map((id) => (
             <Fragment key={id}>
             <View style={styles.row}>
-              <IconBadge name={id} tone={addons[id] ? 'solid' : 'soft'} />
+              <IconBadge name={id} tone={windows ? 'solid' : 'soft'} />
               <View style={styles.flex}>
                 <View style={styles.labelRow}>
                   <Text style={styles.label}>{t(`order.addons.${id}`)}</Text>
@@ -369,16 +386,12 @@ export default function NewOrder() {
                   </Pressable>
                 </View>
                 <Text style={styles.sub}>
-                  {size
-                    ? `+${formatAMD(addonPrice(id, size))}`
-                    : id === 'deep'
-                      ? t('order.deepExtra', { percent: DEEP_EXTRA * 100 })
-                      : `+${formatAMD(addonPrice(id, 'studio'))}`}
+                  {`+${formatAMD(addonPrice(id, size ?? 'studio'))}`}
                 </Text>
               </View>
               <Switch
-                value={addons[id]}
-                onValueChange={(on) => toggleAddon(id, on)}
+                value={windows}
+                onValueChange={toggleWindows}
                 trackColor={{ true: colors.primary, false: colors.border }}
                 thumbColor={colors.surface}
                 {...{ activeThumbColor: colors.surface }}
@@ -428,6 +441,17 @@ export default function NewOrder() {
                   <Text style={styles.includedText}>{t(`included.${id}`)}</Text>
                 </View>
               ))}
+              {general ? (
+                <>
+                  <Text style={styles.label}>{t('services.general.plus')}</Text>
+                  {ADDON_INFO.deep.map((n) => (
+                    <View key={n} style={styles.includedRow}>
+                      <Icon name="check" size={16} color={colors.primary} />
+                      <Text style={styles.includedText}>{t(`order.addonInfo.deep.${n}`)}</Text>
+                    </View>
+                  ))}
+                </>
+              ) : null}
             </View>
           ) : null}
         </Card>

@@ -99,7 +99,7 @@
       "4plus": "4+ rooms"
     },
     "addons": {
-      "deep": "Deep cleaning",
+      "deep": "General cleaning",
       "windows": "Window washing"
     },
     "addonInfoLabel": "What {{name}} includes",
@@ -144,7 +144,10 @@
     "titleAgain": "Book again",
     "noSlotsDay": "No free times this day. Pick another day.",
     "notesTitle": "Comments",
-    "notesHint": "Entrance code, pets, anything that needs attention."
+    "notesHint": "Entrance code, pets, anything that needs attention.",
+    "titleGeneral": "General cleaning",
+    "titleAgainGeneral": "Book general cleaning again",
+    "generalIncluded": "Included in the price"
   },
   "time": {
     "today": "Today",
@@ -228,7 +231,8 @@
     "cancelFree_one": "Cancelling is free until {{count}} hour before the start.",
     "cancelFree_other": "Cancelling is free until {{count}} hours before the start.",
     "cancelLate_one": "Less than {{count}} hour to go, so this is a late cancellation. There's no fee, but we note it.",
-    "cancelLate_other": "Less than {{count}} hours to go, so this is a late cancellation. There's no fee, but we note it."
+    "cancelLate_other": "Less than {{count}} hours to go, so this is a late cancellation. There's no fee, but we note it.",
+    "titleGeneral": "General cleaning #{{id}}"
   },
   "errors": {
     "network": "Can't reach the server. Check your connection and try again.",
@@ -757,6 +761,14 @@
       "offer2": "Fixed price, shown before you book",
       "offer3": "Pay cash after, or by card when you book",
       "offer4": "We find the nearest free cleaner"
+    },
+    "general": {
+      "title": "General cleaning",
+      "orderTitle": "Order a general cleaning",
+      "plus": "Plus, in a general cleaning",
+      "offer1": "Everything in a regular cleaning",
+      "offer2": "Inside the oven, fridge and kitchen cabinets",
+      "offer3": "Limescale removal and hand-wiped baseboards and doors"
     }
   },
   "history": {

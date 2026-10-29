@@ -37,6 +37,17 @@ export function ServiceCard({ service, variant }: { service: Service; variant: '
               <Text style={styles.lineText}>{t(`included.${key}`)}</Text>
             </View>
           ))}
+          {service.deep ? (
+            <>
+              <Text style={styles.heading}>{t('services.general.plus')}</Text>
+              {ADDON_INFO.deep.map((n) => (
+                <View key={n} style={styles.line}>
+                  <Icon name="check" size={18} color={colors.primary} />
+                  <Text style={styles.lineText}>{t(`order.addonInfo.deep.${n}`)}</Text>
+                </View>
+              ))}
+            </>
+          ) : null}
           {service.addons.map((id) => (
             <View key={id} style={styles.addon}>
               <Pressable

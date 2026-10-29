@@ -3,9 +3,10 @@
 import type { Href } from 'expo-router';
 
 import type { IconName } from '@/components/Icon';
-import { ADDON_IDS, type AddonId, BASE_PRICES } from '@shared/pricing';
+import { type AddonId, addonPrice, APARTMENT_SIZES, BASE_PRICES } from '@shared/pricing';
 
-/** Numbered lines under `order.addonInfo.<add-on>` that say what the add-on includes. */
+/** Numbered lines under `order.addonInfo.<add-on>` that say what the add-on includes (for `deep`: what a general
+ * cleaning adds to a regular one). */
 export const ADDON_INFO: Record<AddonId, number[]> = { deep: [1, 2, 3, 4, 5, 6], windows: [1, 2, 3, 4] };
 
 export type Service = {
@@ -15,6 +16,9 @@ export type Service = {
   offers: number[];
   /** What a booking includes: `included.<key>`, with the icon of the same name. */
   included: (IconName & string)[];
+  /** A general cleaning: the order has `deep` set and the card lists what it adds. */
+  deep: boolean;
+  /** Optional extras the client can add to the booking. */
   addons: readonly AddonId[];
   /** The lowest price, in AMD. */
   fromPrice: number;
@@ -27,8 +31,19 @@ export const SERVICES: Service[] = [
     icon: 'sparkles',
     offers: [1, 2, 3, 4],
     included: ['dust', 'floors', 'kitchen', 'bathroom', 'glass', 'mirrors', 'beds', 'trash'],
-    addons: ADDON_IDS,
+    deep: false,
+    addons: ['windows'],
     fromPrice: Math.min(...Object.values(BASE_PRICES)),
     href: '/order/new',
+  },
+  {
+    id: 'general',
+    icon: 'deep',
+    offers: [1, 2, 3],
+    included: ['dust', 'floors', 'kitchen', 'bathroom', 'glass', 'mirrors', 'beds', 'trash'],
+    deep: true,
+    addons: ['windows'],
+    fromPrice: Math.min(...APARTMENT_SIZES.map((size) => BASE_PRICES[size] + addonPrice('deep', size))),
+    href: '/order/new?service=general',
   },
 ];

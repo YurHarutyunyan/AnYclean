@@ -71,8 +71,8 @@ export async function render(element: ReactElement) {
     },
     isDisabled: (label: string) => !!labelled(label)[0]?.props.accessibilityState?.disabled,
     /** Taps a pressable that has no accessibility label of its own, found by the text it shows. */
-    pressText: async (shown: string) => {
-      const node = all((n) => !!handler(n) && JSON.stringify(n.toJSON()).includes(shown))[0];
+    pressText: async (shown: string, index = 0) => {
+      const node = all((n) => !!handler(n) && JSON.stringify(n.toJSON()).includes(shown))[index];
       if (!node) throw new Error(`No pressable showing "${shown}"`);
       await act(async () => {
         handler(node)!({});

@@ -5,6 +5,7 @@ import Home from '@/app/(tabs)/index';
 import TabLayout, { TABS } from '@/app/(tabs)/_layout';
 import Services from '@/app/(tabs)/services';
 import { api } from '@/lib/api';
+import { SERVICES } from '@/lib/services';
 import { render } from '@/test/render';
 import type { OrderSummary } from '@shared/types';
 
@@ -73,6 +74,14 @@ describe('home', () => {
     expect(router.push).toHaveBeenCalledWith('/order/new');
   });
 
+  it('also has a General cleaning card with its own Order button', async () => {
+    const screen = await render(<Home />);
+    expect(screen.text()).toContain('services.general.orderTitle');
+    expect(screen.text()).toContain('services.general.offer1');
+    await screen.pressText('services.order', 1);
+    expect(router.push).toHaveBeenCalledWith('/order/new?service=general');
+  });
+
   it('shows a card for an active order and opens it, but not for a past one', async () => {
     listPage.mockResolvedValue({ orders: [order(2, 'assigned'), order(1, 'done')], hasMore: false });
     const screen = await render(<Home />);
@@ -96,11 +105,21 @@ describe('services', () => {
     expect(screen.text()).toContain('services.cleaning.title');
     expect(screen.text()).toContain('included.dust');
     expect(screen.text()).toContain('included.trash');
-    expect(screen.text()).toContain('order.addons.deep');
     expect(screen.text()).toContain('order.addons.windows');
-    expect(screen.text()).not.toContain('order.addonInfo.deep.1');
+    expect(screen.text()).not.toContain('order.addonInfo.windows.1');
     await screen.press('order.addonInfoLabel');
+    expect(screen.text()).toContain('order.addonInfo.windows.1');
     await screen.pressText('services.order');
     expect(router.push).toHaveBeenCalledWith('/order/new');
+  });
+
+  it('has a General cleaning card with what it adds, a from price with the surcharge, and its own Order button', async () => {
+    const screen = await render(<Services />);
+    expect(screen.text()).toContain('services.general.title');
+    expect(screen.text()).toContain('services.general.plus');
+    for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`order.addonInfo.deep.${n}`);
+    expect(SERVICES.find((s) => s.id === 'general')?.fromPrice).toBe(19200); // studio 12 000 + 60%
+    await screen.pressText('services.order', 1);
+    expect(router.push).toHaveBeenCalledWith('/order/new?service=general');
   });
 });

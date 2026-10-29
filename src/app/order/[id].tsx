@@ -103,7 +103,7 @@ export default function OrderStatus() {
 
   return (
     <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
-      <Stack.Screen options={{ title: t('status.title', { id }) }} />
+      <Stack.Screen options={{ title: t(order.deep ? 'status.titleGeneral' : 'status.title', { id }) }} />
 
       {error ? (
         <Notice

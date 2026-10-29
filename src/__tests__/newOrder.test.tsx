@@ -11,10 +11,11 @@ import { flush, render } from '@/test/render';
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
+let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn() },
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockParams,
 }));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
@@ -51,6 +52,7 @@ beforeEach(() => {
       'setTimeout', 'clearTimeout',
     ],
   });
+  mockParams = {};
   usePickedPlace.setState({ place: null });
   mocked.config.mockResolvedValue({ cardPayments: false });
   mocked.favourites.mockResolvedValue([]);
@@ -75,25 +77,22 @@ describe('new order: price and validation', () => {
     expect(screen.text()).toMatch(/order\.durationValue\s+20 000 ֏/);
   });
 
-  it('adds deep cleaning and windows to the total, and takes them off again', async () => {
+  it('adds windows to the total, and takes them off again', async () => {
     const screen = await render(<NewOrder />);
     await screen.pressText('order.sizes.1');
-    await screen.toggle('order.addons.deep', true);
-    expect(screen.text()).toMatch(/durationValue\s+24 000 ֏/); // 15 000 + 60%
     await screen.toggle('order.addons.windows', true);
-    expect(screen.text()).toMatch(/durationValue\s+29 000 ֏/);
-    await screen.toggle('order.addons.deep', false);
-    expect(screen.text()).toMatch(/durationValue\s+20 000 ֏/);
+    expect(screen.text()).toMatch(/durationValue\s+20 000 ֏/); // 15 000 + 5 000
+    await screen.toggle('order.addons.windows', false);
+    expect(screen.text()).toMatch(/durationValue\s+15 000 ֏/);
   });
 
-  it('opens and closes the list of what an add-on includes behind its info button', async () => {
+  it('opens and closes the list of what window washing includes behind its info button', async () => {
     const screen = await render(<NewOrder />);
-    expect(screen.text()).not.toContain('order.addonInfo.deep.1');
-    await screen.press('order.addonInfoLabel'); // the first info button belongs to deep cleaning
-    for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`order.addonInfo.deep.${n}`);
     expect(screen.text()).not.toContain('order.addonInfo.windows.1');
     await screen.press('order.addonInfoLabel');
-    expect(screen.text()).not.toContain('order.addonInfo.deep.1');
+    for (let n = 1; n <= 4; n++) expect(screen.text()).toContain(`order.addonInfo.windows.${n}`);
+    await screen.press('order.addonInfoLabel');
+    expect(screen.text()).not.toContain('order.addonInfo.windows.1');
   });
 
   it('asks for what is missing, in order, and does not book', async () => {
@@ -295,6 +294,39 @@ describe('new order: failures', () => {
 
     await act(async () => finish({ id: 7 }));
     expect(router.replace).toHaveBeenCalledWith({ pathname: '/order/[id]', params: { id: '7' } });
+  });
+});
+
+describe('new order: cleaning and general cleaning', () => {
+  it('a cleaning has no general cleaning toggle and books with deep off', async () => {
+    const screen = await render(<NewOrder />);
+    expect(screen.text()).not.toContain('order.addons.deep');
+    expect(screen.text()).toContain('order.addons.windows');
+    await fillBasics(screen);
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({ deep: false });
+  });
+
+  it('?service=general sets deep, shows General cleaning and includes it in the price', async () => {
+    mockParams = { service: 'general' };
+    const screen = await render(<NewOrder />);
+    expect(screen.text()).toContain('order.addons.deep');
+    expect(screen.has('order.addons.deep')).toBe(false); // a fixed row, not a switch
+    await screen.pressText('order.sizes.1');
+    expect(screen.text()).toMatch(/durationValue\s+24 000 ֏/); // 15 000 + 60%
+    await screen.toggle('order.addons.windows', true);
+    expect(screen.text()).toMatch(/durationValue\s+29 000 ֏/);
+    await fillBasics(screen);
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({ deep: true, windows: true });
+  });
+
+  it('lists what general cleaning adds in the collapsible What is included', async () => {
+    mockParams = { service: 'general' };
+    const screen = await render(<NewOrder />);
+    expect(screen.text()).not.toContain('order.addonInfo.deep.1');
+    await screen.pressText('order.included');
+    for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`order.addonInfo.deep.${n}`);
   });
 });
 

@@ -43,6 +43,7 @@ import {
   type WeekSchedule,
 } from '../../../shared/types';
 import type { DB } from '../db';
+import { redeemPromo, releasePromo } from './promo';
 import { HttpError } from '../errors';
 import { returnToDispatch } from './dispatch';
 import { assertFavourite } from './favourites';
@@ -110,6 +111,9 @@ export type OrderRow = {
   resolution_adjustment: string | null;
   resolved_by: number | null;
   resolved_at: string | null;
+  promo_code: string | null;
+  discount: number;
+  original_total: number | null;
 };
 
 /** The client moved or cancelled the order less than FREE_CANCEL_HOURS before the start. */
@@ -184,6 +188,7 @@ export function markCancelled(
   }: { late?: boolean; dispatcherId?: number | null; expired?: 'unpaid' | 'no_cleaner' | null } = {},
 ) {
   db.transaction(() => {
+    releasePromo(db, orderId); // before the update: it only gives back while no cleaner is assigned
     db.prepare(
       `UPDATE orders SET status = 'cancelled',
          payment_status = CASE WHEN payment_status = 'paid' THEN 'refund_due' ELSE payment_status END,
@@ -321,6 +326,7 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
     if (preferred !== null) assertFavourite(db, clientId, preferred);
     const id = insertOrder(db, clientId, input, price);
     if (preferred !== null) db.prepare('UPDATE orders SET preferred_cleaner_id = ? WHERE id = ?').run(preferred, id);
+    if (input.promoCode) redeemPromo(db, clientId, id, input.promoCode, price.total, now);
     if (repeatId !== null) db.prepare('UPDATE orders SET repeat_id = ? WHERE id = ?').run(repeatId, id);
     return id;
   })();
@@ -628,6 +634,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): O
     photos,
     rating: r.rating,
     ratingComment: r.rating_comment,
+    promo: r.promo_code ? { code: r.promo_code, discount: r.discount, originalTotal: r.original_total ?? r.total } : null,
     repeat: r.repeat_id === null ? null : getRepeat(db, r.repeat_id),
     cleanerOnTheWay: onTheWay(r),
     cleanerEstimate: estimate(db, r),

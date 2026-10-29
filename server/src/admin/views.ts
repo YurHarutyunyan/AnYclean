@@ -6,6 +6,7 @@ import { addDays } from '../../../shared/booking';
 import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
 import type { PhotoGuide } from '../../../shared/guided';
 import { formatAMD } from '../../../shared/pricing';
+import type { PromoOrder, PromoRow } from '../services/promo';
 import { STATS_WINDOWS, type Stats } from '../services/stats';
 import { FREE_CANCEL_HOURS } from '../../../shared/policy';
 import { KIT_ITEMS, KIT_NAMES_EN } from '../../../shared/kit';
@@ -289,6 +290,7 @@ export function layout(title: string, body: Html, flash?: string, { nav = true }
                   <a href="/admin/cash">Cash</a>
                   <a href="/admin/earnings">Earnings</a>
                   <a href="/admin/stats">Stats</a>
+                  <a href="/admin/promo">Promo</a>
                   <a href="/admin/cleaners">Cleaners</a>
                   <a href="/admin/clients">Clients</a>
                   <a href="/admin/dispatchers">Dispatchers</a>
@@ -604,6 +606,15 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
             <dd>
               ${formatAMD(o.total)}${o.weekendSurcharge ? html` <span class="muted">(incl. weekend ${formatAMD(o.weekendSurcharge)})</span>` : ''}
             </dd>
+            ${
+              o.promo
+                ? html`<dt>Promo</dt>
+                    <dd>
+                      ${o.promo.code}: ${formatAMD(o.promo.discount)} off ${formatAMD(o.promo.originalTotal)}
+                      <span class="muted">(paid by us, not the cleaner)</span>
+                    </dd>`
+                : ''
+            }
             <dt>Payment</dt>
             <dd>${paymentBlock(o)}</dd>
             ${
@@ -1493,5 +1504,83 @@ export function statsPage(s: Stats): Html {
               )}
             </table>`
       }`,
+  );
+}
+
+const promoValue = (p: PromoRow) => (p.kind === 'percent' ? `${p.value}%` : formatAMD(p.value));
+
+/** Promo codes with their uses, a form for a new one, and (for the chosen code) the orders that used it. */
+export function promoPage(promos: PromoRow[], chosen: { promo: PromoRow; orders: PromoOrder[] } | null, flash?: string): Html {
+  return layout(
+    'Promo',
+    html`<h1>Promo codes</h1>
+      <p class="muted">
+        The discount is taken off the order total, so the client pays (and the cleaner collects) the lower amount. We
+        pay the discount. A use comes back when the order is cancelled before a cleaner is assigned. Dates are Yerevan.
+      </p>
+      <table>
+        <tr>
+          <th>Code</th>
+          <th>Discount</th>
+          <th class="hide-sm">Valid</th>
+          <th>Uses</th>
+          <th class="hide-sm">Per client</th>
+          <th class="hide-sm">Note</th>
+          <th></th>
+        </tr>
+        ${promos.map(
+          (p) =>
+            html`<tr>
+              <td><a href="/admin/promo?id=${p.id}"><b>${p.code}</b></a>${p.first_order_only ? html` <span class="muted">first order</span>` : ''}</td>
+              <td>${promoValue(p)}</td>
+              <td class="hide-sm">${p.starts_on ?? '…'} to ${p.ends_on ?? '…'}</td>
+              <td>${p.uses}${p.max_uses === null ? '' : ` / ${p.max_uses}`}</td>
+              <td class="hide-sm">${p.max_per_client}</td>
+              <td class="hide-sm">${p.note}</td>
+              <td>
+                <form class="inline" method="post" action="/admin/promo/${p.id}/${p.active ? 'off' : 'on'}">
+                  <button class="${p.active ? 'danger' : 'secondary'}">${p.active ? 'Turn off' : 'Turn on'}</button>
+                </form>
+              </td>
+            </tr>`,
+        )}
+      </table>
+      ${
+        chosen
+          ? html`<h2>Orders with ${chosen.promo.code}</h2>
+              <table>
+                ${chosen.orders.map(
+                  (o) =>
+                    html`<tr>
+                      <td><a href="/admin/orders/${o.id}">#${o.id}</a></td>
+                      <td>${o.clientPhone}</td>
+                      <td>${statusPill(o.status as OrderStatus)}</td>
+                      <td>${formatAMD(o.total)} <span class="muted">(-${formatAMD(o.discount)})</span></td>
+                      <td>${o.used ? '' : html`<span class="muted">use given back</span>`}</td>
+                    </tr>`,
+                )}
+              </table>
+              ${chosen.orders.length ? '' : html`<p class="muted">No orders yet.</p>`}`
+          : ''
+      }
+      <div class="card" style="margin-top:14px">
+        <h2 style="margin-top:0">New code</h2>
+        <form method="post" action="/admin/promo" class="login" style="margin:0; max-width:none">
+          <input name="code" placeholder="Code, 3-20 letters or numbers" pattern="[A-Za-z0-9]{3,20}" autocomplete="off" required />
+          <select name="kind">
+            <option value="percent">Percent (1-50)</option>
+            <option value="fixed">Fixed amount (AMD)</option>
+          </select>
+          <input name="value" type="number" min="1" placeholder="Value" required />
+          <label>From <input name="startsOn" type="date" /></label>
+          <label>To <input name="endsOn" type="date" /></label>
+          <input name="maxUses" type="number" min="1" placeholder="Max total uses (empty: unlimited)" />
+          <input name="maxPerClient" type="number" min="1" value="1" placeholder="Max uses per client" />
+          <label><input name="firstOrderOnly" type="checkbox" value="1" /> First order only</label>
+          <input name="note" maxlength="200" placeholder="Note" />
+          <button>Add</button>
+        </form>
+      </div>`,
+    flash,
   );
 }

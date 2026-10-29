@@ -4,10 +4,12 @@ import { z } from 'zod';
 
 import { DISTRICTS, isInArmenia } from '../../../shared/districts';
 import { isRepeatEvery, type RepeatEvery } from '../../../shared/policy';
-import { APARTMENT_SIZES } from '../../../shared/pricing';
+import { APARTMENT_SIZES, calculatePrice } from '../../../shared/pricing';
 import { MAX_DISPUTE_PHOTOS, PAYMENT_METHODS } from '../../../shared/types';
 import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
-import { type AppEnv, requireUser } from '../auth';
+import { type AppEnv, clientAddress, requireUser } from '../auth';
+import { hourlyCounter } from '../rateLimit';
+import { quotePromo } from '../services/promo';
 import { HttpError } from '../errors';
 import { positiveId } from '../ids';
 import {
@@ -46,7 +48,16 @@ const createSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHODS).default('cash'),
   repeatEvery: z.custom<RepeatEvery>(isRepeatEvery, { message: 'invalid_input' }).nullable().default(null),
   preferredCleanerId: z.number().int().positive().nullable().default(null),
+  promoCode: z.string().trim().max(40).nullish(),
 });
+
+const promoSchema = createSchema
+  .pick({ apartmentSize: true, deep: true, windows: true, scheduledAt: true })
+  .extend({ promoCode: z.string().trim().min(1).max(40) });
+
+/** Promo checks per user and per address in an hour: enough for typos, too few for guessing codes. */
+export const PROMO_CHECKS_PER_USER_PER_HOUR = 20;
+export const PROMO_CHECKS_PER_IP_PER_HOUR = 60;
 
 export const MAX_ORDERS_PAGE = 100;
 
@@ -91,8 +102,14 @@ export const PAYMENT_CHECK_INTERVAL_MS = 15_000;
  */
 export const orderRoutes = (
   payments: PaymentProvider | null,
-  { publicUrl, webOrigins = [] }: { publicUrl?: string; webOrigins?: readonly string[] } = {},
+  {
+    publicUrl,
+    webOrigins = [],
+    trustProxy = false,
+  }: { publicUrl?: string; webOrigins?: readonly string[]; trustProxy?: boolean } = {},
 ) => {
+  const checksByUser = hourlyCounter(PROMO_CHECKS_PER_USER_PER_HOUR);
+  const checksByIp = hourlyCounter(PROMO_CHECKS_PER_IP_PER_HOUR);
   // When each order's payment was last checked on a poll (memory only: a restart just checks once more).
   const lastCheck = new Map<number, number>();
   const shouldCheck = (id: number) => {
@@ -106,6 +123,22 @@ export const orderRoutes = (
   };
   return new Hono<AppEnv>()
     .use(requireUser)
+    .post('/promo', async (c) => {
+      const body = promoSchema.parse(await c.req.json());
+      const ip = clientAddress(c, trustProxy);
+      const user = `user:${c.var.user.id}`;
+      if (checksByUser.full(user) || checksByIp.full(ip)) throw new HttpError(429, 'too_many_promo_checks');
+      checksByUser.add(user);
+      checksByIp.add(ip);
+      const price = calculatePrice({
+        size: body.apartmentSize,
+        addons: { deep: body.deep, windows: body.windows },
+        scheduledAt: body.scheduledAt,
+        now: new Date(),
+      });
+      const q = quotePromo(c.var.db, c.var.user.id, body.promoCode, price.total);
+      return c.json({ code: q.promo.code, discount: q.discount, originalTotal: q.originalTotal, total: q.total });
+    })
     .post('/', async (c) => {
       // A retry with the same key returns the first order, before anything is validated (its slot is now taken
       // by that very order). Nothing after reading the body awaits, so concurrent requests with one key can't both create.

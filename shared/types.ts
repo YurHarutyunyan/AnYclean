@@ -287,6 +287,8 @@ export type OrderDetail = OrderSummary & {
   ratingComment: string | null;
   /** The repeat booking this order belongs to, if any. */
   repeat: Repeat | null;
+  /** The promo code the order was booked with, if any; `total` is already after the discount. */
+  promo?: { code: string; discount: number; originalTotal: number } | null;
   /** While the cleaner is on her way and her phone shares where she is; null otherwise. */
   cleanerOnTheWay: CleanerOnTheWay | null;
   /** On the way but no position reported yet: an estimate instead; null otherwise. Absent in older servers. */
@@ -343,6 +345,8 @@ export type CreateOrderBody = {
   repeatEvery?: RepeatEvery | null;
   /** One of the client's favourites, offered the job first (dispatch goes on without her if she can't). */
   preferredCleanerId?: number | null;
+  /** A promo code to apply; the server checks it again and the order's total is the discounted one. */
+  promoCode?: string | null;
 };
 
 /** A client can keep this many favourite cleaners. */
@@ -350,6 +354,14 @@ export const FAVOURITES_MAX = 5;
 
 /** A favourite cleaner as the client's list shows her: only what the order's cleaner card already shows. */
 export type FavouriteCleaner = { id: number; name: string; rating: number };
+
+/** POST /orders/promo: a code checked against the current price. */
+export type PromoCheckBody = Pick<CreateOrderBody, 'apartmentSize' | 'deep' | 'windows' | 'scheduledAt'> & {
+  promoCode: string;
+};
+
+/** What the code takes off: `total` is what the client will pay. */
+export type PromoCheck = { code: string; discount: number; originalTotal: number; total: number };
 
 /** POST /orders/:id/reschedule */
 export type RescheduleBody = { scheduledAt: string };

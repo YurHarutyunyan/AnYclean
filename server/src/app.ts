@@ -123,7 +123,7 @@ export function createApp(
   app.route('/legal', legalRoutes());
   app.route('/support', supportRoutes());
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
-  app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));
+  app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins, trustProxy }));
   app.route('/slots', slotRoutes());
   app.route('/favourites', favouriteRoutes());
   app.route('/cleaner', cleanerRoutes());

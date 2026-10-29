@@ -17,6 +17,7 @@ import {
   scoreReliability,
 } from '../src/services/reliability';
 import { signedIn } from './panel';
+import { undoLaterMigrations } from './rollback';
 
 const base: ReliabilityInput = { done: 0, released: 0, accepted: 0, declined: 0, expired: 0, ratings: [], timed: 0, late: 0 };
 
@@ -229,8 +230,6 @@ describe('the Cleaners page', () => {
 describe('the migration', () => {
   it('adds the columns to an existing database and marks old released rows', () => {
     const old = openDb(':memory:');
-    // Without the favourites migration, which comes after the one under test.
-    old.exec('DROP TABLE favourite_cleaners; ALTER TABLE orders DROP COLUMN preferred_cleaner_id');
     old.prepare("INSERT INTO users (id, phone, name, password_hash) VALUES (1, '+37491123456', 'Anna', '')").run();
     old.prepare("INSERT INTO cleaners (id, name, phone) VALUES (1, 'Mariam', '+37491000001')").run();
     createOrder(old, 1, input(null));
@@ -254,7 +253,8 @@ describe('the migration', () => {
     for (const column of ['reliability_score', 'reliability_jobs', 'reliability_updated_at']) {
       old.exec(`ALTER TABLE cleaners DROP COLUMN ${column}`);
     }
-    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 3}`);
+    undoLaterMigrations(old);
+    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 2}`);
     const offer = old.prepare(
       `INSERT INTO job_offers (order_id, cleaner_id, round, distance_km, radius_km, offered_at, expires_at, status, answered_at)
        VALUES (1, 1, 1, 1, 3, ?, ?, 'declined', ?)`,

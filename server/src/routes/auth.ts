@@ -13,6 +13,7 @@ import {
   type UserRow,
 } from '../auth';
 import { type DB, hashToken } from '../db';
+import { hourlyCounter } from '../rateLimit';
 import { HttpError } from '../errors';
 import { deleteAccount } from '../services/account';
 import type { EmailSender } from '../services/email';
@@ -76,26 +77,6 @@ export const RESETS_PER_IP_PER_HOUR = 20;
 export const PASSWORD_TRIES_PER_EMAIL_PER_HOUR = 10;
 
 const USER_COLUMNS = 'id, name, phone, email, password_hash';
-
-/** Counts per key in one-hour windows, kept in memory (a restart forgets them). */
-function hourlyCounter(limit: number) {
-  const counts = new Map<string, { start: number; count: number }>();
-  const current = (key: string) => {
-    const now = Date.now();
-    if (counts.size > 10_000) {
-      for (const [k, v] of counts) if (now - v.start >= 3_600_000) counts.delete(k);
-    }
-    const prev = counts.get(key);
-    const used = prev && now - prev.start < 3_600_000 ? prev : { start: now, count: 0 };
-    counts.set(key, used);
-    return used;
-  };
-  return {
-    full: (key: string) => current(key).count >= limit,
-    add: (key: string) => void current(key).count++,
-    remove: (key: string) => void current(key).count--,
-  };
-}
 
 /** Ends every session of the user except `keep` (push tokens go with their sessions). */
 function endOtherSessions(db: DB, userId: number, keep?: string) {

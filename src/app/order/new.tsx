@@ -16,13 +16,15 @@ import {
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
 import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
-import type { CreateOrderBody, FavouriteCleaner, PaymentMethod } from '@shared/types';
+import type { CreateOrderBody, FavouriteCleaner, PaymentMethod, PromoCheck } from '@shared/types';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
 import { PhotoStrip } from '@/components/PhotoStrip';
 import { PreferredCleaner } from '@/components/PreferredCleaner';
 import { SlotPicker } from '@/components/SlotPicker';
+import { Button } from '@/components/Button';
+import { errorMessage } from '@/lib/errorMessage';
 import { Card, Chip, Field, IconBadge, Section } from '@/components/ui';
 import { INCLUDED_SERVICES } from '@/data/catalog';
 import { api, ApiError, type PhotoFile } from '@/lib/api';
@@ -64,6 +66,10 @@ export default function NewOrder() {
   const [showIncluded, setShowIncluded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [promoCode, setPromoCode] = useState('');
+  const [promo, setPromo] = useState<PromoCheck | null>(null);
+  const [promoError, setPromoError] = useState<unknown>(null);
+  const [promoChecking, setPromoChecking] = useState(false);
   // Fields the client has changed: "Book again" fills in only the others, whenever its order arrives.
   const touched = useRef(new Set<string>());
   const touch = (field: string) => void touched.current.add(field);
@@ -96,6 +102,26 @@ export default function NewOrder() {
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
+  // The checked code counts while the price it was checked against still holds (a size or extra changed: apply again).
+  const appliedPromo = promo && price && promo.originalTotal === price.total ? promo : null;
+  const changePromoCode = (v: string) => {
+    setPromoCode(v);
+    setPromo(null);
+    setPromoError(null);
+  };
+  const applyPromo = async () => {
+    if (!size || !promoCode.trim() || promoChecking) return;
+    setPromoChecking(true);
+    setPromoError(null);
+    try {
+      setPromo(await api.checkPromo({ promoCode: promoCode.trim(), apartmentSize: size, deep: addons.deep, windows: addons.windows, scheduledAt }));
+    } catch (err) {
+      setPromo(null);
+      setPromoError(err);
+    } finally {
+      setPromoChecking(false);
+    }
+  };
   // A card order copied by "Book again" turns into cash when card payments are off.
   const paymentMethod: PaymentMethod = cardAvailable ? payment : 'cash';
   const district = place?.district ?? null;
@@ -187,6 +213,7 @@ export default function NewOrder() {
         paymentMethod,
         repeatEvery: asap ? null : repeat,
         ...(preferredCleaner ? { preferredCleanerId: preferredCleaner.id } : {}),
+        ...(appliedPromo ? { promoCode: appliedPromo.code } : {}),
       };
       const json = JSON.stringify(body);
       if (attempt.current?.body !== json) attempt.current = { key: newKey(), body: json };
@@ -237,7 +264,7 @@ export default function NewOrder() {
               {t('order.durationValue', { count: price.hours })}
               {price.weekendSurcharge > 0 ? ` · ${t('order.weekendShort')}` : ''}
             </Text>
-            <Text style={styles.priceTotal}>{formatAMD(price.total)}</Text>
+            <Text style={styles.priceTotal}>{formatAMD(appliedPromo?.total ?? price.total)}</Text>
           </View>
         ) : undefined
       }
@@ -447,6 +474,27 @@ export default function NewOrder() {
           </View>
         ) : null}
         <Text style={styles.note}>{paymentMethod === 'card' ? t('payment.cardNote') : t('order.paymentNote')}</Text>
+        <Field
+          label={t('promo.label')}
+          placeholder={t('promo.placeholder')}
+          value={promoCode}
+          onChangeText={changePromoCode}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          error={promoError ? errorMessage(t, promoError) : undefined}
+          hint={
+            appliedPromo
+              ? `${t('promo.applied', { code: appliedPromo.code, saving: formatAMD(appliedPromo.discount) })}. ${t('promo.youPay', { total: formatAMD(appliedPromo.total) })}`
+              : undefined
+          }
+        />
+        <Button
+          label={t('promo.apply')}
+          variant="secondary"
+          onPress={applyPromo}
+          disabled={!size || !promoCode.trim()}
+          loading={promoChecking}
+        />
       </Section>
     </FormScreen>
   );

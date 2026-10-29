@@ -54,6 +54,7 @@ import { offerHistory, releaseStaleOffers, startDispatch, startHasPassed } from 
 import { findClient, setClientPassword } from '../services/clients';
 import { countOpenDisputes, openDisputes, resolveDispute } from '../services/quality';
 import { reliabilityOf } from '../services/reliability';
+import { createPromo, listPromos, type PromoKind, promoOrders, setPromoActive } from '../services/promo';
 import { computeStats, DEFAULT_STATS_DAYS, STATS_WINDOWS } from '../services/stats';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
@@ -65,6 +66,7 @@ import {
   disputesPage,
   dispatchersPage,
   earningsPage,
+  promoPage,
   statsPage,
   loginPage,
   orderPage,
@@ -74,6 +76,7 @@ import {
 } from './views';
 
 const ERRORS: Record<string, string> = {
+  promo_exists: 'A promo code with this name already exists.',
   invalid_transition: 'That change is not possible from the current status (the page may be out of date).',
   start_passed: 'The start time of this order has already passed, so it is not offered to cleaners any more.',
   card_unpaid: 'This card order has not been paid yet. Wait for the payment, or cancel the order.',
@@ -365,6 +368,36 @@ export function adminRoutes(
       .get('/disputes', (c) => c.html(disputesPage(openDisputes(c.var.db), flash(c))))
       .get('/refunds', (c) => c.html(refundsPage(refunds(c.var.db), flash(c))))
       .get('/cash', (c) => c.html(cashPage(cashHeld(c.var.db), recentCashReceipts(c.var.db), flash(c))))
+      .get('/promo', (c) => {
+        const promos = listPromos(c.var.db);
+        const promo = promos.find((p) => p.id === Number(c.req.query('id')));
+        return c.html(promoPage(promos, promo ? { promo, orders: promoOrders(c.var.db, promo.id) } : null, flash(c)));
+      })
+      .post('/promo', async (c) => {
+        const body = await c.req.parseBody();
+        const text = (k: string) => String(body[k] ?? '').trim();
+        const number = (k: string) => (text(k) ? Number(text(k)) : null);
+        return c.redirect(
+          await action('/admin/promo', () => {
+            createPromo(c.var.db, {
+              code: text('code'),
+              kind: text('kind') as PromoKind,
+              value: Number(text('value')),
+              startsOn: text('startsOn') || null,
+              endsOn: text('endsOn') || null,
+              maxUses: number('maxUses'),
+              maxPerClient: number('maxPerClient') ?? 1,
+              firstOrderOnly: text('firstOrderOnly') === '1',
+              note: text('note'),
+            });
+          }),
+          303,
+        );
+      })
+      .post('/promo/:id/:state{on|off}', (c) => {
+        setPromoActive(c.var.db, positiveId(c.req.param('id')), c.req.param('state') === 'on');
+        return c.redirect('/admin/promo', 303);
+      })
       .get('/stats', (c) => {
         const days = Number(c.req.query('days'));
         const valid = (STATS_WINDOWS as readonly number[]).includes(days) ? days : DEFAULT_STATS_DAYS;

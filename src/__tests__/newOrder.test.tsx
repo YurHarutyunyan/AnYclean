@@ -34,7 +34,7 @@ jest.mock('@/components/SlotPicker', () => ({
 }));
 jest.mock('@/lib/api', () => ({
   ...jest.requireActual('@/lib/api'),
-  api: { getOrder: jest.fn(), config: jest.fn(), createOrder: jest.fn(), uploadPhoto: jest.fn(), favourites: jest.fn() },
+  api: { getOrder: jest.fn(), config: jest.fn(), createOrder: jest.fn(), checkPromo: jest.fn(), uploadPhoto: jest.fn(), favourites: jest.fn() },
 }));
 
 const mocked = api as unknown as Record<string, jest.Mock>;
@@ -286,5 +286,45 @@ describe('new order: failures', () => {
 
     await act(async () => finish({ id: 7 }));
     expect(router.replace).toHaveBeenCalledWith({ pathname: '/order/[id]', params: { id: '7' } });
+  });
+});
+
+describe('new order: promo code', () => {
+  it('applies a code, shows the discounted total and books with the code', async () => {
+    mocked.checkPromo.mockResolvedValue({ code: 'WELCOME', discount: 2000, originalTotal: 20000, total: 18000 });
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.type('promo.label', 'welcome');
+    await screen.press('promo.apply');
+
+    expect(mocked.checkPromo).toHaveBeenCalledWith(
+      expect.objectContaining({ promoCode: 'welcome', apartmentSize: '2', deep: false, windows: false }),
+    );
+    expect(screen.text()).toMatch(/durationValue\s+18 000 ֏/);
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({ promoCode: 'WELCOME' });
+  });
+
+  it('shows the error for a refused code and books without it', async () => {
+    mocked.checkPromo.mockRejectedValue(new ApiError('promo_expired', 409));
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.type('promo.label', 'old');
+    await screen.press('promo.apply');
+    expect(screen.text()).toContain('errors.promo_expired');
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[0][0]).not.toHaveProperty('promoCode');
+  });
+
+  it('drops the discount when the price changes after applying', async () => {
+    mocked.checkPromo.mockResolvedValue({ code: 'WELCOME', discount: 2000, originalTotal: 20000, total: 18000 });
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.type('promo.label', 'welcome');
+    await screen.press('promo.apply');
+    await screen.toggle('order.addons.windows', true);
+    expect(screen.text()).toMatch(/durationValue\s+25 000 ֏/);
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[0][0]).not.toHaveProperty('promoCode');
   });
 });

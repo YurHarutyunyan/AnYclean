@@ -235,7 +235,7 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | H24 | Yandex route time on "on the way" (Distance Matrix, refreshed every 5 min), stale ("location not updating") and estimate states; the card says "updated HH:MM" | developer | done (needs the A7 key) |
 | H25 | Booking window is 14 days and refreshes at midnight and on return to the app; "Book again" fills only untouched fields; deleting a cleaner's account returns her jobs to dispatch | developer | done |
 | H26 | Dispatchers get no push or email when an order needs a cleaner by hand (only the panel banner) | developer | todo |
-| H27 | Privacy policy and store forms name the ML Kit face detector's diagnostics sent to Google (store forms done in `store/listing.md`; the policy text in `server/src/legal/privacy.ts` still has to say it) | ui-ux | todo |
+| H27 | Privacy policy and store forms name the ML Kit face detector's diagnostics sent to Google (store forms done in `store/listing.md`; the policy text in `server/src/legal/privacy.ts` now says it) | ui-ux | done (privacy policy names it in hy/ru/en; native-speaker check of the hy/ru wording still open) |
 | H18 | ID photos (front/back): a framing overlay and a blur/too-dark check. Needs an own camera screen and pixel analysis; the face detector chosen for H17 does not give them | developer, ui-ux | todo |
 
 **H17 notes (decided: on the phone).** The owner chose a free on-device check, no paid verification service for now.

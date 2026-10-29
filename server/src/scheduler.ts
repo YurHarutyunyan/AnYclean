@@ -4,7 +4,7 @@ import type { DB } from './db';
 import type { ErrorReporter } from './services/errorReporting';
 import { expireOrders } from './services/expiry';
 import { runDaily } from './services/jobs';
-import { type PaymentProvider, sweepPayments } from './services/payments';
+import { closePayments, type PaymentProvider, sweepPayments } from './services/payments';
 import type { PhotoStorage } from './services/photoStorage';
 import { cleanupPhotos } from './services/photos';
 import { type CleanerNotifier, sendReminders } from './services/reminders';
@@ -63,6 +63,7 @@ export function scheduler({
       // After the payment check, so a payment made meanwhile is seen before its order is called unpaid.
       await guarded('expire-orders', async () => {
         const closed = expireOrders(db, now, { unpaid: paymentsChecked });
+        if (payments) await closePayments(db, payments, closed);
         if (closed.length) console.log(`Expired orders: cancelled ${closed.map((id) => `#${id}`).join(', ')}`);
       });
       await guarded('arrival-times', () => refreshEtas(db, now));

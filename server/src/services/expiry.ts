@@ -6,6 +6,8 @@ import { notifyOrder } from './push';
 
 /** A card order not paid this long after it was made is cancelled. */
 export const UNPAID_CARD_MINUTES = 30;
+/** ...unless its payment page was opened within this long: the client may be paying right now. */
+export const PAYMENT_GRACE_MINUTES = 10;
 
 /**
  * Cancels, as the server: card orders still waiting for payment after UNPAID_CARD_MINUTES, and orders still waiting
@@ -18,15 +20,17 @@ export const UNPAID_CARD_MINUTES = 30;
  */
 export function expireOrders(db: DB, now = Date.now(), { unpaid: checkUnpaid = true } = {}): number[] {
   const unpaidBefore = new Date(now - UNPAID_CARD_MINUTES * 60_000).toISOString();
+  const startedBefore = new Date(now - PAYMENT_GRACE_MINUTES * 60_000).toISOString();
   const unpaid = checkUnpaid
     ? (db
         .prepare(
           `SELECT id FROM orders
            WHERE status = 'searching' AND payment_method = 'card' AND payment_status IN ('pending', 'failed')
              AND created_at <= ?
+             AND (payment_started_at IS NULL OR payment_started_at <= ?)
              AND NOT EXISTS (SELECT 1 FROM order_events WHERE order_id = orders.id AND kind IN ('repeat', 'repeat_no_capacity'))`,
         )
-        .all(unpaidBefore) as { id: number }[])
+        .all(unpaidBefore, startedBefore) as { id: number }[])
     : [];
   const cancelled: number[] = [];
   for (const { id } of unpaid) {

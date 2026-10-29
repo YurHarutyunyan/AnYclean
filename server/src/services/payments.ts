@@ -105,7 +105,11 @@ export async function startPayment(
   }
   if (r.payment_status === 'pending' && r.payment_id && r.payment_url) {
     // Still open: reopen the same page, and return to wherever the app asked this time.
-    db.prepare('UPDATE orders SET payment_return_url = ? WHERE id = ?').run(returnUrl, orderId);
+    db.prepare('UPDATE orders SET payment_return_url = ?, payment_started_at = ? WHERE id = ?').run(
+      returnUrl,
+      new Date().toISOString(),
+      orderId,
+    );
     return r.payment_url;
   }
   // Reserved until the provider answers (nothing awaits between the checks above and here), so a second request
@@ -121,8 +125,8 @@ export async function startPayment(
       returnBase,
     });
     db.prepare(
-      "UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ? WHERE id = ?",
-    ).run(paymentId, url, returnUrl, orderId);
+      "UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ?, payment_started_at = ? WHERE id = ?",
+    ).run(paymentId, url, returnUrl, new Date().toISOString(), orderId);
     return url;
   } finally {
     reserved.delete(orderId);
@@ -184,17 +188,38 @@ export async function sweepPayments(db: DB, provider: PaymentProvider) {
   let failure: unknown;
   for (const o of open) {
     try {
-      const now = await refreshPayment(db, provider, o.id);
-      if (now === 'pending' && o.status === 'cancelled' && provider.cancel) {
-        await provider.cancel(o.payment_id);
-        await refreshPayment(db, provider, o.id);
-      }
+      await closeIfCancelled(db, provider, o.id, o.status === 'cancelled');
     } catch (err) {
       console.error(`Payment check failed for order ${o.id}`, err);
       failure ??= err;
     }
   }
   if (failure) throw failure;
+}
+
+/** Checks the payment; if the order is cancelled and the payment still unpaid, closes it at the provider (if it can). */
+async function closeIfCancelled(db: DB, provider: PaymentProvider, orderId: number, cancelled: boolean) {
+  const now = await refreshPayment(db, provider, orderId);
+  const paymentId = row(db, orderId).payment_id;
+  if (now === 'pending' && cancelled && provider.cancel && paymentId) {
+    await provider.cancel(paymentId);
+    await refreshPayment(db, provider, orderId);
+  }
+}
+
+/**
+ * Right after orders were cancelled by the server: a payment page still open for them is checked and closed now,
+ * not on the next sweep, so it can't be paid in between. Failures are left to the next sweep.
+ */
+export async function closePayments(db: DB, provider: PaymentProvider, orderIds: number[]) {
+  for (const id of orderIds) {
+    if (!row(db, id).payment_id) continue;
+    try {
+      await closeIfCancelled(db, provider, id, true);
+    } catch (err) {
+      console.error(`Closing the payment of order ${id} failed`, err);
+    }
+  }
 }
 
 export function findPayment(db: DB, paymentId: string): { orderId: number; returnUrl: string | null } | null {

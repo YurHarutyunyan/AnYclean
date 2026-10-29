@@ -345,6 +345,9 @@ CREATE INDEX order_photos_order ON order_photos(order_id);
 CREATE INDEX orders_status ON orders(status);
 CREATE INDEX orders_cleaner_status ON orders(cleaner_id, status);
 `,
+  // When the client last opened or reopened a payment page: such an order is not called unpaid for a while,
+  // so a page opened just before the deadline can be paid.
+  `ALTER TABLE orders ADD COLUMN payment_started_at TEXT;`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

@@ -13,6 +13,8 @@ export type SlotQuery = {
   district: District | null;
   /** The order being moved. */
   exclude?: number;
+  /** A favourite cleaner: only the times she is free. */
+  preferred?: number | null;
 };
 
 type Result = { key: string; date: string; slots: Slot[] | null };

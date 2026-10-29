@@ -201,6 +201,9 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
             />
           </View>
           <ErrorNotice error={dutyError} />
+          {cleaner.favouritedBy ? (
+            <Text style={styles.dutyHint}>{t('cleaner.askedForYou', { count: cleaner.favouritedBy })}</Text>
+          ) : null}
         </Card>
       ) : (
         <Card style={styles.intro}>

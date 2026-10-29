@@ -16,11 +16,12 @@ import {
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
 import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
-import type { CreateOrderBody, PaymentMethod } from '@shared/types';
+import type { CreateOrderBody, FavouriteCleaner, PaymentMethod } from '@shared/types';
 import { MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
 import { PhotoStrip } from '@/components/PhotoStrip';
+import { PreferredCleaner } from '@/components/PreferredCleaner';
 import { SlotPicker } from '@/components/SlotPicker';
 import { Card, Chip, Field, IconBadge, Section } from '@/components/ui';
 import { INCLUDED_SERVICES } from '@/data/catalog';
@@ -56,6 +57,9 @@ export default function NewOrder() {
   const [size, setSize] = useState<ApartmentSize | null>(null);
   const [addons, setAddons] = useState<Addons>({ deep: false, windows: false });
   const [notes, setNotes] = useState('');
+  // The client's favourites and which one is asked first (null: any cleaner). "Book again" preselects the earlier one.
+  const [favourites, setFavourites] = useState<FavouriteCleaner[]>([]);
+  const [preferred, setPreferred] = useState<number | null>(null);
   const [photos, setPhotos] = useState<PhotoFile[]>([]);
   const [showIncluded, setShowIncluded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -63,6 +67,10 @@ export default function NewOrder() {
   // Fields the client has changed: "Book again" fills in only the others, whenever its order arrives.
   const touched = useRef(new Set<string>());
   const touch = (field: string) => void touched.current.add(field);
+  const changePreferred = (v: number | null) => {
+    touch('preferred');
+    setPreferred(v);
+  };
   const changeAddress = (v: string) => {
     touch('address');
     setAddress(v);
@@ -91,6 +99,8 @@ export default function NewOrder() {
   // A card order copied by "Book again" turns into cash when card payments are off.
   const paymentMethod: PaymentMethod = cardAvailable ? payment : 'cash';
   const district = place?.district ?? null;
+  // Only a current favourite counts (she may have been removed since the earlier order).
+  const preferredCleaner = favourites.find((f) => f.id === preferred) ?? null;
 
   useEffect(() => {
     if (!from) return;
@@ -114,12 +124,20 @@ export default function NewOrder() {
         if (!mine.has('payment')) setPayment(o.paymentMethod);
         // Booking the same cleaning again is the moment to make it a repeat, which needs a time.
         if (!mine.has('asap')) setAsap(false);
+        if (!mine.has('preferred')) setPreferred(o.cleaner?.id ?? null);
       })
       .catch(() => {}); // Nothing filled in: the client fills the form as usual.
     return () => {
       current = false;
     };
   }, [from, setPlace]);
+
+  useEffect(() => {
+    api
+      .favourites()
+      .then(setFavourites)
+      .catch(() => {}); // No chips: the order is for any cleaner, as before.
+  }, []);
 
   useEffect(() => {
     api
@@ -168,6 +186,7 @@ export default function NewOrder() {
         notes: notes.trim(),
         paymentMethod,
         repeatEvery: asap ? null : repeat,
+        ...(preferredCleaner ? { preferredCleanerId: preferredCleaner.id } : {}),
       };
       const json = JSON.stringify(body);
       if (attempt.current?.body !== json) attempt.current = { key: newKey(), body: json };
@@ -266,6 +285,12 @@ export default function NewOrder() {
         />
       </Section>
 
+      {favourites.length > 0 ? (
+        <Section title={t('favourites.prefer')}>
+          <PreferredCleaner favourites={favourites} value={preferredCleaner?.id ?? null} onChange={changePreferred} />
+        </Section>
+      ) : null}
+
       <Section title={t('order.when')}>
         <View style={styles.row}>
           <View style={styles.flex}>
@@ -284,10 +309,16 @@ export default function NewOrder() {
               onDateChange={setDate}
               time={time}
               onTimeChange={setTime}
-              job={{ size, deep: addons.deep, windows: addons.windows, district }}
+              job={{ size, deep: addons.deep, windows: addons.windows, district, preferred: preferredCleaner?.id }}
               refreshKey={slotsRefresh}
               noSlotsText={t('order.noSlots')}
             />
+            {preferredCleaner ? (
+              <View style={styles.row}>
+                <Text style={[styles.note, styles.flex]}>{t('favourites.slotsNote', { name: preferredCleaner.name })}</Text>
+                <Chip label={t('favourites.anyone')} onPress={() => changePreferred(null)} />
+              </View>
+            ) : null}
             <View style={styles.repeat}>
               <Text style={styles.label}>{t('repeat.title')}</Text>
               <View style={styles.row}>

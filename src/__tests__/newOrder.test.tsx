@@ -34,7 +34,7 @@ jest.mock('@/components/SlotPicker', () => ({
 }));
 jest.mock('@/lib/api', () => ({
   ...jest.requireActual('@/lib/api'),
-  api: { getOrder: jest.fn(), config: jest.fn(), createOrder: jest.fn(), uploadPhoto: jest.fn() },
+  api: { getOrder: jest.fn(), config: jest.fn(), createOrder: jest.fn(), uploadPhoto: jest.fn(), favourites: jest.fn() },
 }));
 
 const mocked = api as unknown as Record<string, jest.Mock>;
@@ -54,6 +54,7 @@ beforeEach(() => {
   });
   usePickedPlace.setState({ place: null });
   mocked.config.mockResolvedValue({ cardPayments: false });
+  mocked.favourites.mockResolvedValue([]);
   mocked.createOrder.mockResolvedValue({ id: 42 });
   mocked.uploadPhoto.mockResolvedValue(undefined);
 });

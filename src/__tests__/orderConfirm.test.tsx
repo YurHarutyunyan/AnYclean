@@ -32,7 +32,7 @@ jest.mock('@/lib/push', () => ({ enablePush: jest.fn() }));
 jest.mock('@/lib/api', () => ({
   ...jest.requireActual('@/lib/api'),
   photoUrl: (p: string) => p,
-  api: { getOrder: jest.fn(), confirmOrder: jest.fn(), disputeOrder: jest.fn(), rateOrder: jest.fn(), stopRepeat: jest.fn() },
+  api: { favourites: jest.fn(async () => []), getOrder: jest.fn(), confirmOrder: jest.fn(), disputeOrder: jest.fn(), rateOrder: jest.fn(), stopRepeat: jest.fn() },
 }));
 
 const mocked = api as unknown as Record<string, jest.Mock>;

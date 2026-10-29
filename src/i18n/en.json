@@ -281,7 +281,9 @@
     "after_photo_required": "Take at least one photo of the finished work before you finish.",
     "wrong_status": "Photos can be added only while the job is on the way or in progress.",
     "already_answered": "This order has already been checked.",
-    "dispute_text_short": "Please describe the problem in a few more words."
+    "dispute_text_short": "Please describe the problem in a few more words.",
+    "favourites_full": "You can keep up to 5 favourite cleaners. Remove one first.",
+    "not_favourite": "This cleaner is not in your favourites."
   },
   "account": {
     "title": "Account",
@@ -471,7 +473,9 @@
     "aboutEditHint": "Clients see the first {{count}} characters on your card.",
     "aboutCounter": "{{count}} of {{max}} characters",
     "aboutSave": "Save",
-    "aboutSaved": "Saved."
+    "aboutSaved": "Saved.",
+    "askedForYou_one": "{{count}} client asked for you",
+    "askedForYou_other": "{{count}} clients asked for you"
   },
   "verify": {
     "title": "Verification",
@@ -699,5 +703,16 @@
       "11": "November",
       "12": "December"
     }
+  },
+  "favourites": {
+    "prefer": "Prefer",
+    "any": "Any cleaner",
+    "hint": "She is offered the job first. If she can't come, someone else will.",
+    "slotsNote": "Showing only the times {{name}} is free.",
+    "anyone": "Or let anyone come",
+    "add": "Add {{name}} to favourites",
+    "remove": "Remove {{name}} from favourites",
+    "isFavourite": "Your favourite",
+    "askAgain": "Ask for her again next time"
   }
 }

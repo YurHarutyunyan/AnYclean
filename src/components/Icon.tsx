@@ -33,6 +33,8 @@ const ICONS = {
   phone: { sf: 'phone.fill', md: 'phone' },
   lock: { sf: 'lock.fill', md: 'lock' },
   star: { sf: 'star.fill', md: 'star' },
+  heart: { sf: 'heart.fill', md: 'favorite' },
+  heartEmpty: { sf: 'heart', md: 'favorite-border' },
   starEmpty: { sf: 'star', md: 'star-border' },
   search: { sf: 'magnifyingglass', md: 'search' },
   car: { sf: 'car.fill', md: 'directions-car' },

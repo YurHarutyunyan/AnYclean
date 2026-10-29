@@ -9,6 +9,7 @@ import { FREE_CANCEL_HOURS, isLateChange, REPEAT_CREATE_DAYS_AHEAD } from '@shar
 import { formatAMD } from '@shared/pricing';
 import { CANCELLABLE, isFinal, type OrderDetail, STATUS_FLOW } from '@shared/types';
 import { CleanerCard } from '@/components/CleanerCard';
+import { FavouriteHeart } from '@/components/FavouriteHeart';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { DetailSkeleton, ErrorNotice, ErrorState, Notice } from '@/components/states';
@@ -137,6 +138,7 @@ export default function OrderStatus() {
       {order.status === 'on_the_way' ? <OnTheWay order={order} /> : null}
 
       {order.cleaner ? <CleanerCard cleaner={order.cleaner} canCall={!final} /> : null}
+      {order.cleaner && order.status === 'done' ? <FavouriteHeart cleaner={order.cleaner} /> : null}
 
       {params.photos === 'failed' ? (
         <View style={styles.notice} accessibilityRole="alert">

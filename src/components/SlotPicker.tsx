@@ -19,7 +19,7 @@ type Props = {
   time: string | null;
   onTimeChange: (time: string | null) => void;
   /** The job the free cleaners are checked for. */
-  job: { size: ApartmentSize | null; deep: boolean; windows: boolean; district: District | null };
+  job: { size: ApartmentSize | null; deep: boolean; windows: boolean; district: District | null; preferred?: number | null };
   /** The order being moved: it doesn't hold a cleaner against itself. */
   exclude?: number;
   /** Change it to ask the server again, e.g. after it said the picked time was just taken. */

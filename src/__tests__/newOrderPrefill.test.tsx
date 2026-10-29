@@ -23,7 +23,7 @@ jest.mock('@/lib/haptics', () => ({ selectionFeedback: jest.fn(), successFeedbac
 jest.mock('@/lib/push', () => ({ enablePush: jest.fn() }));
 jest.mock('@/lib/api', () => ({
   ...jest.requireActual('@/lib/api'),
-  api: { getOrder: jest.fn(), config: jest.fn(async () => ({ cardPayments: false })), createOrder: jest.fn() },
+  api: { getOrder: jest.fn(), config: jest.fn(async () => ({ cardPayments: false })), createOrder: jest.fn(), favourites: jest.fn() },
 }));
 
 const mocked = api as unknown as Record<string, jest.Mock>;
@@ -44,7 +44,14 @@ const deferred = () => {
   return { promise, resolve };
 };
 
+const selectedChips = (screen: Awaited<ReturnType<typeof render>>, label: string) =>
+  screen.root.container.queryAll(
+    (n) => n.props.accessibilityState?.selected === true && JSON.stringify(n.toJSON()).includes(label),
+  ).length;
+
 describe('book again', () => {
+  beforeEach(() => mocked.favourites.mockResolvedValue([]));
+
   it('fills an untouched form', async () => {
     mocked.getOrder.mockResolvedValue(previous);
     const screen = await render(<NewOrder />);
@@ -63,5 +70,23 @@ describe('book again', () => {
     expect(values('Old street 1')).toBe(0);
     // ...while the fields she left alone are still filled in.
     expect(values('old notes')).toBeGreaterThan(0);
+  });
+
+  it('preselects the cleaner of the earlier order when she is a favourite', async () => {
+    mocked.favourites.mockResolvedValue([
+      { id: 7, name: 'Anna', rating: 4.8 },
+      { id: 8, name: 'Mariam', rating: 4.5 },
+    ]);
+    mocked.getOrder.mockResolvedValue({ ...previous, cleaner: { id: 8, name: 'Mariam' } });
+    const screen = await render(<NewOrder />);
+    expect(selectedChips(screen, 'Mariam')).toBeGreaterThan(0);
+    expect(selectedChips(screen, 'Anna')).toBe(0);
+  });
+
+  it('falls back to any cleaner when the earlier one is no longer a favourite', async () => {
+    mocked.favourites.mockResolvedValue([{ id: 7, name: 'Anna', rating: 4.8 }]);
+    mocked.getOrder.mockResolvedValue({ ...previous, cleaner: { id: 8, name: 'Mariam' } });
+    const screen = await render(<NewOrder />);
+    expect(selectedChips(screen, 'favourites.any')).toBeGreaterThan(0);
   });
 });

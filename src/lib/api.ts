@@ -14,6 +14,7 @@ import type {
   JobOffer,
   NewFreePeriods,
   OrderDetail,
+  FavouriteCleaner,
   OrderSummary,
   SlotsResponse,
   User,
@@ -262,11 +263,14 @@ export const api = {
     windows: boolean;
     district: District | null;
     exclude?: number;
+    /** A favourite cleaner: only the times she is free. */
+    preferred?: number | null;
   }) => {
     const params = new URLSearchParams({ date: q.date, deep: q.deep ? '1' : '0', windows: q.windows ? '1' : '0' });
     if (q.size) params.set('size', q.size);
     if (q.district) params.set('district', q.district);
     if (q.exclude) params.set('exclude', String(q.exclude));
+    if (q.preferred) params.set('preferred', String(q.preferred));
     return request<SlotsResponse>('GET', `/slots?${params}`);
   },
   /**
@@ -286,6 +290,12 @@ export const api = {
     const { data, res } = await send<OrderSummary[]>('GET', `/orders?${params}`);
     return { orders: data, hasMore: res.headers.get('X-Has-More') === '1' };
   },
+  /** The client's favourite cleaners; adding needs a done job with her, and at most FAVOURITES_MAX. */
+  favourites: () => request<{ favourites: FavouriteCleaner[] }>('GET', '/favourites').then((r) => r.favourites),
+  addFavourite: (cleanerId: number) =>
+    request<{ favourites: FavouriteCleaner[] }>('PUT', `/favourites/${cleanerId}`).then((r) => r.favourites),
+  removeFavourite: (cleanerId: number) =>
+    request<{ favourites: FavouriteCleaner[] }>('DELETE', `/favourites/${cleanerId}`).then((r) => r.favourites),
   getOrder: (id: number) => request<OrderDetail>('GET', `/orders/${id}`),
   cancelOrder: (id: number) => request<OrderDetail>('POST', `/orders/${id}/cancel`),
   /** Moves the order to another time. Fails with `slot_unavailable` or `card_price_change`. */

@@ -42,7 +42,7 @@ Store fields that are the same in every language:
 | Support URL | `https://[api domain]/support` (served by the API server; add `?lang=` per locale; set `SUPPORT_EMAIL` / `SUPPORT_PHONE` / `SUPPORT_HOURS` in `deploy/.env` first, the page shows only what is set) |
 | Marketing URL | `https://[domain]` (optional) |
 | Contact email / phone (Google Play) | `[email]`, `[phone]` [confirm] |
-| Account deletion URL (Google Play, required) | `https://[domain]/delete-account` [confirm: a web page that says how to delete: in the app under Account, or by email to `[email]`] |
+| Account deletion URL (Google Play, required) | `https://[api domain]/support` (it has a "Deleting your account" section) [confirm: Google may want a page about deletion alone] |
 | Review notes (App Store) | Sign in with a password: on the sign-in screen tap "Sign in with password" and use a review account made beforehand, e.g. `091 000 000` / a long password [confirm: create it on the production server and put the number and password here]. Telegram codes are the other way in. |
 
 Screenshots: `store/screens/ios/` (1320×2868, App Store 6.9") and `store/screens/android/` (1080×1920,
@@ -302,7 +302,7 @@ Tracking: **No** (no data is used for tracking, no third-party ads or data broke
 | Identifiers › User ID (account id) | Yes | Yes | No | App Functionality |
 | Identifiers › Device ID (Expo push token) | Yes | Yes | No | App Functionality |
 | Financial Info › Payment Info | **No** (the provider's page collects card data; Apple does not count data the provider collects) | | | |
-| Diagnostics › Crash Data, Other Diagnostic Data | No while the build has no `EXPO_PUBLIC_SENTRY_DSN` (B9). With it: **Yes** | No (no user id is sent; personal data is scrubbed) | No | App Functionality, Analytics |
+| Diagnostics › Crash Data, Other Diagnostic Data | **Yes** in builds with the guided selfie check: the Google ML Kit face detector reports technical diagnostics (device model, OS, app id, latency, errors; no images) to Google, see `docs/face-capture.md`. Sentry crash data is added once the build has `EXPO_PUBLIC_SENTRY_DSN` (B9) | No (no user id is sent; personal data is scrubbed) | No | App Functionality, Analytics |
 | Usage Data, Contacts, Browsing, Search, Health, Sensitive Info | No | | | |
 
 Other App Store items:
@@ -336,7 +336,7 @@ General answers:
 | App activity › Other user-generated content (notes, ratings) | Yes | No | Optional | App functionality |
 | Financial info › Purchase history | Yes | No | Required | App functionality |
 | Financial info › Payment info | No (the provider's page) | | | |
-| App info and performance (crash logs, diagnostics) | No while the build has no `EXPO_PUBLIC_SENTRY_DSN` (B9). With it: Crash logs and Diagnostics **Yes** | No (Sentry is a service provider) | Required | Analytics (app stability) |
+| App info and performance (crash logs, diagnostics) | Diagnostics **Yes** in builds with the guided selfie check (ML Kit reports technical diagnostics to Google; `docs/face-capture.md`). Crash logs **Yes** once the build has `EXPO_PUBLIC_SENTRY_DSN` (B9) | No (Sentry and Google ML Kit act as service providers) | Required | Analytics (app stability) |
 | Device or other IDs (Expo push token) | Yes | No (Expo, Apple and Google deliver it as service providers) | Optional (only if notifications are allowed) | App functionality |
 | Messages, Contacts, Calendar, Health, Web browsing, Audio, Files | No | | | |
 

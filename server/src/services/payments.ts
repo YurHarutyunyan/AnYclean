@@ -175,6 +175,26 @@ export async function refreshPayment(db: DB, provider: PaymentProvider, orderId:
   return now;
 }
 
+/** One provider call in a sweep gives up after this long, so a hanging bank can't hold up the other orders for good. */
+const PROVIDER_TIMEOUT_MS = 8000;
+
+/** The provider with each status and cancel call failing after `ms` (the abandoned call is left to finish by itself). */
+function withTimeouts(provider: PaymentProvider, ms: number): PaymentProvider {
+  const limited = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
+    (...args: A) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Payment provider call timed out after ${ms} ms`)), ms);
+      });
+      return Promise.race([fn(...args), timeout]).finally(() => clearTimeout(timer));
+    };
+  return {
+    ...provider,
+    status: limited(provider.status),
+    cancel: provider.cancel && limited(provider.cancel),
+  };
+}
+
 /** A payment that failed on an order cancelled less than this long ago is still rechecked: it may settle late. */
 const FAILED_RECHECK_HOURS = 48;
 
@@ -185,7 +205,13 @@ const FAILED_RECHECK_HOURS = 48;
  * page can't be paid later. Failed payments of recently cancelled orders are rechecked too (a bank can settle late).
  * One order failing doesn't stop the rest; the first error is thrown at the end.
  */
-export async function sweepPayments(db: DB, provider: PaymentProvider, now = Date.now()) {
+export async function sweepPayments(
+  db: DB,
+  rawProvider: PaymentProvider,
+  now = Date.now(),
+  timeoutMs = PROVIDER_TIMEOUT_MS,
+) {
+  const provider = withTimeouts(rawProvider, timeoutMs);
   const recent = new Date(now - FAILED_RECHECK_HOURS * 3_600_000).toISOString();
   const open = db
     .prepare(
@@ -221,7 +247,8 @@ async function closeIfCancelled(db: DB, provider: PaymentProvider, orderId: numb
  * Right after orders were cancelled by the server: a payment page still open for them is checked and closed now,
  * not on the next sweep, so it can't be paid in between. Failures are left to the next sweep.
  */
-export async function closePayments(db: DB, provider: PaymentProvider, orderIds: number[]) {
+export async function closePayments(db: DB, rawProvider: PaymentProvider, orderIds: number[]) {
+  const provider = withTimeouts(rawProvider, PROVIDER_TIMEOUT_MS);
   for (const id of orderIds) {
     if (!row(db, id).payment_id) continue;
     try {

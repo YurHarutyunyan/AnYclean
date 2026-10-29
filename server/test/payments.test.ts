@@ -6,7 +6,7 @@ import { hashToken, openDb, type DB } from '../src/db';
 import { scheduler } from '../src/scheduler';
 import { setStatus } from '../src/services/orders';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
-import { isAllowedReturnUrl, startPayment, testProvider, type TestProvider } from '../src/services/payments';
+import { isAllowedReturnUrl, startPayment, sweepPayments, testProvider, type TestProvider } from '../src/services/payments';
 
 let db: DB;
 let provider: TestProvider;
@@ -270,6 +270,19 @@ describe('sweeping open payments', () => {
     (provider.get(paymentId) as { status: string }).status = 'paid';
     await sweep();
     assert.equal(state(json.id).payment_status, 'failed');
+  });
+
+  it('gives up on a provider call that hangs, and still checks the other orders', async () => {
+    const first = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const second = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const hungId = await payUrl(first.json.id);
+    provider.complete(await payUrl(second.json.id), true);
+    const hanging = {
+      ...provider,
+      status: (id: string) => (id === hungId ? new Promise<never>(() => {}) : provider.status(id)),
+    };
+    await assert.rejects(sweepPayments(db, hanging, Date.now(), 50), /timed out/);
+    assert.equal(state(second.json.id).payment_status, 'paid');
   });
 
   it('keeps going and reports when the provider fails for one order', async () => {

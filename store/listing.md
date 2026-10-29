@@ -1,4 +1,4 @@
-# Havaqarar store listings (App Store and Google Play)
+# Maven store listings (App Store and Google Play)
 
 Texts for App Store Connect and the Google Play Console in Armenian (primary), Russian and English.
 Everything here describes what the app does today. **[confirm]** marks a fact the owner must check
@@ -116,7 +116,7 @@ Google Play phone), `hy-1…5.png` and `en-1…5.png`. How to redo them: start `
 
 ## Русский (ru)
 
-**App name** (≤30): `Havaqarar — уборка квартир`
+**App name** (≤30): `Maven — уборка квартир`
 
 **iOS subtitle** (≤30): `Клининг в Ереване`
 
@@ -126,7 +126,7 @@ Google Play phone), `hy-1…5.png` and `en-1…5.png`. How to redo them: start `
 **Full description** (≤4000):
 
 ```
-Havaqarar — сервис уборки квартир в Ереване. Заказ занимает минуту, цену вы видите сразу, а платите после уборки.
+Maven — сервис уборки квартир в Ереване. Заказ занимает минуту, цену вы видите сразу, а платите после уборки.
 
 КАК ЭТО РАБОТАЕТ
 1. Отметьте дом на карте и укажите адрес.
@@ -177,7 +177,7 @@ Havaqarar — сервис уборки квартир в Ереване. Зак
 
 ## English (en)
 
-**App name** (≤30): `Havaqarar: Home Cleaning`
+**App name** (≤30): `Maven: Home Cleaning`
 
 **iOS subtitle** (≤30): `Home cleaning in Yerevan`
 
@@ -187,7 +187,7 @@ Havaqarar — сервис уборки квартир в Ереване. Зак
 **Full description** (≤4000):
 
 ```
-Havaqarar is a home-cleaning service in Yerevan. Booking takes a minute, you see the price up front, and you pay after the cleaning.
+Maven is a home-cleaning service in Yerevan. Booking takes a minute, you see the price up front, and you pay after the cleaning.
 
 HOW IT WORKS
 1. Pin your building on the map and add the address.
@@ -261,7 +261,7 @@ background location, card numbers.
 
 ### What the app collects
 
-| Data | Where in the code | Why | Linked to the user | Shared outside Havaqarar |
+| Data | Where in the code | Why | Linked to the user | Shared outside Maven |
 |---|---|---|---|---|
 | Phone number | `users.phone`, `/auth/code` | Sign-in, contact about the order | Yes | Telegram (delivers the code). Dispatchers see it in `/admin`; the cleaner SMS does not include it |
 | Name | `users.name` | So the cleaner knows who to ask for | Yes | Dispatchers only; the cleaner SMS does not include it today |
@@ -319,8 +319,8 @@ General answers:
 - Do you provide a way for users to request that their data be deleted? **Yes**: in the app, and the
   account deletion URL above (Google requires a web link too).
 - Shared data: transfers to service providers that act on your behalf (Telegram for the code, the payment
-  provider, the SMS provider, cleaners working for Havaqarar) do **not** count as "sharing" in Google's form.
-  If cleaners are independent businesses rather than Havaqarar's staff or contractors, mark Name, Address and
+  provider, the SMS provider, cleaners working for Maven) do **not** count as "sharing" in Google's form.
+  If cleaners are independent businesses rather than Maven's staff or contractors, mark Name, Address and
   Location as **shared** for App functionality [confirm].
 
 | Google data type | Collected | Shared | Optional | Purposes |

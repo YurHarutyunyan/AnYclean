@@ -113,7 +113,7 @@ describe("a cleaner's jobs in the app", () => {
     assert.deepEqual(kinds, [{ kind: 'by_cleaner' }]);
 
     await pushIdle(db);
-    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Havaqarar', 'New job']);
+    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Maven', 'New job']);
     assert.deepEqual(titles(CLIENT_PHONE), ['Cleaner assigned', 'Your cleaner is on the way', 'Cleaning has started', 'Please check the result']);
     assert.equal(push.sent.find((m) => m.to === CLEANER_PHONE && m.title === 'New job')!.data.url, '/cleaner');
   });
@@ -130,7 +130,7 @@ describe("a cleaner's jobs in the app", () => {
     assert.equal((await call('GET', `/orders/${first}`, client)).json.status, 'searching');
     await call('POST', `/orders/${first}/cancel`, client);
     await pushIdle(db);
-    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Havaqarar', 'New job']);
+    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Maven', 'New job']);
   });
 
   it('hears when the dispatcher gives her job to someone else', async () => {
@@ -141,7 +141,7 @@ describe("a cleaner's jobs in the app", () => {
     assignCleaner(db, id, anna.id);
     assignCleaner(db, id, mariam.id);
     await pushIdle(db);
-    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Havaqarar', 'New job', 'Job taken off your list']);
+    assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Maven', 'New job', 'Job taken off your list']);
   });
 
   it("going on the way confirms the job", async () => {

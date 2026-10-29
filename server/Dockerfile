@@ -1,4 +1,4 @@
-# Havaqarar API and dispatcher panel. Build from the repository root (the server imports ../shared):
+# Maven API and dispatcher panel. Build from the repository root (the server imports ../shared):
 #   docker build -f server/Dockerfile -t havaqarar-api .
 # deploy/docker-compose.yml does this for you.
 

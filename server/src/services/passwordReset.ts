@@ -26,16 +26,16 @@ const seconds = (now: Date) => Math.floor(now.getTime() / 1000);
 
 const MAIL = {
   en: (code: string) => ({
-    subject: 'Your Havaqarar password reset code',
-    text: `Your code to reset your Havaqarar password: ${code}\n\nIt works for 15 minutes. If you didn't ask for it, ignore this email: your password stays as it is.`,
+    subject: 'Your Maven password reset code',
+    text: `Your code to reset your Maven password: ${code}\n\nIt works for 15 minutes. If you didn't ask for it, ignore this email: your password stays as it is.`,
   }),
   ru: (code: string) => ({
-    subject: 'Код для сброса пароля Havaqarar',
-    text: `Ваш код для сброса пароля Havaqarar: ${code}\n\nОн действует 15 минут. Если вы его не запрашивали, просто проигнорируйте письмо: пароль останется прежним.`,
+    subject: 'Код для сброса пароля Maven',
+    text: `Ваш код для сброса пароля Maven: ${code}\n\nОн действует 15 минут. Если вы его не запрашивали, просто проигнорируйте письмо: пароль останется прежним.`,
   }),
   hy: (code: string) => ({
-    subject: 'Havaqarar-ի գաղտնաբառի վերականգնման կոդը',
-    text: `Havaqarar-ի գաղտնաբառը վերականգնելու ձեր կոդը՝ ${code}\n\nԱյն գործում է 15 րոպե։ Եթե դուք չեք խնդրել, պարզապես անտեսեք նամակը․ գաղտնաբառը կմնա նույնը։`,
+    subject: 'Maven-ի գաղտնաբառի վերականգնման կոդը',
+    text: `Maven-ի գաղտնաբառը վերականգնելու ձեր կոդը՝ ${code}\n\nԱյն գործում է 15 րոպե։ Եթե դուք չեք խնդրել, պարզապես անտեսեք նամակը․ գաղտնաբառը կմնա նույնը։`,
   }),
 };
 export type MailLanguage = keyof typeof MAIL;

@@ -136,7 +136,7 @@ export async function startPayment(
     const { paymentId, url } = await provider.create({
       orderId,
       amount: r.total,
-      description: `Havaqarar cleaning #${orderId}`,
+      description: `Maven cleaning #${orderId}`,
       returnBase,
       // A crash between create and the save below leaves the attempt number unchanged, so the retry's key is the same.
       idempotencyKey: `order-${orderId}-${r.payment_attempts + 1}`,

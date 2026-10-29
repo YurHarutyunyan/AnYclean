@@ -49,7 +49,7 @@ describe('forgot password', () => {
     assert.equal(res.status, 200);
     assert.equal(mails.length, 1);
     assert.equal(mails[0].to, 'anna@example.com');
-    assert.match(mails[0].subject, /Havaqarar/);
+    assert.match(mails[0].subject, /Maven/);
 
     const done = await reset(lastCode());
     assert.equal(done.status, 200);

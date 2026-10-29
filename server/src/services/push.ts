@@ -341,7 +341,7 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: (a) => `Պատվեր #${a.id}՝ նոր ժամը ${a.date ? `${a.date}, ${a.time}` : 'հնարավորինս շուտ'}։ Խնդրում ենք նորից հաստատել։`,
     },
     application_approved: {
-      title: 'Բարի գալուստ Havaqarar',
+      title: 'Բարի գալուստ Maven',
       body: () => 'Ձեր հայտը հաստատված է։ Ավելացրեք ձեր ազատ ժամերը, և մենք աշխատանք կուղարկենք։',
     },
     application_rejected: { title: 'Ձեր հայտի մասին', body: () => 'Այս անգամ չենք կարող ընդունել ձեր հայտը։' },
@@ -371,7 +371,7 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: (a) => `Заказ №${a.id}: новое время ${a.date ? `${a.date} в ${a.time}` : 'как можно скорее'}. Подтвердите ещё раз.`,
     },
     application_approved: {
-      title: 'Добро пожаловать в Havaqarar',
+      title: 'Добро пожаловать в Maven',
       body: () => 'Ваша заявка одобрена. Добавьте своё свободное время, и мы будем присылать вам работу.',
     },
     application_rejected: { title: 'О вашей заявке', body: () => 'К сожалению, сейчас мы не можем принять вашу заявку.' },
@@ -401,7 +401,7 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: (a) => `Order #${a.id}: new time ${a.date ? `${a.date} at ${a.time}` : 'as soon as possible'}. Please confirm again.`,
     },
     application_approved: {
-      title: 'Welcome to Havaqarar',
+      title: 'Welcome to Maven',
       body: () => 'Your application is approved. Add your free time and we will send you jobs.',
     },
     application_rejected: { title: 'About your application', body: () => "We can't take your application this time." },

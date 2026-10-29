@@ -11,7 +11,7 @@ export const terms: Record<'en' | 'hy' | 'ru', LegalDoc> = {
       ['h', 'About these terms'],
       [
         'p',
-        'These terms are an agreement between you and [legal name, tax ID, address] ("Havaqarar", "we") about home cleaning ordered in the Havaqarar app. By signing in you accept them.',
+        'These terms are an agreement between you and [legal name, tax ID, address] ("Maven", "we") about home cleaning ordered in the Maven app. By signing in you accept them.',
       ],
       ['h', 'Your account'],
       [
@@ -227,7 +227,7 @@ export const terms: Record<'en' | 'hy' | 'ru', LegalDoc> = {
       ['h', 'Об этих условиях'],
       [
         'p',
-        'Эти условия — соглашение между вами и [юридическое название, ИНН, адрес] («Havaqarar», «мы») об уборке квартиры, заказанной в приложении Havaqarar. Входя в приложение, вы их принимаете.',
+        'Эти условия — соглашение между вами и [юридическое название, ИНН, адрес] («Maven», «мы») об уборке квартиры, заказанной в приложении Maven. Входя в приложение, вы их принимаете.',
       ],
       ['h', 'Ваш аккаунт'],
       [

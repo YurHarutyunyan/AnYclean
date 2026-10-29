@@ -143,7 +143,7 @@ void runTick();
 
 // 0.0.0.0 so phones on the same Wi-Fi can reach it.
 const server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
-  console.log(`Havaqarar API on http://localhost:${info.port}`);
+  console.log(`Maven API on http://localhost:${info.port}`);
   console.log(
     adminPassword
       ? `Dispatcher panel: http://localhost:${info.port}/admin (first login: admin + ADMIN_PASSWORD)`

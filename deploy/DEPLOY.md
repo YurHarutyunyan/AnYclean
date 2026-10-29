@@ -1,9 +1,9 @@
-# Putting Havaqarar on a server
+# Putting Maven on a server
 
 This runs the API and the dispatcher panel on one small Linux server, with HTTPS and continuous backups.
 Three programs run side by side (Docker starts and restarts them):
 
-- **api**: the Havaqarar server and the panel at `/admin`.
+- **api**: the Maven server and the panel at `/admin`.
 - **caddy**: the front door. It gets the HTTPS certificate by itself and passes requests to the API.
 - **litestream**: copies every change of the database to cloud storage within seconds.
 
@@ -31,7 +31,7 @@ Log in (`ssh root@<server-ip>`) and run:
 
 ```bash
 curl -fsSL https://get.docker.com | sh            # installs Docker and "docker compose"
-git clone <the Havaqarar repository address> havaqarar
+git clone <the Maven repository address> havaqarar
 cd havaqarar/deploy
 cp .env.example .env
 nano .env                                        # fill it in, see below; save with Ctrl+O, exit with Ctrl+X
@@ -47,7 +47,7 @@ In `.env` fill in at least:
 | `ADMIN_PASSWORD` | switches the panel on and is the first login (`admin`), 16+ characters: run `openssl rand -hex 16` and paste the result |
 | `CLEANER_SHARE_PERCENT` | the cleaners' share of each order total on the earnings page (default 50) |
 | `TELEGRAM_GATEWAY_TOKEN` | the token from gateway.telegram.org (without it nobody can sign in) |
-| `RESEND_API_KEY`, `EMAIL_FROM` | from resend.com: an API key, and a sender such as `Havaqarar <no-reply@your-domain>` on a domain you verified there (without them nobody can reset a forgotten password) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | from resend.com: an API key, and a sender such as `Maven <no-reply@your-domain>` on a domain you verified there (without them nobody can reset a forgotten password) |
 | `YANDEX_ROUTING_API_KEY` | optional: the Distance Matrix key from the Yandex developer console, for the driving-time arrival estimate (`docs/yandex-routing.md`; without it clients see a straight-line estimate) |
 | `SUPPORT_EMAIL`, `SUPPORT_PHONE`, `SUPPORT_HOURS` | the contact details on `https://api.havaqarar.am/support` (the Support URL for the app stores); set at least an email or a phone, the server warns at startup if neither is set |
 | `LITESTREAM_*` | the bucket, endpoint and keys from step 1 |

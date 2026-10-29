@@ -126,7 +126,7 @@ describe('scrubEvent', () => {
     contexts: {
       device: { name: "Anna's iPhone", model: 'iPhone15,2', family: 'iOS' },
       os: { name: 'iOS', version: '18.0' },
-      app: { app_name: 'Havaqarar', app_version: '1.0.0' },
+      app: { app_name: 'Maven', app_version: '1.0.0' },
       react: { componentStack: '\n    at OrderScreen' },
     },
   };
@@ -160,7 +160,7 @@ describe('scrubEvent', () => {
     expect(out.tags).toEqual({ app_version: '1.0.0', language: 'hy' });
     expect(out.extra).toEqual({ orderId: 12, nested: { note2: 'call [phone]' } });
     expect(out.contexts.os).toEqual({ name: 'iOS', version: '18.0' });
-    expect(out.contexts.app).toEqual({ app_name: 'Havaqarar', app_version: '1.0.0' });
+    expect(out.contexts.app).toEqual({ app_name: 'Maven', app_version: '1.0.0' });
     expect(out.contexts.react).toEqual({ componentStack: '\n    at OrderScreen' });
   });
 

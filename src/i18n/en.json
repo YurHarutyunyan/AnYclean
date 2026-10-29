@@ -1,5 +1,5 @@
 {
-  "appName": "Havaqarar",
+  "appName": "Maven",
   "common": {
     "retry": "Try again",
     "loading": "Loading…"
@@ -434,7 +434,7 @@
   },
   "cleaner": {
     "title": "Work as a cleaner",
-    "applyTitle": "Clean with Havaqarar",
+    "applyTitle": "Clean with Maven",
     "applyText": "Tell us where you can work. We'll call you to get to know you. Then add the days and hours you're free; once approved, you get jobs in those times.",
     "about": "About you (optional)",
     "aboutHint": "Experience, languages, anything we should know.",
@@ -650,7 +650,7 @@
     "notificationBody": "The client sees where you are until you start cleaning.",
     "background": "The client sees where you are and when you will arrive, until you tap Start cleaning.",
     "foreground": "The client sees where you are only while this app is open. Allow location \"Always\" in the phone settings to share it with the phone locked.",
-    "off": "Location is off, so the client can’t see where you are and only gets an estimated time. Allow location for Havaqarar in the phone settings.",
+    "off": "Location is off, so the client can’t see where you are and only gets an estimated time. Allow location for Maven in the phone settings.",
     "eta_one": "About {{count}} min away",
     "eta_other": "About {{count}} min away",
     "onTheWay": "On the way to you",
@@ -710,7 +710,7 @@
   },
   "cleanerCard": {
     "verified": "Verified",
-    "verifiedHint": "Verified by Havaqarar: selfie and ID checked",
+    "verifiedHint": "Verified by Maven: selfie and ID checked",
     "jobs_one": "{{count}} job done",
     "jobs_other": "{{count}} jobs done",
     "since": "With us since {{month}} {{year}}",

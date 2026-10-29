@@ -58,7 +58,7 @@ function page(name: DocName, lang: Lang) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
-        <title>${doc.title} · Havaqarar</title>
+        <title>${doc.title} · Maven</title>
         ${STYLE}
       </head>
       <body>

@@ -104,6 +104,12 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
  * The history says so, and the panel flags the order (ordersNeedingManualAssignment).
  */
 export function returnToDispatch(db: DB, orderId: number, now = Date.now()) {
+  releaseJob(db, orderId, now);
+  restartDispatch(db, orderId, now);
+}
+
+/** The database part of returnToDispatch. Callers inside a transaction run restartDispatch after it commits. */
+export function releaseJob(db: DB, orderId: number, now = Date.now()) {
   db.transaction(() => {
     const r = getRow(db, orderId);
     if (r.status !== 'assigned' || r.cleaner_id === null) throw new HttpError(409, 'invalid_transition');
@@ -136,6 +142,10 @@ export function returnToDispatch(db: DB, orderId: number, now = Date.now()) {
       now,
     );
   })();
+}
+
+/** After releaseJob has committed: tells the client and offers the job to the next cleaner. */
+export function restartDispatch(db: DB, orderId: number, now = Date.now()) {
   // The client hears that she isn't coming and that a new search has started (the cleaner knows: it's her answer).
   notifyOrder(db, orderId, 'cleaner_cancelled');
   const r = getRow(db, orderId);

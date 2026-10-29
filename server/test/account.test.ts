@@ -8,7 +8,7 @@ import type { CodeSender } from '../src/services/verification';
 
 import { FREE_CANCEL_HOURS, REPEAT_CREATE_DAYS_AHEAD } from '../../shared/policy';
 import { createApp } from '../src/app';
-import { openDb } from '../src/db';
+import { hashToken, openDb } from '../src/db';
 import { DELETED_USER_PHONE } from '../src/services/account';
 import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
 import { localPhotoStorage } from '../src/services/photoStorage';
@@ -171,6 +171,31 @@ describe('account deletion', () => {
       // She is not offered it again, and she is switched off.
       assert.equal(one('SELECT active FROM cleaners WHERE id = ?', cleaner).active, 0);
       assert.equal(all("SELECT 1 FROM job_offers WHERE order_id = ? AND status = 'pending'", id).length, 0);
+    });
+
+    it('tells the client and offers the job only after the deletion is committed', async () => {
+      const { token, cleaner } = await cleanerAccount();
+      const client = await register();
+      const id = await placeOrder(client);
+      assignCleaner(db, id, cleaner);
+      const duringTransaction: boolean[] = [];
+      app = createApp(db, {
+        codeSender: sender,
+        photos: localPhotoStorage(UPLOAD_DIR),
+        push: {
+          send: async (messages) => {
+            duringTransaction.push(db.inTransaction);
+            return messages.map((_, i) => ({ status: 'ok' as const, id: `t${i}` }));
+          },
+          receipts: async () => ({}),
+        },
+      });
+      db.prepare("INSERT INTO push_tokens (token, user_id, session_hash, language) VALUES ('ExpoPushToken[c]', ?, ?, 'en')").run(
+        one("SELECT id FROM users WHERE name = 'Anna'").id,
+        hashToken(client),
+      );
+      assert.equal((await call('DELETE', '/auth/account', undefined, token)).status, 204);
+      assert.deepEqual(duringTransaction, [false]);
     });
 
     it('is refused while she is on the way or working', async () => {

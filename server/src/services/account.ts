@@ -2,7 +2,7 @@
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { dropDocuments } from './cleanerSelf';
-import { releaseStaleOffers, returnToDispatch } from './dispatch';
+import { releaseJob, releaseStaleOffers, restartDispatch } from './dispatch';
 import { markCancelled } from './orders';
 import type { PhotoStorage } from './photoStorage';
 import { deletePhotoFiles } from './photos';
@@ -33,6 +33,7 @@ function deletedUserId(db: DB): number {
  * Refuses with `active_order` while a cleaner is assigned or working.
  */
 export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage) {
+  const returned: number[] = [];
   const keys = db.transaction(() => {
     const { n } = db
       .prepare(
@@ -87,13 +88,19 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
         `SELECT id FROM orders WHERE status = 'assigned' AND cleaner_id IN (SELECT id FROM cleaners WHERE user_id = ?)`,
       )
       .all(userId) as { id: number }[];
-    for (const { id } of jobs) returnToDispatch(db, id);
-    releaseStaleOffers(db);
+    for (const { id } of jobs) {
+      releaseJob(db, id);
+      returned.push(id);
+    }
     db.prepare('DELETE FROM push_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);
     return [...paths.map((p) => p.storage_key), ...documents];
   })();
+
+  // Pushes and new offers go after the commit: they must not announce changes that could still be rolled back.
+  for (const id of returned) restartDispatch(db, id);
+  releaseStaleOffers(db);
 
   // Files go after the rows, so a failed delete never leaves rows pointing at missing files
   // (a file that fails to delete is removed by the daily cleanup).

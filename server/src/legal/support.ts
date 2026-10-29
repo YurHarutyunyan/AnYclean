@@ -161,7 +161,12 @@ export function renderSupport(lang: Lang) {
           <nav>
             ${LEGAL_LANGUAGES.map(
               (l) =>
-                html`<a href="/support?lang=${l}" class="${l === lang ? 'on' : ''}" hreflang="${l}"
+                html`<a
+                  href="/support?lang=${l}"
+                  class="${l === lang ? 'on' : ''}"
+                  hreflang="${l}"
+                  lang="${l}"
+                  aria-current="${l === lang ? 'page' : 'false'}"
                   >${LANGUAGE_NAMES[l]}</a
                 >`,
             )}

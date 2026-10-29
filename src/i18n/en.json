@@ -66,7 +66,7 @@
     "fromPrice": "from {{price}}",
     "current": "Current order",
     "past": "Past orders",
-    "showMore": "Show more"
+    "showOlder": "Show older orders"
   },
   "photos": {
     "title": "Photos (optional)",

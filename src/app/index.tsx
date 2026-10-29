@@ -13,38 +13,20 @@ import { Text } from '@/components/Text';
 import { SectionTitle } from '@/components/ui';
 import { BASE_PRICES, formatAMD } from '@shared/pricing';
 import { isFinal, type OrderSummary } from '@shared/types';
-import { api } from '@/lib/api';
 import { isOffline } from '@/lib/errorMessage';
 import { formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
+import { useOrderList } from '@/lib/useOrderList';
 import { useAuth } from '@/store/authStore';
 import { colors, continuous, font, fonts, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
 
 const HOW_IT_WORKS = ['home.how1', 'home.how2', 'home.how3'];
 const FROM_PRICE = Math.min(...Object.values(BASE_PRICES));
-/** Past orders shown at first, and added by each "Show more" (the list can grow for years). */
-const PAST_PAGE = 5;
 
 export default function Home() {
   const { t } = useTranslation();
   const user = useAuth((s) => s.user);
-  const [orders, setOrders] = useState<OrderSummary[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(false);
+  const { orders, hasMore, error, loading, load, moreError, loadingMore, loadMore } = useOrderList();
   const [refreshing, setRefreshing] = useState(false);
-  const [pastShown, setPastShown] = useState(PAST_PAGE);
-
-  // On failure the last loaded list stays on screen.
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setOrders(await api.listOrders());
-      setError(null);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
   // Refresh whenever the screen comes back into view (e.g. after placing an order).
   useFocusEffect(
@@ -62,8 +44,6 @@ export default function Home() {
   // The server sends newest first.
   const active = orders?.filter((o) => !isFinal(o.status)) ?? [];
   const past = orders?.filter((o) => isFinal(o.status)) ?? [];
-
-  const pastVisible = past.slice(0, pastShown);
 
   // The list is virtualised: everything above the past orders is the header, what follows them the footer.
   const header = (
@@ -123,8 +103,16 @@ export default function Home() {
 
   const footer = (
     <View style={styles.footer}>
-      {past.length > pastShown ? (
-        <Button label={t('home.showMore')} variant="secondary" onPress={() => setPastShown((n) => n + PAST_PAGE * 2)} />
+      {moreError ? (
+        <Notice
+          tone="quiet"
+          text={isOffline(moreError) ? t('states.staleOffline') : t('states.stale')}
+          icon={isOffline(moreError) ? 'offline' : 'warning'}
+          action={{ label: t('common.retry'), onPress: loadMore, loading: loadingMore }}
+        />
+      ) : null}
+      {hasMore ? (
+        <Button label={t('home.showOlder')} variant="secondary" loading={loadingMore} onPress={loadMore} />
       ) : null}
       <View style={styles.section}>
         <SectionTitle>{t('home.howItWorks')}</SectionTitle>
@@ -146,10 +134,10 @@ export default function Home() {
     // No navigation bar on this screen, so the safe area is handled here (works on Android too).
     <SafeAreaView style={styles.flex} edges={['top']}>
       <FlatList
-        data={pastVisible}
+        data={past}
         keyExtractor={(o) => String(o.id)}
         renderItem={({ item, index }) => (
-          <PastOrder order={item} first={index === 0} last={index === pastVisible.length - 1} />
+          <PastOrder order={item} first={index === 0} last={index === past.length - 1} />
         )}
         ListHeaderComponent={header}
         ListFooterComponent={footer}

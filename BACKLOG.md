@@ -202,7 +202,7 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | G3 | Store session tokens hashed, without signing anyone out | security | done |
 | G4 | Hardening round: password and panel-login guesses counted before the slow check, IPv6 /64 counted as one client, unknown emails count too, 10-15 s timeouts on Telegram/Resend/Expo, photo signatures and webhook secret kept out of the request log, upload magic-byte check, graceful shutdown, loud startup warnings (`PAYMENTS=test`, `SHOW_CODES=1`, missing `TRUST_PROXY`) | security | done |
 | G5 | `POST /orders` idempotency key (server) and `GET /orders?limit&before` paging with `X-Has-More` (server). The app sends the key already | developer | done (server) |
-| G6 | App adopts the order-list paging (`/orders?limit=20`, "Show older" by `before`); today the app loads the whole list and only the home screen hides old orders | developer | todo |
+| G6 | App adopts the order-list paging (`/orders?limit=20`, "Show older" by `before`); today the app loads the whole list and only the home screen hides old orders | developer | done |
 | G7 | Panel login lockout per user: today 10 wrong passwords block the client address for 15 minutes, a spread-out guess at one login is not stopped | security | todo (owner: decide) |
 | G8 | Backups: `restore.sh` puts the original database back if a restore fails and has `--dry-run`; the photo backup refuses an empty source over a non-empty backup and caps deletions per run | developer | done |
 

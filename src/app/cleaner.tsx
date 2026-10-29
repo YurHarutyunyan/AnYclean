@@ -6,7 +6,8 @@ import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { District } from '@shared/districts';
-import type { CleanerSelf } from '@shared/types';
+import { ABOUT_MAX, type CleanerSelf } from '@shared/types';
+import { AboutEditor } from '@/components/AboutEditor';
 import { AreaPicker } from '@/components/AreaPicker';
 import { Button } from '@/components/Button';
 import { CleanerJobs } from '@/components/CleanerJobs';
@@ -109,7 +110,7 @@ function Apply({ rejected, onApplied }: { rejected: boolean; onApplied: (c: Clea
         value={about}
         onChangeText={setAbout}
         multiline
-        maxLength={1000}
+        maxLength={ABOUT_MAX}
       />
 
       <View style={styles.submit}>
@@ -230,6 +231,8 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
         }}
         onRemove={async (id) => onChange((await api.removeFreePeriod(id)).cleaner)}
       />
+
+      <AboutEditor cleaner={cleaner} onChange={onChange} />
 
       <AreaPicker
         value={districts}

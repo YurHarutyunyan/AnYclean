@@ -269,3 +269,4 @@ camera steps on a development build (Expo Go can't be used for the store build a
    **D1+D2** real slots and Yerevan time · **G1–G3** security · **B4+B5** store config and icon · **B8** tunnel restart.
 2. Next: E1 push, F1–F5 panel, D3–D4, E2, B2–B3, B6.
 3. As soon as the owner delivers accounts: A1–A6, B7.
+| H34 | Trusted cleaner card for the client: Verified badge (approved with selfie + ID on file), jobs done, with us since month/year, her short bio (140 chars shown, 200 saved via `PUT /cleaner/about`, editor with counter on her screen), on the order screen in every state; additive fields, no phone/pin/documents added | developer | done |

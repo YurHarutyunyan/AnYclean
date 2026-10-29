@@ -7,6 +7,7 @@ import { DISTRICTS, isInArmenia } from '../../../shared/districts';
 import { parseGuide } from '../../../shared/guided';
 import { KIT_ITEMS } from '../../../shared/kit';
 import {
+  ABOUT_MAX,
   CLEANER_DOCUMENTS,
   CLEANER_JOB_STEPS,
   type CleanerDocument,
@@ -36,6 +37,7 @@ import {
   getOwnCleaner,
   removeFreePeriod,
   setOwnDistricts,
+  setOwnAbout,
   setOwnHome,
   saveOwnDocument,
   setOwnDuty,
@@ -70,6 +72,10 @@ export const cleanerRoutes = () => {
     .put('/home', async (c) => {
       const body = home.parse(await c.req.json());
       return c.json({ cleaner: setOwnHome(c.var.db, c.var.user.id, body) });
+    })
+    .put('/about', async (c) => {
+      const body = z.object({ about: z.string().trim().max(ABOUT_MAX) }).parse(await c.req.json());
+      return c.json({ cleaner: setOwnAbout(c.var.db, c.var.user.id, body.about) });
     })
     .put('/districts', async (c) => {
       const body = z.object({ districts }).parse(await c.req.json());

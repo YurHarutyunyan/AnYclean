@@ -466,7 +466,12 @@
     "homeRequired": "Set where you start from on the map.",
     "homeNeeded": "Set this to get job offers.",
     "draftTitle": "Almost done: send your application",
-    "draftText": "Your details are saved. Take a selfie and a photo of your ID, then send the application. We only see it once you send it."
+    "draftText": "Your details are saved. Take a selfie and a photo of your ID, then send the application. We only see it once you send it.",
+    "aboutTitle": "About you, shown to clients",
+    "aboutEditHint": "Clients see the first {{count}} characters on your card.",
+    "aboutCounter": "{{count}} of {{max}} characters",
+    "aboutSave": "Save",
+    "aboutSaved": "Saved."
   },
   "verify": {
     "title": "Verification",
@@ -673,5 +678,26 @@
     "upheldTitle": "We agree with you",
     "upheldText": "The operator found your report justified.",
     "resolvedTitle": "Our answer"
+  },
+  "cleanerCard": {
+    "verified": "Verified",
+    "verifiedHint": "Verified by Havaqarar: selfie and ID checked",
+    "jobs_one": "{{count}} job done",
+    "jobs_other": "{{count}} jobs done",
+    "since": "With us since {{month}} {{year}}",
+    "months": {
+      "1": "January",
+      "2": "February",
+      "3": "March",
+      "4": "April",
+      "5": "May",
+      "6": "June",
+      "7": "July",
+      "8": "August",
+      "9": "September",
+      "10": "October",
+      "11": "November",
+      "12": "December"
+    }
   }
 }

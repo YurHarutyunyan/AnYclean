@@ -375,6 +375,8 @@ describe('the dispatcher settles a report', () => {
 describe('the migration on an existing database', () => {
   it('adds the quality columns and counts jobs done before as confirmed', () => {
     const old = openDb(':memory:');
+    // Without the favourites migration, which comes after the one under test.
+    old.exec('DROP TABLE favourite_cleaners; ALTER TABLE orders DROP COLUMN preferred_cleaner_id');
     old.exec('DROP INDEX orders_client_confirmation; DROP TABLE order_work_photos');
     for (const c of [
       'client_confirmation',
@@ -391,7 +393,7 @@ describe('the migration on an existing database', () => {
       old.exec(`ALTER TABLE orders DROP COLUMN ${c}`);
     }
     const latest = old.pragma('user_version', { simple: true }) as number;
-    old.pragma(`user_version = ${latest - 1}`);
+    old.pragma(`user_version = ${latest - 2}`);
     old.prepare("INSERT INTO users (id, name, phone, password_hash) VALUES (1, 'A', '+37491111111', '')").run();
     const insert = old.prepare(
       `INSERT INTO orders (client_id, address, apartment_size, hours, deep, windows, weekend_surcharge, total, status)

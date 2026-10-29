@@ -146,15 +146,20 @@ export type SlotQuery = {
   district: District | null;
   /** An order being moved: it doesn't hold a cleaner against itself. */
   exclude?: number;
+  /** A favourite cleaner: only the times she herself is free (the flat travel gap, as no address is picked yet). */
+  preferred?: number;
 };
 
 /** The day's start times; a slot is available when it isn't too soon and a cleaner is free for the whole job. */
 export function freeSlots(db: DB, q: SlotQuery, now = new Date()): { time: string; available: boolean }[] {
   const hasCleaner = capacityChecker(db, { exclude: q.exclude });
   const ms = estimatedHours(q.size, q.addons) * 3_600_000;
+  const preferredFree = (start: number) =>
+    cleanerIsFree(db, q.preferred!, { start, end: start + ms, district: q.district, exclude: q.exclude });
   return TIME_SLOTS.map((time) => {
     const start = Date.parse(slotToISO(q.date, time));
-    const available = !isTooSoon(q.date, time, now) && (!hasCleaner || hasCleaner(start, start + ms, q.district));
+    const fits = q.preferred ? preferredFree(start) : !hasCleaner || hasCleaner(start, start + ms, q.district);
+    const available = !isTooSoon(q.date, time, now) && fits;
     return { time, available };
   });
 }

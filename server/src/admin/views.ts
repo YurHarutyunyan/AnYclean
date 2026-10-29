@@ -462,6 +462,7 @@ function offersCard(o: DispatchOrder, offers: OfferHistory[]): Html {
   const waiting = offers.some((f) => f.status === 'pending');
   return html`<div class="card">
     <h2 style="margin-top:0">Automatic offers</h2>
+    ${o.preferredCleaner ? html`<p>Preferred: <b>${o.preferredCleaner}</b> (offered first)</p>` : ''}
     ${
       !o.location
         ? html`<p class="muted">No map pin, so nobody is asked automatically. Assign by hand.</p>`

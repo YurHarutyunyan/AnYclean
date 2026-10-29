@@ -271,3 +271,4 @@ camera steps on a development build (Expo Go can't be used for the store build a
 2. Next: E1 push, F1–F5 panel, D3–D4, E2, B2–B3, B6.
 3. As soon as the owner delivers accounts: A1–A6, B7.
 | H34 | Trusted cleaner card for the client: Verified badge (approved with selfie + ID on file), jobs done, with us since month/year, her short bio (140 chars shown, 200 saved via `PUT /cleaner/about`, editor with counter on her screen), on the order screen in every state; additive fields, no phone/pin/documents added | developer | done |
+| H35 | Same cleaner again: heart on a done job (up to 5 favourites, cleaner sees only a count), "Prefer" chips on the order form (Book again preselects), preferred cleaner offered first ignoring the radius, slots for her, panel note | developer, ui-ux | done |

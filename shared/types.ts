@@ -76,6 +76,8 @@ export type FreePeriod = { id: number; date: string; from: number; to: number };
  */
 export type CleanerSelf = {
   status: CleanerStatus;
+  /** How many clients have her as a favourite (a count only; she never sees who). Absent in older servers. */
+  favouritedBy?: number;
   /** False while the application is a draft: details saved, but the selfie and ID front aren't sent in yet. */
   submitted: boolean;
   active: boolean;
@@ -293,6 +295,8 @@ export type OrderDetail = OrderSummary & {
   eta?: OrderEta | null;
   /** Automatic dispatch found nobody free; a dispatcher is looking for a cleaner by hand. */
   searchingManually: boolean;
+  /** The favourite cleaner the client asked for, if any. */
+  preferredCleanerId?: number | null;
   /** Once done: the client's check of the result (null before). Absent in older servers. */
   clientConfirmation?: ClientConfirmation | null;
   /** When a pending check ends by itself. */
@@ -337,7 +341,15 @@ export type CreateOrderBody = {
   paymentMethod: PaymentMethod;
   /** Book the same cleaning again every 7 or 14 days (needs a scheduled time). */
   repeatEvery?: RepeatEvery | null;
+  /** One of the client's favourites, offered the job first (dispatch goes on without her if she can't). */
+  preferredCleanerId?: number | null;
 };
+
+/** A client can keep this many favourite cleaners. */
+export const FAVOURITES_MAX = 5;
+
+/** A favourite cleaner as the client's list shows her: only what the order's cleaner card already shows. */
+export type FavouriteCleaner = { id: number; name: string; rating: number };
 
 /** POST /orders/:id/reschedule */
 export type RescheduleBody = { scheduledAt: string };

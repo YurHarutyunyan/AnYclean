@@ -359,6 +359,22 @@ the ID front on file (panel-added cleaners without documents are not); `jobsDone
 characters (whole words, then `…`), plain text. No home pin, documents, last name or user data. She edits the bio
 with `PUT /cleaner/about` `{ about }` (trimmed, at most 200 characters, else 400; `not_cleaner` if she never applied).
 
+### Same cleaner again (favourites)
+
+After a job is `done` the client can keep the cleaner as a favourite: `GET /favourites` -> `{ favourites: [{ id, name,
+rating }] }` (nothing more than the order's cleaner card shows), `PUT /favourites/:cleanerId` (only a cleaner who has a
+`done` order for this client, else 404; adding twice is fine; at most 5, else 409 `favourites_full`) and
+`DELETE /favourites/:cleanerId` answer with the new list. The cleaner never learns who: `GET /cleaner` carries only
+`favouritedBy`, a count ("3 clients asked for you"). `POST /orders` takes `preferredCleanerId` (one of the client's
+favourites, else 400 `not_favourite`; stored in `orders.preferred_cleaner_id`). In `offerNext` the preferred cleaner is
+asked FIRST when she is approved, active, on duty, has a home pin, isn't already asked this round and is free for the
+whole job (free time, district, travel gap, no open offer); the 3/6/12/25 km radius is ignored for her. The timeout is
+the normal one (2 min as soon as possible, 15 min booked), and her push says "A client asked for you"
+(`job_offer_preferred`). If she declines, doesn't answer or isn't free, the normal search goes on and the order is
+never blocked. `GET /slots?...&preferred=<id>` lists only the times she is free (flat 30-minute gap, no address yet; a
+non-favourite is 400); the app adds "or let anyone come", which asks for the plain list. The panel's order page says
+"Preferred: Anna (offered first)". Migration: table `favourite_cleaners` and `orders.preferred_cleaner_id`.
+
 ## Payments
 
 `PAYMENTS=test` (on in `npm run dev`) enables card payment with a test page that charges nothing. A real provider

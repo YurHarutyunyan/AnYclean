@@ -6,6 +6,7 @@ import { DISTRICTS } from '../../../shared/districts';
 import { APARTMENT_SIZES, estimatedHours } from '../../../shared/pricing';
 import type { SlotsResponse } from '../../../shared/types';
 import { type AppEnv, requireUser } from '../auth';
+import { assertFavourite } from '../services/favourites';
 import { getClientRow } from '../services/orders';
 import { freeSlots } from '../services/slots';
 
@@ -27,10 +28,12 @@ const querySchema = z.object({
     .transform((v) => v || null),
   // The client's order being moved: it doesn't hold a cleaner against itself.
   exclude: z.coerce.number().int().positive().optional(),
+  // One of the client's favourites: only the times she is free.
+  preferred: z.coerce.number().int().positive().optional(),
 });
 
 /**
- * GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron[&exclude=<orderId>]: the day's start times
+ * GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron[&exclude=<orderId>][&preferred=<favouriteCleanerId>]: the day's start times
  * and which are free.
  */
 export const slotRoutes = () =>
@@ -39,9 +42,10 @@ export const slotRoutes = () =>
     const addons = { deep: q.deep, windows: q.windows };
     // Only the client's own order can be left out (others' orders answer not_found).
     if (q.exclude) getClientRow(c.var.db, c.var.user.id, q.exclude);
+    if (q.preferred) assertFavourite(c.var.db, c.var.user.id, q.preferred);
     return c.json({
       date: q.date,
       hours: estimatedHours(q.size, addons),
-      slots: freeSlots(c.var.db, { date: q.date, size: q.size, addons, district: q.district, exclude: q.exclude }),
+      slots: freeSlots(c.var.db, { date: q.date, size: q.size, addons, district: q.district, exclude: q.exclude, preferred: q.preferred }),
     } satisfies SlotsResponse);
   });

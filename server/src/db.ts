@@ -402,6 +402,17 @@ ALTER TABLE orders ADD COLUMN resolved_at TEXT;
 UPDATE orders SET client_confirmation = 'confirmed' WHERE status = 'done';
 CREATE INDEX orders_client_confirmation ON orders(client_confirmation) WHERE client_confirmation IS NOT NULL;
 `,
+  // "Same cleaner again": a client's favourite cleaners (up to FAVOURITES_MAX) and the one an order asks for first.
+  `
+CREATE TABLE favourite_cleaners (
+  client_id INTEGER NOT NULL REFERENCES users(id),
+  cleaner_id INTEGER NOT NULL REFERENCES cleaners(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (client_id, cleaner_id)
+);
+CREATE INDEX favourite_cleaners_cleaner ON favourite_cleaners(cleaner_id);
+ALTER TABLE orders ADD COLUMN preferred_cleaner_id INTEGER REFERENCES cleaners(id);
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

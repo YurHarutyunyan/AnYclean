@@ -90,6 +90,7 @@ describe('cleaners in the app', () => {
     assert.equal(applied.status, 200);
     assert.deepEqual(applied.json.cleaner, {
       status: 'pending',
+      favouritedBy: 0,
       submitted: false,
       active: false,
       onDuty: true,
@@ -487,6 +488,8 @@ describe('cleaners in the app', () => {
 
   it('keeps waiting applications that already have both photos, and makes the rest drafts', async () => {
     const old = openDb(':memory:');
+    // Without the favourites migration, which comes after the one under test.
+    old.exec('DROP TABLE favourite_cleaners; ALTER TABLE orders DROP COLUMN preferred_cleaner_id');
     // The database as it was before the submitted_at migration, with two applicants waiting.
     old.exec('ALTER TABLE cleaners DROP COLUMN submitted_at');
     // The arrival-time migration came after it: take its columns off too.
@@ -526,7 +529,7 @@ describe('cleaners in the app', () => {
       old.exec(`ALTER TABLE cleaners DROP COLUMN ${column}`);
     }
     old.exec('ALTER TABLE job_offers DROP COLUMN released');
-    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 8}`);
+    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 9}`);
     const add = (name: string, phone: string) =>
       Number(
         old

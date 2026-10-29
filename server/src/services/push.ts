@@ -305,6 +305,7 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
 /** What a cleaner using the app hears: about her jobs, and the decision on her application. */
 export type StaffEvent =
   | 'job_offer'
+  | 'job_offer_preferred'
   | 'job_assigned'
   | 'job_cancelled'
   | 'job_moved'
@@ -316,6 +317,10 @@ export type StaffEvent =
 
 const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
   hy: {
+    job_offer_preferred: {
+      title: 'Հաճախորդը ձեզ է ընտրել',
+      body: (a) => `Պատվեր #${a.id}՝ ${a.date ? `${a.date}, ժամը ${a.time}` : 'հնարավորինս շուտ'}։ Հաճախորդը հենց ձեզ է խնդրել։ Բացեք՝ ընդունելու համար։`,
+    },
     job_offer: {
       title: 'Աշխատանքի առաջարկ',
       body: (a) => `Պատվեր #${a.id}՝ ${a.date ? `${a.date}, ժամը ${a.time}` : 'հնարավորինս շուտ'}։ Բացեք՝ ընդունելու համար։`,
@@ -342,6 +347,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
     application_rejected: { title: 'Ձեր հայտի մասին', body: () => 'Այս անգամ չենք կարող ընդունել ձեր հայտը։' },
   },
   ru: {
+    job_offer_preferred: {
+      title: 'Клиент просит вас',
+      body: (a) => `Заказ №${a.id}: ${a.date ? `${a.date} в ${a.time}` : 'как можно скорее'}. Клиент попросил именно вас. Откройте, чтобы принять.`,
+    },
     job_offer: {
       title: 'Предложение работы',
       body: (a) => `Заказ №${a.id}: ${a.date ? `${a.date} в ${a.time}` : 'как можно скорее'}. Откройте, чтобы принять.`,
@@ -368,6 +377,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
     application_rejected: { title: 'О вашей заявке', body: () => 'К сожалению, сейчас мы не можем принять вашу заявку.' },
   },
   en: {
+    job_offer_preferred: {
+      title: 'A client asked for you',
+      body: (a) => `Order #${a.id}: ${a.date ? `${a.date} at ${a.time}` : 'as soon as possible'}. A client asked for you. Open the app to accept.`,
+    },
     job_offer: {
       title: 'Job offer',
       body: (a) => `Order #${a.id}: ${a.date ? `${a.date} at ${a.time}` : 'as soon as possible'}. Open the app to accept.`,
@@ -541,7 +554,7 @@ export function notifyCleaner(
   db: DB,
   cleanerId: number,
   orderId: number,
-  event: 'job_offer' | 'job_cancelled' | 'job_removed' | 'job_confirmed' | 'job_disputed',
+  event: 'job_offer' | 'job_offer_preferred' | 'job_cancelled' | 'job_removed' | 'job_confirmed' | 'job_disputed',
 ) {
   if (!transports.get(db)) return;
   try {

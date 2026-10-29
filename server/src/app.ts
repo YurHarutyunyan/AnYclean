@@ -14,6 +14,7 @@ import { HttpError } from './errors';
 import { legalRoutes, supportRoutes } from './legal/render';
 import { authRoutes } from './routes/auth';
 import { cleanerRoutes } from './routes/cleaner';
+import { favouriteRoutes } from './routes/favourites';
 import { orderRoutes } from './routes/orders';
 import { MAX_PHOTO_BYTES } from './services/uploads';
 import { paymentRoutes } from './routes/payments';
@@ -124,6 +125,7 @@ export function createApp(
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));
   app.route('/slots', slotRoutes());
+  app.route('/favourites', favouriteRoutes());
   app.route('/cleaner', cleanerRoutes());
   app.route('/push', pushRoutes());
   app.route('/photos', photoRoutes());

@@ -45,6 +45,7 @@ const createSchema = z.object({
   notes: z.string().trim().max(1000).default(''),
   paymentMethod: z.enum(PAYMENT_METHODS).default('cash'),
   repeatEvery: z.custom<RepeatEvery>(isRepeatEvery, { message: 'invalid_input' }).nullable().default(null),
+  preferredCleanerId: z.number().int().positive().nullable().default(null),
 });
 
 export const MAX_ORDERS_PAGE = 100;

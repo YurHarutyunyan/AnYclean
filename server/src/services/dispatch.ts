@@ -100,11 +100,35 @@ function pickCandidate(
 }
 
 /**
+ * The cleaner the client asked for, when she can be offered the job now: approved, active, on duty, with a home pin
+ * (she answers in the app), not asked yet this round and free for the whole job with the travel gap. Her distance is
+ * ignored (no radius): the client chose her. Null otherwise, and the normal search goes on.
+ */
+function preferredCandidate(
+  db: DB,
+  r: OrderRow,
+  start: number,
+  end: number,
+  asked: Set<number>,
+  held: { cleanerId: number; window: [number, number] }[],
+): { id: number; km: number } | null {
+  const id = r.preferred_cleaner_id;
+  if (id === null || asked.has(id) || r.latitude === null || r.longitude === null) return null;
+  const c = listCleaners(db).find((x) => x.id === id);
+  if (!c || c.status !== 'approved' || !c.active || !c.onDuty || !c.home) return null;
+  const busy = held.some((h) => h.cleanerId === id && h.window[0] < end && start < h.window[1]);
+  const place = { lat: r.latitude, lng: r.longitude };
+  if (busy || !cleanerIsFree(db, id, { start, end, district: r.district, exclude: r.id, place })) return null;
+  const from = startingPoint(openJobs(db, r.id), id, start, c.home.location);
+  return { id, km: distanceKm(from, place) };
+}
+
+/**
  * Offers the order to one cleaner not yet asked this round who is approved, active, on duty, has a home pin within
  * the largest radius, works in the order's area and is free then (her free times, no overlapping job or too little
  * time to travel between jobs, no open offer for an overlapping job). The search widens ring by ring (RADIUS_STEPS_KM);
  * inside the first ring with anyone free, candidates are ranked by rankCandidates (arrival minutes, reliability
- * bonus, fairness). Distance is measured from where she is coming from: her previous job that day, else home.
+ * bonus, fairness). A favourite the client asked for goes first, however far she is (preferredCandidate). Distance is measured from where she is coming from: her previous job that day, else home.
  * Nobody left: the round ends. Returns the new offer's id.
  */
 export function offerNext(db: DB, orderId: number, now = Date.now()): number | null {
@@ -132,7 +156,8 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
         )
         .all(orderId) as { cleaner_id: number; scheduled_at: string | null; created_at: string; hours: number }[]
     ).map((o) => ({ cleanerId: o.cleaner_id, window: jobWindow(o) }));
-    const chosen = pickCandidate(db, r, place, start, end, asked, held, now);
+    const preferred = preferredCandidate(db, r, start, end, asked, held);
+    const chosen = preferred ?? pickCandidate(db, r, place, start, end, asked, held, now);
     if (!chosen) {
       db.prepare('UPDATE orders SET dispatch_ended = ? WHERE id = ?').run(new Date(now).toISOString(), orderId);
       return null;
@@ -145,10 +170,10 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(orderId, chosen.id, r.dispatch_round, Math.round(chosen.km * 10) / 10, radius, now, expires);
-    return { offerId: Number(lastInsertRowid), cleanerId: chosen.id };
+    return { offerId: Number(lastInsertRowid), cleanerId: chosen.id, preferred: preferred !== null };
   })();
   if (!id) return null;
-  notifyCleaner(db, id.cleanerId, orderId, 'job_offer');
+  notifyCleaner(db, id.cleanerId, orderId, id.preferred ? 'job_offer_preferred' : 'job_offer');
   return id.offerId;
 }
 

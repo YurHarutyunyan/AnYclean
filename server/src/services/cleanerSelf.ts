@@ -18,6 +18,7 @@ import {
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { releaseStaleOffers } from './dispatch';
+import { favouriteCount } from './favourites';
 import { getCleaner } from './orders';
 import { notifyApplicant } from './push';
 
@@ -48,6 +49,7 @@ function self(db: DB, cleanerId: number): CleanerSelf {
   };
   return {
     status: c.status,
+    favouritedBy: favouriteCount(db, cleanerId),
     submitted: c.status !== 'pending' || submitted_at !== null,
     active: c.active,
     onDuty: c.onDuty,

@@ -45,6 +45,7 @@ import {
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { returnToDispatch } from './dispatch';
+import { assertFavourite } from './favourites';
 import { notifyCleaner, notifyOrder } from './push';
 import { touchReliability } from './reliability';
 import { startEta } from './routing';
@@ -92,6 +93,7 @@ export type OrderRow = {
   repeat_no_capacity: number;
   dispatch_round: number;
   dispatch_ended: string | null;
+  preferred_cleaner_id: number | null;
   cleaner_lat: number | null;
   cleaner_lng: number | null;
   cleaner_position_at: number | null;
@@ -315,7 +317,10 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
       input.repeatEvery && input.scheduledAt
         ? insertRepeat(db, clientId, { ...input, scheduledAt: input.scheduledAt }, input.repeatEvery)
         : null;
+    const preferred = input.preferredCleanerId ?? null;
+    if (preferred !== null) assertFavourite(db, clientId, preferred);
     const id = insertOrder(db, clientId, input, price);
+    if (preferred !== null) db.prepare('UPDATE orders SET preferred_cleaner_id = ? WHERE id = ?').run(preferred, id);
     if (repeatId !== null) db.prepare('UPDATE orders SET repeat_id = ? WHERE id = ?').run(repeatId, id);
     return id;
   })();
@@ -490,6 +495,8 @@ export type DispatchOrder = Omit<OrderDetail, 'events'> & {
   /** Automatic offers: how many times they were started (0: never), and when the last round found nobody. */
   dispatchRound: number;
   dispatchEnded: string | null;
+  /** The favourite the client asked for: her name, offered the job first. */
+  preferredCleaner: string | null;
   /** The dispatcher's decision on the client's report (the client sees only the note). */
   resolution: {
     outcome: DisputeOutcome;
@@ -535,6 +542,9 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
     repeatNoCapacity: r.repeat_no_capacity === 1,
     dispatchRound: r.dispatch_round,
     dispatchEnded: r.dispatch_ended,
+    preferredCleaner: r.preferred_cleaner_id
+      ? ((db.prepare('SELECT name FROM cleaners WHERE id = ?').get(r.preferred_cleaner_id) as { name: string }).name)
+      : null,
     resolution: r.resolution_outcome
       ? {
           outcome: r.resolution_outcome,
@@ -623,6 +633,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): O
     cleanerEstimate: estimate(db, r),
     eta: storedEta(r),
     searchingManually: r.status === 'searching' && r.dispatch_ended !== null,
+    preferredCleanerId: r.preferred_cleaner_id,
     clientConfirmation: r.client_confirmation,
     confirmationDueAt: r.confirmation_due_at ? new Date(r.confirmation_due_at).toISOString() : null,
     workPhotos,

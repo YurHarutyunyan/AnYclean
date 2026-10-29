@@ -6,6 +6,7 @@ import { addDays } from '../../../shared/booking';
 import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
 import type { PhotoGuide } from '../../../shared/guided';
 import { formatAMD } from '../../../shared/pricing';
+import { STATS_WINDOWS, type Stats } from '../services/stats';
 import { FREE_CANCEL_HOURS } from '../../../shared/policy';
 import { KIT_ITEMS, KIT_NAMES_EN } from '../../../shared/kit';
 import {
@@ -287,6 +288,7 @@ export function layout(title: string, body: Html, flash?: string, { nav = true }
                   <a href="/admin/refunds">Refunds</a>
                   <a href="/admin/cash">Cash</a>
                   <a href="/admin/earnings">Earnings</a>
+                  <a href="/admin/stats">Stats</a>
                   <a href="/admin/cleaners">Cleaners</a>
                   <a href="/admin/clients">Clients</a>
                   <a href="/admin/dispatchers">Dispatchers</a>
@@ -1438,5 +1440,57 @@ export function dispatchersPage(
         </div>
       </div>`,
     flash,
+  );
+}
+
+const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '–');
+
+/** Plain tables of the numbers for a window of Yerevan days (see computeStats). */
+export function statsPage(s: Stats): Html {
+  const row = (label: string, value: unknown) => html`<tr><td>${label}</td><td>${value}</td></tr>`;
+  const assigned = s.assignedBy.auto + s.assignedBy.manual;
+  return layout(
+    'Stats',
+    html`<h1>Stats</h1>
+      <p>
+        Last
+        ${STATS_WINDOWS.map((d) => (d === s.days ? html`<b>${d} days</b> ` : html`<a href="/admin/stats?days=${d}">${d} days</a> `))}
+        <span class="muted">(${s.from} to ${s.to}, Yerevan time; orders counted by when they were created)</span>
+      </p>
+      <table>
+        ${row('Orders created', s.created)}
+        ${row('Completed', s.completed)}
+        ${row('Cancelled', html`${s.cancelled}${s.cancelRate === null ? '' : html` (${s.cancelRate}%)`}`)}
+        ${row('Revenue of completed orders', formatAMD(s.revenue))}
+        ${row('Paid in cash / by card', html`${s.payments.cash} / ${s.payments.card}`)}
+        ${row('Refunds due / done', html`${s.refunds.due} / ${s.refunds.done}`)}
+        ${row('Average client rating', s.averageRating === null ? '–' : html`${s.averageRating} (${s.ratings} rated)`)}
+        ${row('Disputes opened / upheld', html`${s.disputes.opened} / ${s.disputes.upheld}`)}
+      </table>
+      <h2>Assignment</h2>
+      <table>
+        ${row('Minutes from created to assigned, median', s.assignMinutes ? s.assignMinutes.median : '–')}
+        ${row('Minutes from created to assigned, 90th percentile', s.assignMinutes ? s.assignMinutes.p90 : '–')}
+        ${row('Assigned by auto-dispatch', html`${s.assignedBy.auto} (${pct(s.assignedBy.auto, assigned)})`)}
+        ${row('Assigned by hand', html`${s.assignedBy.manual} (${pct(s.assignedBy.manual, assigned)})`)}
+        ${row('Needed a dispatcher (automatic search ended)', s.neededDispatcher)}
+      </table>
+      <h2>Orders per day</h2>
+      <table>
+        <tr><th>Day</th><th>Created</th></tr>
+        ${s.perDay.map((d) => html`<tr><td>${d.date}</td><td>${d.created}</td></tr>`)}
+      </table>
+      <h2>Cleaners</h2>
+      <p>${s.cleaners.active} active, ${s.cleaners.onDuty} on duty.</p>
+      ${
+        s.topCleaners.length === 0
+          ? html`<p class="muted">No completed jobs.</p>`
+          : html`<table>
+              <tr><th>Cleaner</th><th>Completed</th><th>Reliability</th></tr>
+              ${s.topCleaners.map(
+                (c) => html`<tr><td><a href="/admin/cleaners/${c.id}">${c.name}</a></td><td>${c.completed}</td><td>${c.reliabilityScore}</td></tr>`,
+              )}
+            </table>`
+      }`,
   );
 }

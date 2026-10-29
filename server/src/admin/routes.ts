@@ -54,6 +54,7 @@ import { offerHistory, releaseStaleOffers, startDispatch, startHasPassed } from 
 import { findClient, setClientPassword } from '../services/clients';
 import { countOpenDisputes, openDisputes, resolveDispute } from '../services/quality';
 import { reliabilityOf } from '../services/reliability';
+import { computeStats, DEFAULT_STATS_DAYS, STATS_WINDOWS } from '../services/stats';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
   cashPage,
@@ -64,6 +65,7 @@ import {
   disputesPage,
   dispatchersPage,
   earningsPage,
+  statsPage,
   loginPage,
   orderPage,
   ordersPage,
@@ -363,6 +365,11 @@ export function adminRoutes(
       .get('/disputes', (c) => c.html(disputesPage(openDisputes(c.var.db), flash(c))))
       .get('/refunds', (c) => c.html(refundsPage(refunds(c.var.db), flash(c))))
       .get('/cash', (c) => c.html(cashPage(cashHeld(c.var.db), recentCashReceipts(c.var.db), flash(c))))
+      .get('/stats', (c) => {
+        const days = Number(c.req.query('days'));
+        const valid = (STATS_WINDOWS as readonly number[]).includes(days) ? days : DEFAULT_STATS_DAYS;
+        return c.html(statsPage(computeStats(c.var.db, new Date(), valid)));
+      })
       .get('/earnings', (c) => {
         // Default: this month so far.
         const today = yerevanDateKey();

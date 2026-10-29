@@ -126,6 +126,14 @@ npm run dispatch -- status <orderId> on_the_way|in_progress|done|cancelled
 npm run dispatch -- set-password <login>              # reset a forgotten panel password (adds the login if new); asks for it, or reads stdin
 ```
 
+**Stats page.** `/admin/stats?days=7|30|90` (default 30; any other value falls back to 30) shows plain tables for
+the last N Yerevan days, today included, counted from the orders created in that window: created, completed,
+cancelled (and the cancel rate), orders per day for the last 14 days, minutes from created to first assigned (median and
+90th percentile, from `order_events`), assigned by auto-dispatch (`offer_accepted` event) or by hand, orders whose
+automatic search ended (`dispatch_ended`), the average rating, disputes opened and upheld, the cash/card split,
+revenue of completed orders, refunds due and done, active and on-duty cleaners, and the top 5 cleaners by completed jobs
+with their reliability score. The SQL is `computeStats(db, now, days)` in `src/services/stats.ts`; it adds no migration.
+
 **Clients page.** `/admin/clients?phone=…` finds a client account by phone (orders, whether it has a password,
 whether the phone was ever proved with a code) and lets a dispatcher set a new password for someone who called
 from that number and forgot theirs (at least 8 characters; every session of the account ends).

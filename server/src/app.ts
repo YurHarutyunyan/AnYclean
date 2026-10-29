@@ -11,7 +11,7 @@ import { type AppEnv } from './auth';
 import type { DB } from './db';
 import type { AppConfig } from '../../shared/types';
 import { HttpError } from './errors';
-import { legalRoutes } from './legal/render';
+import { legalRoutes, supportRoutes } from './legal/render';
 import { authRoutes } from './routes/auth';
 import { cleanerRoutes } from './routes/cleaner';
 import { orderRoutes } from './routes/orders';
@@ -120,6 +120,7 @@ export function createApp(
   });
   app.route('/auth', authRoutes(codeSender, emailSender, { showCode: showCodes, trustProxy }));
   app.route('/legal', legalRoutes());
+  app.route('/support', supportRoutes());
   app.get('/config', (c) => c.json({ cardPayments: payments !== null } satisfies AppConfig));
   app.route('/orders', orderRoutes(payments, { publicUrl, webOrigins }));
   app.route('/slots', slotRoutes());

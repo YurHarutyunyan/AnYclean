@@ -42,4 +42,11 @@ describe('startup checks', () => {
     assert.deepEqual(checkStartup({ ...base, production: true, adminPassword: long, trustProxy: true }).warnings, []);
     assert.deepEqual(checkStartup({ ...base, trustProxy: false }).warnings, []);
   });
+
+  it('warns in production when no support contact is set', () => {
+    const prod = { ...base, production: true, adminPassword: long, trustProxy: true };
+    assert.equal(checkStartup({ ...prod, supportContact: false }).warnings.length, 1);
+    assert.deepEqual(checkStartup({ ...prod, supportContact: true }).warnings, []);
+    assert.deepEqual(checkStartup({ ...base, supportContact: false }).warnings, []);
+  });
 });

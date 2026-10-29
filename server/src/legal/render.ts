@@ -1,9 +1,10 @@
 // Plain server-rendered pages for the privacy policy and the terms, opened from the app in a browser.
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { html, raw } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
 
 import { privacy } from './privacy';
+import { renderSupport, SUPPORT_TITLES } from './support';
 import { terms } from './terms';
 
 export type LegalDoc = {
@@ -16,11 +17,11 @@ export type LegalDoc = {
 
 export const LEGAL_LANGUAGES = ['hy', 'ru', 'en'] as const;
 type Lang = (typeof LEGAL_LANGUAGES)[number];
-const LANGUAGE_NAMES: Record<Lang, string> = { hy: 'Հայերեն', ru: 'Русский', en: 'English' };
+export const LANGUAGE_NAMES: Record<Lang, string> = { hy: 'Հայերեն', ru: 'Русский', en: 'English' };
 const DOCS = { privacy, terms };
 type DocName = keyof typeof DOCS;
 
-const STYLE = raw(`<style>
+export const STYLE = raw(`<style>
 :root { --bg:#F5F6F9; --card:#fff; --text:#1A1C36; --muted:#5E6179; --line:#E0E2EB; --ink:#262A55;
   --tuff:#F2D6C9; --mark:#F8EAD2; }
 * { box-sizing:border-box; }
@@ -43,7 +44,7 @@ footer a { color:var(--ink); }
 </style>`);
 
 /** Escapes the text, then highlights [placeholders] that are still to be filled in. */
-function text(value: string): HtmlEscapedString | Promise<HtmlEscapedString> {
+export function text(value: string): HtmlEscapedString | Promise<HtmlEscapedString> {
   const parts = value.split(/(\[[^\]]+\])/);
   return html`${parts.map((part, i) => (i % 2 ? html`<mark>${part}</mark>` : part))}`;
 }
@@ -82,16 +83,37 @@ function page(name: DocName, lang: Lang) {
                     ${content.map((item) => html`<li>${text(item)}</li>`)}
                   </ul>`,
           )}
-          <footer><a href="/legal/${other}?lang=${lang}">${DOCS[other][lang].title}</a></footer>
+          <footer>
+            <a href="/legal/${other}?lang=${lang}">${DOCS[other][lang].title}</a> ·
+            <a href="/support?lang=${lang}">${SUPPORT_TITLES[lang]}</a>
+          </footer>
         </main>
       </body>
     </html>`;
 }
 
+/** The page language: `?lang=`, else the first supported language in Accept-Language, else Armenian. */
+export function pickLang(asked: string | undefined, acceptLanguage?: string): Lang {
+  if (LEGAL_LANGUAGES.includes(asked as Lang)) return asked as Lang;
+  for (const part of (acceptLanguage ?? '').split(',')) {
+    const code = part.trim().slice(0, 2).toLowerCase();
+    if (LEGAL_LANGUAGES.includes(code as Lang)) return code as Lang;
+  }
+  return 'hy';
+}
+
+const supportPage = (c: Context) =>
+  c.html(renderSupport(pickLang(c.req.query('lang'), c.req.header('accept-language'))));
+
 /** GET /legal/privacy and /legal/terms, in Armenian unless `?lang=ru|en` asks otherwise. */
 export const legalRoutes = () =>
-  new Hono().get('/:doc{privacy|terms}', (c) => {
-    const asked = c.req.query('lang');
-    const lang: Lang = LEGAL_LANGUAGES.includes(asked as Lang) ? (asked as Lang) : 'hy';
-    return c.html(page(c.req.param('doc') as DocName, lang));
-  });
+  new Hono()
+    .get('/:doc{privacy|terms}', (c) => {
+      const asked = c.req.query('lang');
+      const lang: Lang = LEGAL_LANGUAGES.includes(asked as Lang) ? (asked as Lang) : 'hy';
+      return c.html(page(c.req.param('doc') as DocName, lang));
+    })
+    .get('/support', supportPage);
+
+/** GET /support: where the app stores' "support URL" points (also served at /legal/support). */
+export const supportRoutes = () => new Hono().get('/', supportPage);

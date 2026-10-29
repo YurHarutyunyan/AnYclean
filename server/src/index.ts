@@ -14,6 +14,7 @@ import { s3ConfigFromEnv, s3PhotoStorage } from './services/s3';
 import { devEmailSender, resendSender } from './services/email';
 import { devSender, telegramSender } from './services/verification';
 import { createShutdown } from './shutdown';
+import { supportContacts } from './legal/support';
 import { checkStartup, parseSharePercent } from './startup';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -74,6 +75,7 @@ try {
   process.exit(1);
 }
 
+const support = supportContacts();
 const startup = checkStartup({
   production: process.env.NODE_ENV === 'production',
   adminPassword,
@@ -81,6 +83,7 @@ const startup = checkStartup({
   testPayments: process.env.PAYMENTS === 'test',
   publicUrl,
   trustProxy,
+  supportContact: Boolean(support.email || support.phone),
 });
 // The cleaner's share of each order's total, for the panel's earnings page.
 const cleanerSharePercent = parseSharePercent(process.env.CLEANER_SHARE_PERCENT);

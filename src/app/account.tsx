@@ -1,4 +1,4 @@
-// The signed-in client's account: who they are, their password, the legal pages, signing out and deleting the account.
+// The signed-in client's account: who they are, their password, the legal pages, help, signing out and deleting the account.
 import { router, Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, type TextInputInstance, View } from 'react-native';
@@ -9,7 +9,7 @@ import { Icon, type IconName } from '@/components/Icon';
 import { ErrorNotice } from '@/components/states';
 import { Text } from '@/components/Text';
 import { Card, Field, IconBadge, Section } from '@/components/ui';
-import { type LegalDoc, openLegal } from '@/lib/legal';
+import { type LegalDoc, openLegal, openSupport } from '@/lib/legal';
 import { isValidEmail, MIN_PASSWORD_LENGTH } from '@shared/validation';
 import { useAuth } from '@/store/authStore';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
@@ -74,6 +74,22 @@ export default function Account() {
               <Icon name="chevronRight" size={20} color={colors.textMuted} />
             </Pressable>
           ))}
+        </View>
+      </Section>
+
+      <Section title={t('account.help')}>
+        <View style={styles.group}>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={t('account.helpContact')}
+            accessibilityHint={t('account.opensInBrowser')}
+            onPress={openSupport}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <Icon name="phone" size={20} color={colors.textMuted} />
+            <Text style={styles.rowText}>{t('account.helpContact')}</Text>
+            <Icon name="chevronRight" size={20} color={colors.textMuted} />
+          </Pressable>
         </View>
       </Section>
 

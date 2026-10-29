@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import type { CodeSender } from '../src/services/verification';
 
@@ -275,5 +275,57 @@ describe('legal pages', () => {
   it('escapes the query in links', async () => {
     const res = await call('GET', '/legal/privacy?lang=%22%3E%3Cscript%3E');
     assert.doesNotMatch(res.text, /<script>/);
+  });
+});
+
+describe('support page', () => {
+  const KEYS = ['SUPPORT_EMAIL', 'SUPPORT_PHONE', 'SUPPORT_HOURS'] as const;
+  const saved = KEYS.map((k) => process.env[k]);
+  const reset = () => KEYS.forEach((k) => delete process.env[k]);
+  afterEach(() => KEYS.forEach((k, i) => (saved[i] === undefined ? delete process.env[k] : (process.env[k] = saved[i]))));
+
+  it('is served in each language, by ?lang= or Accept-Language, at /support and /legal/support', async () => {
+    reset();
+    assert.match((await call('GET', '/support')).text, /<html lang="hy">/);
+    assert.match((await call('GET', '/support?lang=ru')).text, /Помощь и контакты/);
+    assert.match((await call('GET', '/legal/support?lang=en')).text, /Help and contact/);
+    const res = await app.request('/support', { headers: { 'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8' } });
+    assert.match(await res.text(), /<html lang="ru">/);
+    const en = (await call('GET', '/support?lang=en')).text;
+    assert.match(en, /Deleting your account/);
+    assert.match(en, /href="\/legal\/privacy\?lang=en"/);
+  });
+
+  it('shows the contact fallback when nothing is set', async () => {
+    reset();
+    const en = (await call('GET', '/support?lang=en')).text;
+    assert.match(en, /coming soon/);
+    assert.doesNotMatch(en, /mailto:|tel:/);
+  });
+
+  it('shows only the contact details that are set', async () => {
+    reset();
+    process.env.SUPPORT_EMAIL = 'help@example.am';
+    const en = (await call('GET', '/support?lang=en')).text;
+    assert.match(en, /href="mailto:help@example\.am"/);
+    assert.doesNotMatch(en, /coming soon|Phone:|Hours:/);
+    process.env.SUPPORT_PHONE = '+374 91 000 000';
+    process.env.SUPPORT_HOURS = 'Mon-Sat 10:00-19:00';
+    const both = (await call('GET', '/support?lang=en')).text;
+    assert.match(both, /href="tel:\+37491000000"/);
+    assert.match(both, /Mon-Sat 10:00-19:00/);
+  });
+
+  it('escapes the values from the environment', async () => {
+    reset();
+    process.env.SUPPORT_EMAIL = '"><script>alert(1)</script>';
+    process.env.SUPPORT_HOURS = '<img src=x onerror=alert(1)>';
+    const text = (await call('GET', '/support?lang=en')).text;
+    assert.doesNotMatch(text, /<script>|<img/);
+    assert.match(text, /&lt;script&gt;/);
+  });
+
+  it('is linked from the legal pages', async () => {
+    assert.match((await call('GET', '/legal/terms?lang=ru')).text, /href="\/support\?lang=ru"/);
   });
 });

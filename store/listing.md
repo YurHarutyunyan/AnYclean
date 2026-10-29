@@ -39,7 +39,7 @@ Store fields that are the same in every language:
 | Price | Free, no in-app purchases (the cleaning is a physical service, so a payment through a bank page is allowed outside Apple/Google billing) |
 | Privacy policy URL | `https://[api domain]/legal/privacy` (add `?lang=hy` / `?lang=ru` / `?lang=en` per locale) |
 | Terms (EULA) URL | `https://[api domain]/legal/terms` |
-| Support URL | `https://[domain]/support` [confirm: a page, or use `mailto:[email]` on Google Play] |
+| Support URL | `https://[api domain]/support` (served by the API server; add `?lang=` per locale; set `SUPPORT_EMAIL` / `SUPPORT_PHONE` / `SUPPORT_HOURS` in `deploy/.env` first, the page shows only what is set) |
 | Marketing URL | `https://[domain]` (optional) |
 | Contact email / phone (Google Play) | `[email]`, `[phone]` [confirm] |
 | Account deletion URL (Google Play, required) | `https://[domain]/delete-account` [confirm: a web page that says how to delete: in the app under Account, or by email to `[email]`] |

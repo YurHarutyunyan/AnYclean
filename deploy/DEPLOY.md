@@ -49,6 +49,7 @@ In `.env` fill in at least:
 | `TELEGRAM_GATEWAY_TOKEN` | the token from gateway.telegram.org (without it nobody can sign in) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | from resend.com: an API key, and a sender such as `Havaqarar <no-reply@your-domain>` on a domain you verified there (without them nobody can reset a forgotten password) |
 | `YANDEX_ROUTING_API_KEY` | optional: the Distance Matrix key from the Yandex developer console, for the driving-time arrival estimate (`docs/yandex-routing.md`; without it clients see a straight-line estimate) |
+| `SUPPORT_EMAIL`, `SUPPORT_PHONE`, `SUPPORT_HOURS` | the contact details on `https://api.havaqarar.am/support` (the Support URL for the app stores); set at least an email or a phone, the server warns at startup if neither is set |
 | `LITESTREAM_*` | the bucket, endpoint and keys from step 1 |
 | `SENTRY_DSN` | optional, see "Error tracking and uptime" |
 | `PHOTOS_S3_*` | optional, see "Photos in a bucket" |

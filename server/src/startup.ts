@@ -12,6 +12,7 @@ export function checkStartup({
   testPayments = false,
   publicUrl,
   trustProxy = false,
+  supportContact = true,
 }: {
   production: boolean;
   adminPassword?: string;
@@ -21,6 +22,8 @@ export function checkStartup({
   publicUrl: string;
   /** TRUST_PROXY=1: the client address comes from X-Forwarded-For. */
   trustProxy?: boolean;
+  /** SUPPORT_EMAIL or SUPPORT_PHONE is set (the support page the app stores link to needs one). */
+  supportContact?: boolean;
 }): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -43,6 +46,9 @@ export function checkStartup({
     warnings.push(
       'TRUST_PROXY is not set: behind a reverse proxy every client has the proxy\'s address and they all share one rate-limit bucket (sign-in codes, panel logins). Set TRUST_PROXY=1 when Caddy or another proxy sets X-Forwarded-For; leave it off only when clients reach the server directly.',
     );
+  }
+  if (production && !supportContact) {
+    warnings.push('Neither SUPPORT_EMAIL nor SUPPORT_PHONE is set: the /support page shows no contact details.');
   }
   return { errors, warnings };
 }

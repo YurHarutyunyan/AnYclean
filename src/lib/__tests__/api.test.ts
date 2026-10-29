@@ -1,5 +1,5 @@
 // The request layer: timeouts, error mapping, and what a 401 does.
-import { ApiError, api, setApiToken, setUnauthorizedHandler } from '@/lib/api';
+import { API_URL, ApiError, api, setApiToken, setUnauthorizedHandler } from '@/lib/api';
 
 const mockFetch = jest.fn();
 const json = (status: number, body: unknown) =>
@@ -132,5 +132,45 @@ describe('401', () => {
     mockFetch.mockResolvedValue(json(401, { error: 'invalid_code' }));
     await expect(api.verifyCode({ phone: '1', code: '2' })).rejects.toMatchObject({ code: 'invalid_code' });
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+});
+
+describe('order paging', () => {
+  /** A response whose X-Has-More header is `hasMore` (or missing when undefined). */
+  const page = (hasMore: string | undefined, orders: unknown[] = [{ id: 3 }, { id: 2 }]) =>
+    ({
+      status: 200,
+      ok: true,
+      json: async () => orders,
+      headers: { get: (name: string) => (name === 'X-Has-More' ? (hasMore ?? null) : null) },
+    }) as unknown as Response;
+
+  it('asks for a page of the newest orders, then the ones older than a given id', async () => {
+    mockFetch.mockResolvedValue(page('0'));
+    await api.listOrdersPage({ limit: 20 });
+    expect(mockFetch.mock.calls[0][0]).toBe(`${API_URL}/orders?limit=20`);
+    await api.listOrdersPage({ limit: 20, before: 41 });
+    expect(mockFetch.mock.calls[1][0]).toBe(`${API_URL}/orders?limit=20&before=41`);
+  });
+
+  it('returns the orders and hasMore true when the server says older orders remain', async () => {
+    mockFetch.mockResolvedValue(page('1'));
+    await expect(api.listOrdersPage({ limit: 2 })).resolves.toEqual({ orders: [{ id: 3 }, { id: 2 }], hasMore: true });
+  });
+
+  it('returns hasMore false when the server says there are no older orders', async () => {
+    mockFetch.mockResolvedValue(page('0'));
+    await expect(api.listOrdersPage({ limit: 2 })).resolves.toMatchObject({ hasMore: false });
+  });
+
+  it('treats a missing X-Has-More header as no more orders', async () => {
+    mockFetch.mockResolvedValue(page(undefined));
+    await expect(api.listOrdersPage({ limit: 2 })).resolves.toMatchObject({ hasMore: false });
+  });
+
+  it('keeps listOrders sending no paging parameters', async () => {
+    mockFetch.mockResolvedValue(json(200, [{ id: 1 }]));
+    await expect(api.listOrders()).resolves.toEqual([{ id: 1 }]);
+    expect(mockFetch.mock.calls[0][0]).toBe(`${API_URL}/orders`);
   });
 });

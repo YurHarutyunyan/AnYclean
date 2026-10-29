@@ -33,6 +33,8 @@ export class ApiError extends Error {
 
 export type PhotoFile = { uri: string; mimeType?: string | null; fileName?: string | null };
 
+export type OrderPage = { orders: OrderSummary[]; hasMore: boolean };
+
 let token: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
@@ -60,6 +62,16 @@ async function request<T>(
   body?: unknown,
   headers: Record<string, string> = {},
 ): Promise<T> {
+  return (await send<T>(method, path, body, headers)).data;
+}
+
+/** The answer's body together with its response, for the few calls that read a header. */
+async function send<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<{ data: T; res: Response }> {
   const isForm = body instanceof FormData;
   // A half-open connection never fails by itself: abort it, and treat that like any other network failure.
   // A request can carry a session of its own (finishing an old sign-out); it never signs the current one out.
@@ -91,7 +103,7 @@ async function request<T>(
     } catch {
       throw new ApiError('network', 0);
     }
-    if (res.status === 204) return undefined as T;
+    if (res.status === 204) return { data: undefined as T, res };
     if (!res.ok) {
       // Only if the session that failed is still the current one: a late 401 must not sign out a newer sign-in.
       if (res.status === 401 && sentWith && sentWith === token) onUnauthorized?.();
@@ -99,7 +111,7 @@ async function request<T>(
     }
     // A 2xx that isn't JSON (a proxy's page, a truncated body) is not an answer we can use.
     if (data === null) throw new ApiError('server_error', res.status);
-    return data as T;
+    return { data: data as T, res };
   } finally {
     clearTimeout(timer);
   }
@@ -239,6 +251,16 @@ export const api = {
   createOrder: (body: CreateOrderBody, idempotencyKey?: string) =>
     request<OrderDetail>('POST', '/orders', body, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
   listOrders: () => request<OrderSummary[]>('GET', '/orders'),
+  /**
+   * One page of the order list, newest first: the `limit` newest, or with `before` the ones older than that order
+   * id. `hasMore` is the server's `X-Has-More` answer (older orders remain).
+   */
+  listOrdersPage: async ({ limit, before }: { limit: number; before?: number }): Promise<OrderPage> => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (before !== undefined) params.set('before', String(before));
+    const { data, res } = await send<OrderSummary[]>('GET', `/orders?${params}`);
+    return { orders: data, hasMore: res.headers.get('X-Has-More') === '1' };
+  },
   getOrder: (id: number) => request<OrderDetail>('GET', `/orders/${id}`),
   cancelOrder: (id: number) => request<OrderDetail>('POST', `/orders/${id}/cancel`),
   /** Moves the order to another time. Fails with `slot_unavailable` or `card_price_change`. */

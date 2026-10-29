@@ -117,7 +117,9 @@ export async function sendReminders(db: DB, notifier: CleanerNotifier, now = new
  */
 export function handleReply(db: DB, from: string, text: string): number | null {
   const phone = normalizePhone(from) ?? from;
-  const answer = text.trim().startsWith('1') ? 'confirmed' : text.trim().startsWith('2') ? 'declined' : null;
+  // Only a leading "1" or "2" as its own word counts: "12 minutes late", "2pm?" and "1.5" are ordinary messages.
+  const digit = /^([12])(?!\d)(?![:.,]\d)(?!\s*(?:am|pm)\b)/i.exec(text.trim())?.[1];
+  const answer = digit === '1' ? 'confirmed' : digit === '2' ? 'declined' : null;
   if (!answer) return null;
   const row = db
     .prepare(

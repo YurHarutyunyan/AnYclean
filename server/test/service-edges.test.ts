@@ -370,6 +370,9 @@ describe('reminders', () => {
 
     assert.equal(handleReply(db, '+37491000002', 'ok'), null);
     assert.equal(handleReply(db, '+37491000002', ''), null);
+    for (const text of ['12 minutes late', '2pm?', '2 pm', '2:30', '1.5', '10']) {
+      assert.equal(handleReply(db, '+37491000002', text), null, text);
+    }
     assert.equal(handleReply(db, '+37499999999', '1'), null);
     assert.equal(handleReply(db, '091000002', ' 1 thanks'), id);
     // Already answered: a second "2" has nothing left to apply to.

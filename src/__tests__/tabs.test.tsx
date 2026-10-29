@@ -113,6 +113,13 @@ describe('services', () => {
     expect(router.push).toHaveBeenCalledWith('/order/new');
   });
 
+  it('says what each service does not include', async () => {
+    const screen = await render(<Services />);
+    expect(screen.text()).toContain('notIncluded.title');
+    for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`notIncluded.cleaning.${n}`);
+    for (let n = 1; n <= 5; n++) expect(screen.text()).toContain(`notIncluded.general.${n}`);
+  });
+
   it('has a General cleaning card with what it adds, a from price with the surcharge, and its own Order button', async () => {
     const screen = await render(<Services />);
     expect(screen.text()).toContain('services.general.title');

@@ -28,7 +28,7 @@ import { api, ApiError } from '@/lib/api';
 import { bookableDates, isWeekend, slotToISO } from '@/lib/dates';
 import { selectionFeedback } from '@/lib/haptics';
 import { placeLabel } from '@/lib/orderFormat';
-import { ADDON_INFO } from '@/lib/services';
+import { ADDON_INFO, NOT_INCLUDED } from '@/lib/services';
 import { enablePush } from '@/lib/push';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
@@ -452,6 +452,13 @@ export default function NewOrder() {
                   ))}
                 </>
               ) : null}
+              <Text style={styles.label}>{t('notIncluded.title')}</Text>
+              {NOT_INCLUDED[general ? 'general' : 'cleaning'].map((n) => (
+                <View key={n} style={styles.includedRow}>
+                  <Icon name="close" size={16} color={colors.textMuted} />
+                  <Text style={styles.includedText}>{t(`notIncluded.${general ? 'general' : 'cleaning'}.${n}`)}</Text>
+                </View>
+              ))}
             </View>
           ) : null}
         </Card>

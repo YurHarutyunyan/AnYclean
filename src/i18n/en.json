@@ -338,6 +338,24 @@
     "increase": "Increase {{item}}",
     "decrease": "Decrease {{item}}"
   },
+  "notIncluded": {
+    "title": "Not included",
+    "cleaning": {
+      "1": "Inside the oven, fridge and kitchen cabinets (that is a general cleaning)",
+      "2": "Window washing (add it separately)",
+      "3": "Cleaning after construction or renovation",
+      "4": "Laundry, ironing and washing dishes",
+      "5": "Mold removal and hazardous waste",
+      "6": "Moving heavy furniture, and high places that need a ladder"
+    },
+    "general": {
+      "1": "Window washing (add it separately)",
+      "2": "Cleaning after construction or renovation",
+      "3": "Laundry, ironing and washing dishes",
+      "4": "Mold removal and hazardous waste",
+      "5": "Moving heavy furniture, and high places that need a ladder"
+    }
+  },
   "included": {
     "dust": "Dusting all surfaces and furniture",
     "floors": "Vacuuming and mopping all floors",

@@ -9,6 +9,12 @@ import { type AddonId, addonPrice, APARTMENT_SIZES, BASE_PRICES } from '@shared/
  * cleaning adds to a regular one). */
 export const ADDON_INFO: Record<AddonId, number[]> = { deep: [1, 2, 3, 4, 5, 6], windows: [1, 2, 3, 4] };
 
+/** Numbered lines under `notIncluded.<service>`: what the booking does not cover. */
+export const NOT_INCLUDED: Record<'cleaning' | 'general', number[]> = {
+  cleaning: [1, 2, 3, 4, 5, 6],
+  general: [1, 2, 3, 4, 5],
+};
+
 export type Service = {
   id: string;
   icon: IconName;

@@ -330,6 +330,21 @@ describe('new order: cleaning and general cleaning', () => {
   });
 });
 
+describe('new order: what is not included', () => {
+  it('lists it under What is included, for cleaning and for general cleaning', async () => {
+    mockParams = {};
+    let screen = await render(<NewOrder />);
+    expect(screen.text()).not.toContain('notIncluded.cleaning.1');
+    await screen.pressText('order.included');
+    expect(screen.text()).toContain('notIncluded.title');
+    for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`notIncluded.cleaning.${n}`);
+    mockParams = { service: 'general' };
+    screen = await render(<NewOrder />);
+    await screen.pressText('order.included');
+    for (let n = 1; n <= 5; n++) expect(screen.text()).toContain(`notIncluded.general.${n}`);
+  });
+});
+
 describe('new order: form fields', () => {
   it('has no photo section and no promo code, and books without them', async () => {
     const screen = await render(<NewOrder />);

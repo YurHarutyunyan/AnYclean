@@ -9,7 +9,7 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { Card, IconBadge } from '@/components/ui';
-import { ADDON_INFO, type Service } from '@/lib/services';
+import { ADDON_INFO, NOT_INCLUDED, type Service } from '@/lib/services';
 import { formatAMD } from '@shared/pricing';
 import { colors, font, spacing } from '@/theme';
 
@@ -48,6 +48,13 @@ export function ServiceCard({ service, variant }: { service: Service; variant: '
               ))}
             </>
           ) : null}
+          <Text style={styles.heading}>{t('notIncluded.title')}</Text>
+          {NOT_INCLUDED[service.deep ? 'general' : 'cleaning'].map((n) => (
+            <View key={n} style={styles.line}>
+              <Icon name="close" size={18} color={colors.textMuted} />
+              <Text style={styles.lineText}>{t(`notIncluded.${service.deep ? 'general' : 'cleaning'}.${n}`)}</Text>
+            </View>
+          ))}
           {service.addons.map((id) => (
             <View key={id} style={styles.addon}>
               <Pressable

@@ -1,5 +1,5 @@
 // What the server does every 5 minutes: open card payments, orders nobody paid for or took in time, the next orders of repeat bookings, arrival times of cleaners on their way,
-// cleaner reminders (including about those), and once a day the photo cleanup.
+// cleaner reminders (including about those), the client's check of finished jobs (a reminder, then confirming by itself), and once a day the photo cleanup.
 import type { DB } from './db';
 import type { ErrorReporter } from './services/errorReporting';
 import { expireOrders } from './services/expiry';
@@ -8,6 +8,7 @@ import { runDaily } from './services/jobs';
 import { closePayments, type PaymentProvider, sweepPayments } from './services/payments';
 import type { PhotoStorage } from './services/photoStorage';
 import { cleanupPhotos } from './services/photos';
+import { autoConfirmDue, sendConfirmationReminders } from './services/quality';
 import { type CleanerNotifier, sendReminders } from './services/reminders';
 import { createRepeatOrders } from './services/repeats';
 import { refreshEtas } from './services/routing';
@@ -69,6 +70,11 @@ export function scheduler({
       });
       await guarded('arrival-times', () => refreshEtas(db, now));
       await guarded('reminders', () => sendReminders(db, notifier, new Date(now)));
+      await guarded('confirmations', async () => {
+        const confirmed = autoConfirmDue(db, now);
+        if (confirmed.length) console.log(`Confirmed by timeout: orders ${confirmed.map((id) => `#${id}`).join(', ')}`);
+        sendConfirmationReminders(db, now);
+      });
       await guarded('photo-cleanup', () =>
         runDaily(
           db,

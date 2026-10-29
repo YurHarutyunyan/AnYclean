@@ -196,7 +196,7 @@ describe('notifications on order changes', () => {
     const steps = [
       ['on_the_way', 'Your cleaner is on the way'],
       ['in_progress', 'Cleaning has started'],
-      ['done', 'All clean!'],
+      ['done', 'Please check the result'],
     ] as const;
     for (const [status, title] of steps) {
       setStatus(db, id, status);
@@ -220,14 +220,14 @@ describe('notifications on order changes', () => {
     assert.match(msg.body, new RegExp(`#${id}`));
   });
 
-  it('asks for a rating when the cleaning is done', async () => {
+  it('asks the client to check the result when the cleaning is done', async () => {
     const id = await newOrder();
     assignCleaner(db, id, addCleaner(db, 'Mariam', '+37493000000'));
     setStatus(db, id, 'on_the_way');
     setStatus(db, id, 'in_progress');
     await delivered();
     setStatus(db, id, 'done');
-    assert.equal((await delivered())[0].body, 'How was the cleaning? Tap to rate it.');
+    assert.match((await delivered())[0].body, /Look at the photos, confirm and rate it/);
   });
 
   it('names the new cleaner when the order is reassigned', async () => {

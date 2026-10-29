@@ -505,7 +505,23 @@ describe('cleaners in the app', () => {
     old.exec('DROP TABLE order_idempotency');
     // And the payment-page time after that.
     for (const column of ['payment_started_at', 'payment_attempts']) old.exec(`ALTER TABLE orders DROP COLUMN ${column}`);
-    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 6}`);
+    // And the quality loop (work photos, the client's confirmation).
+    old.exec('DROP INDEX orders_client_confirmation; DROP TABLE order_work_photos');
+    for (const column of [
+      'client_confirmation',
+      'confirmation_due_at',
+      'confirmation_reminded_at',
+      'dispute_text',
+      'dispute_at',
+      'resolution_outcome',
+      'resolution_note',
+      'resolution_adjustment',
+      'resolved_by',
+      'resolved_at',
+    ]) {
+      old.exec(`ALTER TABLE orders DROP COLUMN ${column}`);
+    }
+    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 7}`);
     const add = (name: string, phone: string) =>
       Number(
         old

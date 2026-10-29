@@ -76,6 +76,8 @@ function doneOrder(clientId: number, cleanerId: number, jobAt?: string, paymentM
   setStatus(db, id, 'on_the_way');
   setStatus(db, id, 'in_progress');
   setStatus(db, id, 'done');
+  // Earnings count confirmed jobs only: the client has said it looks good.
+  db.prepare("UPDATE orders SET client_confirmation = 'confirmed' WHERE id = ?").run(id);
   if (jobAt) db.prepare('UPDATE orders SET scheduled_at = ? WHERE id = ?').run(new Date(jobAt).toISOString(), id);
   return id;
 }
@@ -364,9 +366,10 @@ describe('panel: earnings', () => {
 
     const total = (db.prepare('SELECT total FROM orders WHERE id = ?').get(m1) as { total: number }).total;
     const rows = earnings(db, '2026-10-01', '2026-10-31', 40);
+    const none = { jobs: 0, total: 0, share: 0 };
     assert.deepEqual(rows, [
-      { id: lusine, name: 'Lusine', jobs: 1, total, share: Math.round(total * 0.4) },
-      { id: mariam, name: 'Mariam', jobs: 2, total: 2 * total, share: Math.round(2 * total * 0.4) },
+      { id: lusine, name: 'Lusine', jobs: 1, total, share: Math.round(total * 0.4), waiting: none, disputed: none },
+      { id: mariam, name: 'Mariam', jobs: 2, total: 2 * total, share: Math.round(2 * total * 0.4), waiting: none, disputed: none },
     ]);
 
     const client = await signedIn(app);

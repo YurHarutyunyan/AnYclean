@@ -21,6 +21,10 @@ export function photoSigner(secret: string | Buffer = randomBytes(32)) {
       const exp = (Math.floor(now / 1000 / BLOCK_SECONDS) + 2) * BLOCK_SECONDS;
       return `/photos/${id}?exp=${exp}&sig=${mac(id, key, exp)}`;
     },
+    /** `/photos/work/<id>?...`: the same for a work photo (before/after/dispute, in order_work_photos). */
+    workUrl(id: number, key: string, now = Date.now()) {
+      return this.url(id, key, now).replace('/photos/', '/photos/work/');
+    },
     verify(id: number, key: string, exp: string | undefined, sig: string | undefined, now = Date.now()) {
       if (!exp || !sig || !/^\d{1,12}$/.test(exp) || Number(exp) * 1000 < now) return false;
       const expected = Buffer.from(mac(id, key, Number(exp)));
@@ -33,6 +37,12 @@ export function photoSigner(secret: string | Buffer = randomBytes(32)) {
 export type PhotoSigner = ReturnType<typeof photoSigner>;
 
 export type PhotoRow = { id: number; order_id: number; storage_key: string };
+
+export function getWorkPhoto(db: DB, id: number): PhotoRow | undefined {
+  return db.prepare('SELECT id, order_id, storage_key FROM order_work_photos WHERE id = ?').get(id) as
+    | PhotoRow
+    | undefined;
+}
 
 export function getPhoto(db: DB, id: number): PhotoRow | undefined {
   return db.prepare('SELECT id, order_id, storage_key FROM order_photos WHERE id = ?').get(id) as PhotoRow | undefined;
@@ -51,7 +61,10 @@ export async function deletePhotoFiles(storage: PhotoStorage, keys: string[]) {
 function storedKeys(db: DB): string[] {
   return (
     db
-      .prepare('SELECT storage_key FROM order_photos UNION ALL SELECT storage_key FROM cleaner_documents')
+      .prepare(
+        `SELECT storage_key FROM order_photos UNION ALL SELECT storage_key FROM cleaner_documents
+         UNION ALL SELECT storage_key FROM order_work_photos`,
+      )
       .all() as { storage_key: string }[]
   ).map((r) => r.storage_key);
 }
@@ -71,9 +84,14 @@ export async function cleanupPhotos(db: DB, storage: PhotoStorage, now = Date.no
     .all() as { id: number; storage_key: string }[];
   const remove = db.prepare('DELETE FROM order_photos WHERE id = ?');
   db.transaction(() => lost.forEach((r) => remove.run(r.id)))();
+  const lostWork = db
+    .prepare('SELECT id, storage_key FROM order_work_photos WHERE order_id NOT IN (SELECT id FROM orders)')
+    .all() as { id: number; storage_key: string }[];
+  const removeWork = db.prepare('DELETE FROM order_work_photos WHERE id = ?');
+  db.transaction(() => lostWork.forEach((r) => removeWork.run(r.id)))();
   await deletePhotoFiles(
     storage,
-    lost.map((r) => r.storage_key),
+    [...lost, ...lostWork].map((r) => r.storage_key),
   );
 
   // List first, then read the rows: a photo uploaded meanwhile is either in the rows or too new to touch.
@@ -84,7 +102,7 @@ export async function cleanupPhotos(db: DB, storage: PhotoStorage, now = Date.no
   const known = new Set(storedKeys(db));
   const orphans = stored.filter((key) => !known.has(key));
   await deletePhotoFiles(storage, orphans);
-  return { rows: lost.length, files: orphans.length };
+  return { rows: lost.length + lostWork.length, files: orphans.length };
 }
 
 /**

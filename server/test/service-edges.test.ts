@@ -80,6 +80,8 @@ function done(id: number, cleanerId: number) {
   setStatus(db, id, 'on_the_way');
   setStatus(db, id, 'in_progress');
   setStatus(db, id, 'done');
+  // Earnings count confirmed jobs only: the client has said it looks good.
+  db.prepare("UPDATE orders SET client_confirmation = 'confirmed' WHERE id = ?").run(id);
   return id;
 }
 

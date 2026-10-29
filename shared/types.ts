@@ -104,7 +104,36 @@ export type CleanerJob = {
   cashToCollect: number;
   startedAt: string | null;
   finishedAt: string | null;
+  /** After 'done': whether the client has checked the result (null before). Earnings count once 'confirmed'. */
+  clientConfirmation: ClientConfirmation | null;
+  /** Her before/after photos of the job as signed server paths (empty in offers). */
+  photos: WorkPhotos;
 };
+
+/** Photos the cleaner takes at the job: before she starts (optional) and after she finishes (at least one). */
+export const WORK_PHOTO_KINDS = ['before', 'after'] as const;
+export type WorkPhotoKind = (typeof WORK_PHOTO_KINDS)[number];
+export const MAX_WORK_PHOTOS = 6;
+/** Server paths such as /photos/work/12?exp=...&sig=... (open them as API_URL + path). */
+export type WorkPhotos = Record<WorkPhotoKind, string[]>;
+
+/**
+ * The client's check of a finished job: 'pending' for CONFIRMATION_HOURS after 'done' (then it confirms by itself),
+ * 'confirmed' ("Looks good", or by timeout, or the dispatcher found for the cleaner), 'disputed' (reported a
+ * problem, waits for the dispatcher), 'disputed_upheld' (the dispatcher found for the client). null: not done yet.
+ */
+export const CLIENT_CONFIRMATIONS = ['pending', 'confirmed', 'disputed', 'disputed_upheld'] as const;
+export type ClientConfirmation = (typeof CLIENT_CONFIRMATIONS)[number];
+export const CONFIRMATION_HOURS = 24;
+/** The client is reminded once, this many hours after the job was done. */
+export const CONFIRMATION_REMINDER_HOURS = 12;
+/** A report of a problem needs this many characters of explanation and takes up to MAX_DISPUTE_PHOTOS photos. */
+export const MIN_DISPUTE_TEXT = 10;
+export const MAX_DISPUTE_PHOTOS = 4;
+
+/** How the dispatcher settled a dispute. */
+export const DISPUTE_OUTCOMES = ['cleaner_right', 'partial', 'client_right'] as const;
+export type DisputeOutcome = (typeof DISPUTE_OUTCOMES)[number];
 
 /**
  * A job offered to her automatically (GET /cleaner/offers): she accepts or declines before `expiresAt`, then it
@@ -149,7 +178,9 @@ export type OrderSummary = {
  * `by_cleaner` (the cleaner moved her job along in the app: on the way, started, finished), `offer_accepted` (she
  * took an automatic offer; `detail` is the distance in km), `cleaner_declined` (the assigned cleaner can't come;
  * the order went back to searching; `detail` is her name), `expired` (the server cancelled the order; `detail` is
- * `unpaid`: a card order not paid in time, or `no_cleaner`: nobody took it before its start time).
+ * `unpaid`: a card order not paid in time, or `no_cleaner`: nobody took it before its start time), `confirmed` (the
+ * client confirmed the result), `auto_confirmed` (no answer within CONFIRMATION_HOURS), `disputed` (the client reported
+ * a problem), `dispute_resolved` (the dispatcher decided; `detail` is the DisputeOutcome).
  */
 export const EVENT_KINDS = [
   'rescheduled',
@@ -160,6 +191,10 @@ export const EVENT_KINDS = [
   'offer_accepted',
   'cleaner_declined',
   'expired',
+  'confirmed',
+  'auto_confirmed',
+  'disputed',
+  'dispute_resolved',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -247,6 +282,24 @@ export type OrderDetail = OrderSummary & {
   eta?: OrderEta | null;
   /** Automatic dispatch found nobody free; a dispatcher is looking for a cleaner by hand. */
   searchingManually: boolean;
+  /** Once done: the client's check of the result (null before). Absent in older servers. */
+  clientConfirmation?: ClientConfirmation | null;
+  /** When a pending check ends by itself. */
+  confirmationDueAt?: string | null;
+  /** The cleaner's before/after photos, once the job is done. Absent in older servers. */
+  workPhotos?: WorkPhotos;
+  /** The client's report of a problem, once made. */
+  dispute?: OrderDispute | null;
+};
+
+/** The client's report of a problem, and the dispatcher's decision once made (`outcome` null while open). */
+export type OrderDispute = {
+  text: string;
+  photos: string[];
+  at: string;
+  outcome: DisputeOutcome | null;
+  /** The dispatcher's note for the client's report (shown to the client as the answer). */
+  note: string | null;
 };
 
 /** Cash to the cleaner after the job, or card in the app before it. */

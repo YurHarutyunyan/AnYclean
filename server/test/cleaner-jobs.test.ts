@@ -36,6 +36,13 @@ async function call(method: string, path: string, token: string | null, body?: u
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
+/** A cleaner's work photo for her job (the finish needs an 'after' one). */
+async function upload(token: string, orderId: number, kind: 'before' | 'after') {
+  const form = new FormData();
+  form.set('photo', imageFile());
+  return call('PUT', `/cleaner/jobs/${orderId}/photos/${kind}`, token, form);
+}
+
 async function signUp(phone: string, name: string, pushToken?: string) {
   const res = await call('POST', '/auth/password/register', null, { phone, email: `u${phone}@example.com`, password: 'secret-pass', name });
   const token = res.json.token as string;
@@ -91,6 +98,7 @@ describe("a cleaner's jobs in the app", () => {
     const confirmed = await call('POST', `/cleaner/jobs/${orderId}/answer`, anna.token, { answer: 'confirmed' });
     assert.equal(confirmed.json.job.confirmation, 'confirmed');
     for (const to of ['on_the_way', 'in_progress', 'done']) {
+      if (to === 'done') await upload(anna.token, orderId, 'after');
       const res = await call('POST', `/cleaner/jobs/${orderId}/status`, anna.token, { to });
       assert.equal(res.json.job.status, to);
     }
@@ -106,7 +114,7 @@ describe("a cleaner's jobs in the app", () => {
 
     await pushIdle(db);
     assert.deepEqual(titles(CLEANER_PHONE), ['Welcome to Havaqarar', 'New job']);
-    assert.deepEqual(titles(CLIENT_PHONE), ['Cleaner assigned', 'Your cleaner is on the way', 'Cleaning has started', 'All clean!']);
+    assert.deepEqual(titles(CLIENT_PHONE), ['Cleaner assigned', 'Your cleaner is on the way', 'Cleaning has started', 'Please check the result']);
     assert.equal(push.sent.find((m) => m.to === CLEANER_PHONE && m.title === 'New job')!.data.url, '/cleaner');
   });
 

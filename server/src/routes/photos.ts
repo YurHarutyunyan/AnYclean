@@ -6,7 +6,7 @@ import { type AppEnv, sessionUser } from '../auth';
 import { HttpError } from '../errors';
 import { positiveId } from '../ids';
 import { contentTypeOf } from '../services/photoStorage';
-import { getPhoto, type PhotoRow } from '../services/photos';
+import { getPhoto, getWorkPhoto, type PhotoRow } from '../services/photos';
 
 /** Streams a stored photo. Missing rows or files are a plain 404. */
 export async function photoResponse<E extends AppEnv>(c: Context<E>, row: PhotoRow | undefined) {
@@ -26,18 +26,34 @@ export async function photoResponse<E extends AppEnv>(c: Context<E>, row: PhotoR
 }
 
 export const photoRoutes = () =>
-  new Hono<AppEnv>().get('/:id', async (c) => {
-    const row = getPhoto(c.var.db, positiveId(c.req.param('id')));
-    if (!row) throw new HttpError(404, 'not_found');
-    const signed = c.var.photoSigner.verify(row.id, row.storage_key, c.req.query('exp'), c.req.query('sig'));
-    if (!signed) {
-      const session = sessionUser(c.var.db, c.req.header('Authorization'));
-      if (!session) throw new HttpError(401, 'unauthorized');
-      const owner = c.var.db.prepare('SELECT client_id FROM orders WHERE id = ?').get(row.order_id) as
-        | { client_id: number }
-        | undefined;
-      // Someone else's photo looks the same as a missing one.
-      if (owner?.client_id !== session.user.id) throw new HttpError(404, 'not_found');
-    }
-    return photoResponse(c, row);
-  });
+  new Hono<AppEnv>()
+    // Work photos: the signed address (the cleaner's app gets those too), or the sign-in of the order's client.
+    .get('/work/:id', async (c) => {
+      const row = getWorkPhoto(c.var.db, positiveId(c.req.param('id')));
+      if (!row) throw new HttpError(404, 'not_found');
+      const signed = c.var.photoSigner.verify(row.id, row.storage_key, c.req.query('exp'), c.req.query('sig'));
+      if (!signed) {
+        const session = sessionUser(c.var.db, c.req.header('Authorization'));
+        if (!session) throw new HttpError(401, 'unauthorized');
+        const owner = c.var.db.prepare('SELECT client_id FROM orders WHERE id = ?').get(row.order_id) as
+          | { client_id: number }
+          | undefined;
+        if (owner?.client_id !== session.user.id) throw new HttpError(404, 'not_found');
+      }
+      return photoResponse(c, row);
+    })
+    .get('/:id', async (c) => {
+      const row = getPhoto(c.var.db, positiveId(c.req.param('id')));
+      if (!row) throw new HttpError(404, 'not_found');
+      const signed = c.var.photoSigner.verify(row.id, row.storage_key, c.req.query('exp'), c.req.query('sig'));
+      if (!signed) {
+        const session = sessionUser(c.var.db, c.req.header('Authorization'));
+        if (!session) throw new HttpError(401, 'unauthorized');
+        const owner = c.var.db.prepare('SELECT client_id FROM orders WHERE id = ?').get(row.order_id) as
+          | { client_id: number }
+          | undefined;
+        // Someone else's photo looks the same as a missing one.
+        if (owner?.client_id !== session.user.id) throw new HttpError(404, 'not_found');
+      }
+      return photoResponse(c, row);
+    });

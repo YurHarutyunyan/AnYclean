@@ -14,7 +14,9 @@ export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
  * `repeat_pay`: a repeat booking created the next card-paid order, which the client still has to pay, and
  * `cleaner_cancelled`: the assigned cleaner can't come, so the order is searching again, and `expired_unpaid` /
  * `expired_no_cleaner`: the server cancelled an unpaid card order, or one nobody took before its time, and
- * `not_left_yet`: the dispatcher took "on the way" back, the cleaner hasn't left.
+ * `not_left_yet`: the dispatcher took "on the way" back, the cleaner hasn't left, and
+ * `done` asks the client to check the result; `confirm_reminder` repeats it 12 h later, `dispute_resolved` tells her the
+ * dispatcher answered her report.
  */
 export type PushEvent =
   | 'assigned'
@@ -29,7 +31,9 @@ export type PushEvent =
   | 'cleaner_cancelled'
   | 'expired_unpaid'
   | 'expired_no_cleaner'
-  | 'not_left_yet';
+  | 'not_left_yet'
+  | 'confirm_reminder'
+  | 'dispute_resolved';
 
 /** The app's Android notification channel (created in src/lib/push.ts). */
 export const ANDROID_CHANNEL = 'orders';
@@ -127,7 +131,18 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       body: (a) => `Պատվեր #${a.id}՝ հավաքարարը դեռ ճանապարհ չի ընկել։ Երբ դուրս գա, կտեղեկացնենք։`,
     },
     in_progress: { title: 'Մաքրումը սկսվել է', body: (a) => `Պատվեր #${a.id}՝ հավաքարարը սկսել է աշխատանքը։` },
-    done: { title: 'Մաքրումն ավարտված է', body: () => 'Ինչպե՞ս անցավ մաքրումը։ Հպեք՝ գնահատելու համար։' },
+    done: {
+      title: 'Խնդրում ենք ստուգել արդյունքը',
+      body: (a) => `Պատվեր #${a.id}՝ մաքրումն ավարտված է։ Նայեք լուսանկարներին, հաստատեք և գնահատեք։`,
+    },
+    confirm_reminder: {
+      title: 'Խնդրում ենք ստուգել արդյունքը',
+      body: (a) => `Պատվեր #${a.id}՝ մենք սպասում ենք ձեր հաստատմանը։ Առանց պատասխանի այն ինքնաբերաբար կհաստատվի։`,
+    },
+    dispute_resolved: {
+      title: 'Ձեր դիմումին պատասխանել են',
+      body: (a) => `Պատվեր #${a.id}՝ օպերատորը քննել է ձեր դիմումը։ Բացեք՝ պատասխանը տեսնելու համար։`,
+    },
     cancelled: {
       title: 'Պատվերը չեղարկված է',
       body: (a) =>
@@ -176,7 +191,18 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       body: (a) => `Заказ №${a.id}: клинер ещё не выехал. Мы сообщим, когда он отправится.`,
     },
     in_progress: { title: 'Уборка началась', body: (a) => `Заказ №${a.id}: клинер приступил к работе.` },
-    done: { title: 'Всё чисто!', body: () => 'Как прошла уборка? Нажмите, чтобы оценить.' },
+    done: {
+      title: 'Проверьте результат',
+      body: (a) => `Заказ №${a.id}: уборка завершена. Посмотрите фото, подтвердите и оцените.`,
+    },
+    confirm_reminder: {
+      title: 'Проверьте результат',
+      body: (a) => `Заказ №${a.id}: мы ждём вашего подтверждения. Без ответа оно произойдёт автоматически.`,
+    },
+    dispute_resolved: {
+      title: 'Ответ на вашу жалобу',
+      body: (a) => `Заказ №${a.id}: оператор рассмотрел вашу жалобу. Откройте, чтобы увидеть ответ.`,
+    },
     cancelled: {
       title: 'Заказ отменён',
       body: (a) =>
@@ -225,7 +251,18 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       body: (a) => `Order #${a.id}: the cleaner has not left yet. We will tell you when she does.`,
     },
     in_progress: { title: 'Cleaning has started', body: (a) => `Order #${a.id}: the cleaner has started work.` },
-    done: { title: 'All clean!', body: () => 'How was the cleaning? Tap to rate it.' },
+    done: {
+      title: 'Please check the result',
+      body: (a) => `Order #${a.id}: the cleaning is done. Look at the photos, confirm and rate it.`,
+    },
+    confirm_reminder: {
+      title: 'Please check the result',
+      body: (a) => `Order #${a.id}: we are waiting for your confirmation. Without an answer it is confirmed automatically.`,
+    },
+    dispute_resolved: {
+      title: 'Your report was answered',
+      body: (a) => `Order #${a.id}: the operator has looked at your report. Open it to see the answer.`,
+    },
     cancelled: {
       title: 'Order cancelled',
       body: (a) =>
@@ -272,6 +309,8 @@ export type StaffEvent =
   | 'job_cancelled'
   | 'job_moved'
   | 'job_removed'
+  | 'job_confirmed'
+  | 'job_disputed'
   | 'application_approved'
   | 'application_rejected';
 
@@ -287,6 +326,11 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
     },
     job_cancelled: { title: 'Աշխատանքը չեղարկված է', body: (a) => `Պատվեր #${a.id}-ը չեղարկվել է։ Չգնաք։` },
     job_removed: { title: 'Աշխատանքը հանված է', body: (a) => `Պատվեր #${a.id}-ն այլևս ձերը չէ։ Չգնաք։` },
+    job_confirmed: { title: 'Աշխատանքը հաստատված է', body: (a) => `Պատվեր #${a.id}՝ հաճախորդը հաստատեց արդյունքը։ Գումարը հաշվվում է։` },
+    job_disputed: {
+      title: 'Հաճախորդը բողոք է ներկայացրել',
+      body: (a) => `Պատվեր #${a.id}՝ օպերատորը կքննի այն։ Գումարը կհաշվվի լուծումից հետո։`,
+    },
     job_moved: {
       title: 'Աշխատանքի ժամը փոխվել է',
       body: (a) => `Պատվեր #${a.id}՝ նոր ժամը ${a.date ? `${a.date}, ${a.time}` : 'հնարավորինս շուտ'}։ Խնդրում ենք նորից հաստատել։`,
@@ -308,6 +352,11 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
     },
     job_cancelled: { title: 'Работа отменена', body: (a) => `Заказ №${a.id} отменён. Ехать не нужно.` },
     job_removed: { title: 'Работа снята', body: (a) => `Заказ №${a.id} больше не ваш. Ехать не нужно.` },
+    job_confirmed: { title: 'Работа подтверждена', body: (a) => `Заказ №${a.id}: клиент подтвердил результат. Заработок засчитан.` },
+    job_disputed: {
+      title: 'Клиент сообщил о проблеме',
+      body: (a) => `Заказ №${a.id}: оператор разберётся. Заработок засчитают после решения.`,
+    },
     job_moved: {
       title: 'Время работы изменено',
       body: (a) => `Заказ №${a.id}: новое время ${a.date ? `${a.date} в ${a.time}` : 'как можно скорее'}. Подтвердите ещё раз.`,
@@ -329,6 +378,11 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
     },
     job_cancelled: { title: 'Job cancelled', body: (a) => `Order #${a.id} was cancelled. No need to go.` },
     job_removed: { title: 'Job taken off your list', body: (a) => `Order #${a.id} is no longer yours. No need to go.` },
+    job_confirmed: { title: 'Job confirmed', body: (a) => `Order #${a.id}: the client confirmed the result. Your earnings count.` },
+    job_disputed: {
+      title: 'The client reported a problem',
+      body: (a) => `Order #${a.id}: the operator will look into it. Your earnings count after the decision.`,
+    },
     job_moved: {
       title: 'Job time changed',
       body: (a) => `Order #${a.id}: new time ${a.date ? `${a.date} at ${a.time}` : 'as soon as possible'}. Please confirm again.`,
@@ -479,14 +533,15 @@ const staffText = (event: StaffEvent, args: TextArgs) => (lang: PushLanguage) =>
 
 /**
  * Tells a cleaner who uses the app about a job offered to her, or one she is no longer on (the client cancelled
- * it, a move or the dispatcher gave it to someone else). The order's own changes reach her through notifyOrder.
+ * it, a move or the dispatcher gave it to someone else), or the client's verdict on her work. The order's own
+ * changes reach her through notifyOrder.
  * Never throws.
  */
 export function notifyCleaner(
   db: DB,
   cleanerId: number,
   orderId: number,
-  event: 'job_offer' | 'job_cancelled' | 'job_removed',
+  event: 'job_offer' | 'job_cancelled' | 'job_removed' | 'job_confirmed' | 'job_disputed',
 ) {
   if (!transports.get(db)) return;
   try {

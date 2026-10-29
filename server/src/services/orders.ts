@@ -28,7 +28,10 @@ import {
   type CleanerEstimate,
   type CleanerOnTheWay,
   type CleanerStatus,
+  CONFIRMATION_HOURS,
+  type ClientConfirmation,
   type CreateOrderBody,
+  type DisputeOutcome,
   type EtaSource,
   type OrderDetail,
   type OrderEta,
@@ -93,6 +96,15 @@ type OrderRow = {
   eta_distance_m: number | null;
   eta_source: EtaSource | null;
   eta_at: number | null;
+  client_confirmation: ClientConfirmation | null;
+  confirmation_due_at: number | null;
+  dispute_text: string | null;
+  dispute_at: string | null;
+  resolution_outcome: DisputeOutcome | null;
+  resolution_note: string | null;
+  resolution_adjustment: string | null;
+  resolved_by: number | null;
+  resolved_at: string | null;
 };
 
 /** The client moved or cancelled the order less than FREE_CANCEL_HOURS before the start. */
@@ -445,10 +457,18 @@ export type PhotoUrl = (id: number, key: string) => string;
 /** Opened with the client's sign-in; the routes hand out signed addresses instead (see services/photos.ts). */
 const clientPhotoPath: PhotoUrl = (id) => `/photos/${id}`;
 const panelPhotoPath: PhotoUrl = (id) => `/admin/photos/${id}`;
+const clientWorkPath: PhotoUrl = (id) => `/photos/work/${id}`;
+const panelWorkPath: PhotoUrl = (id) => `/admin/photos/work/${id}`;
 
 /** Returns the order only if it belongs to the client; other people's orders look like they don't exist. */
-export function getClientOrder(db: DB, clientId: number, id: number, photoUrl = clientPhotoPath): OrderDetail {
-  return toDetail(db, getClientRow(db, clientId, id), photoUrl);
+export function getClientOrder(
+  db: DB,
+  clientId: number,
+  id: number,
+  photoUrl = clientPhotoPath,
+  workUrl = clientWorkPath,
+): OrderDetail {
+  return toDetail(db, getClientRow(db, clientId, id), photoUrl, workUrl);
 }
 
 export type DispatchOrder = Omit<OrderDetail, 'events'> & {
@@ -467,6 +487,14 @@ export type DispatchOrder = Omit<OrderDetail, 'events'> & {
   /** Automatic offers: how many times they were started (0: never), and when the last round found nobody. */
   dispatchRound: number;
   dispatchEnded: string | null;
+  /** The dispatcher's decision on the client's report (the client sees only the note). */
+  resolution: {
+    outcome: DisputeOutcome;
+    note: string;
+    adjustment: string | null;
+    by: string | null;
+    at: string | null;
+  } | null;
 };
 
 const dispatcherName = (db: DB, id: number | null) =>
@@ -483,7 +511,7 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
     phone: string;
   };
   return {
-    ...toDetail(db, r, panelPhotoPath),
+    ...toDetail(db, r, panelPhotoPath, panelWorkPath),
     clientName: client.name,
     clientPhone: client.phone,
     confirmation: r.cleaner_confirmation,
@@ -504,10 +532,28 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
     repeatNoCapacity: r.repeat_no_capacity === 1,
     dispatchRound: r.dispatch_round,
     dispatchEnded: r.dispatch_ended,
+    resolution: r.resolution_outcome
+      ? {
+          outcome: r.resolution_outcome,
+          note: r.resolution_note ?? '',
+          adjustment: r.resolution_adjustment,
+          by: dispatcherName(db, r.resolved_by),
+          at: r.resolved_at,
+        }
+      : null,
   };
 }
 
-function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
+/** The cleaner's before/after photos of a done job, and the client's photos with the report. */
+function workPhotosOf(db: DB, orderId: number, workUrl: PhotoUrl) {
+  const rows = db
+    .prepare('SELECT id, kind, storage_key FROM order_work_photos WHERE order_id = ? ORDER BY id')
+    .all(orderId) as { id: number; kind: 'before' | 'after' | 'dispute'; storage_key: string }[];
+  const urls = (kind: string) => rows.filter((p) => p.kind === kind).map((p) => workUrl(p.id, p.storage_key));
+  return { workPhotos: { before: urls('before'), after: urls('after') }, disputePhotos: urls('dispute') };
+}
+
+function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): OrderDetail {
   const id = r.id;
   const cleaner = r.cleaner_id
     ? (db.prepare('SELECT id, name, phone, rating FROM cleaners WHERE id = ?').get(r.cleaner_id) as Cleaner)
@@ -521,6 +567,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
       storage_key: string;
     }[]
   ).map((p) => photoUrl(p.id, p.storage_key));
+  const { workPhotos, disputePhotos } = workPhotosOf(db, id, workUrl);
   return {
     ...toSummary(r),
     apartmentSize: r.apartment_size,
@@ -544,6 +591,18 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl): OrderDetail {
     cleanerEstimate: estimate(db, r),
     eta: storedEta(r),
     searchingManually: r.status === 'searching' && r.dispatch_ended !== null,
+    clientConfirmation: r.client_confirmation,
+    confirmationDueAt: r.confirmation_due_at ? new Date(r.confirmation_due_at).toISOString() : null,
+    workPhotos,
+    dispute: r.dispute_text
+      ? {
+          text: r.dispute_text,
+          photos: disputePhotos,
+          at: r.dispute_at ?? '',
+          outcome: r.resolution_outcome,
+          note: r.resolution_note,
+        }
+      : null,
   };
 }
 
@@ -755,6 +814,13 @@ export function setStatus(
   } else {
     db.transaction(() => {
       db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(to, orderId);
+      // A finished job waits for the client's check; after CONFIRMATION_HOURS the scheduler confirms it.
+      if (to === 'done') {
+        db.prepare("UPDATE orders SET client_confirmation = 'pending', confirmation_due_at = ? WHERE id = ?").run(
+          Date.now() + CONFIRMATION_HOURS * 3_600_000,
+          orderId,
+        );
+      }
       if (to !== 'on_the_way') clearCleanerPosition(db, orderId);
       addEvent(db, orderId, to, { dispatcherId, kind });
     })();

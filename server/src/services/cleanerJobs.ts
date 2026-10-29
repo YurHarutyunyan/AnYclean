@@ -4,8 +4,12 @@ import {
   ALLOWED_TRANSITIONS,
   type CleanerJob,
   type CleanerJobStep,
+  type ClientConfirmation,
   type JobConfirmation,
+  MAX_WORK_PHOTOS,
   type OrderStatus,
+  type WorkPhotoKind,
+  type WorkPhotos,
 } from '../../../shared/types';
 import type { District, Location } from '../../../shared/districts';
 import type { ApartmentSize } from '../../../shared/pricing';
@@ -37,6 +41,7 @@ export type JobRow = {
   total: number;
   started_at: string | null;
   finished_at: string | null;
+  client_confirmation: ClientConfirmation | null;
 };
 
 /** The approved cleaner of this account (`not_cleaner` otherwise). */
@@ -50,7 +55,7 @@ function cleanerId(db: DB, userId: number): number {
 
 export const JOB_COLUMNS = `orders.id, orders.status, orders.scheduled_at, orders.created_at, orders.hours, orders.address,
   orders.district, orders.latitude, orders.longitude, orders.apartment_size, orders.deep, orders.windows,
-  orders.cleaner_confirmation, orders.payment_method, orders.total,
+  orders.cleaner_confirmation, orders.payment_method, orders.total, orders.client_confirmation,
   (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'in_progress') AS started_at,
   (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'done') AS finished_at`;
 
@@ -69,7 +74,28 @@ export const toJob = (r: JobRow): CleanerJob => ({
   cashToCollect: r.payment_method === 'cash' ? r.total : 0,
   startedAt: r.started_at,
   finishedAt: r.finished_at,
+  clientConfirmation: r.client_confirmation,
+  photos: { before: [], after: [] },
 });
+
+/** Where the app opens a work photo (the routes hand out signed addresses). */
+export type WorkPhotoUrl = (id: number, key: string) => string;
+
+/** The jobs with their before/after photos filled in (offers carry none: the work hasn't started). */
+export function withWorkPhotos<T extends CleanerJob>(db: DB, jobs: T[], url: WorkPhotoUrl): T[] {
+  if (!jobs.length) return jobs;
+  const rows = db
+    .prepare(
+      `SELECT id, order_id, kind, storage_key FROM order_work_photos
+       WHERE kind != 'dispute' AND order_id IN (${jobs.map(() => '?').join(', ')}) ORDER BY id`,
+    )
+    .all(...jobs.map((j) => j.id)) as { id: number; order_id: number; kind: WorkPhotoKind; storage_key: string }[];
+  return jobs.map((job) => {
+    const photos: WorkPhotos = { before: [], after: [] };
+    for (const r of rows) if (r.order_id === job.id) photos[r.kind].push(url(r.id, r.storage_key));
+    return { ...job, photos };
+  });
+}
 
 /** Her open jobs, soonest first, then the ones she finished in the last DONE_JOBS_DAYS days, latest first. */
 export function listOwnJobs(db: DB, userId: number, now = new Date()): CleanerJob[] {
@@ -129,9 +155,46 @@ export function advanceOwnJob(
   if (to === 'on_the_way' && job.scheduled_at && Date.parse(job.scheduled_at) - now > ON_THE_WAY_HOURS * 3_600_000) {
     throw new HttpError(409, 'too_early');
   }
+  // The result is judged by the client from the photos: finishing needs at least one 'after' photo.
+  if (to === 'done' && countWorkPhotos(db, orderId, 'after') === 0) throw new HttpError(409, 'after_photo_required');
   if (to === 'on_the_way' && job.cleaner_confirmation === 'pending') setConfirmation(db, orderId, 'confirmed');
   setStatus(db, orderId, to, null, 'by_cleaner');
   return jobOf(db, userId, orderId);
+}
+
+const countWorkPhotos = (db: DB, orderId: number, kind: WorkPhotoKind) =>
+  (
+    db.prepare('SELECT COUNT(*) AS n FROM order_work_photos WHERE order_id = ? AND kind = ?').get(orderId, kind) as {
+      n: number;
+    }
+  ).n;
+
+/** 'Before' photos are taken when she sets off or starts, 'after' photos while she works, before finishing. */
+const PHOTO_STATUSES: Record<WorkPhotoKind, OrderStatus[]> = {
+  before: ['on_the_way', 'in_progress'],
+  after: ['in_progress'],
+};
+
+/**
+ * Refuses a work photo for a job that isn't hers (`not_found`), one she declined, one in the wrong status
+ * (`wrong_status`) or one that already has MAX_WORK_PHOTOS of that kind (`too_many_photos`).
+ */
+export function assertCanAddWorkPhoto(db: DB, userId: number, orderId: number, kind: WorkPhotoKind) {
+  const job = ownJob(db, userId, orderId);
+  if (job.cleaner_confirmation === 'declined') throw new HttpError(409, 'job_declined');
+  if (!PHOTO_STATUSES[kind].includes(job.status)) throw new HttpError(409, 'wrong_status');
+  if (countWorkPhotos(db, orderId, kind) >= MAX_WORK_PHOTOS) throw new HttpError(400, 'too_many_photos');
+}
+
+/** Records a stored work photo (checked again, in case another upload finished meanwhile). Returns the row id. */
+export function addWorkPhoto(db: DB, userId: number, orderId: number, kind: WorkPhotoKind, storageKey: string): number {
+  return db.transaction(() => {
+    assertCanAddWorkPhoto(db, userId, orderId, kind);
+    return Number(
+      db.prepare('INSERT INTO order_work_photos (order_id, kind, storage_key) VALUES (?, ?, ?)').run(orderId, kind, storageKey)
+        .lastInsertRowid,
+    );
+  })();
 }
 
 /** Positions closer together than this are not saved (the app may send more often). */

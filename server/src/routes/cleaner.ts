@@ -1,17 +1,32 @@
 import { randomBytes } from 'node:crypto';
 
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
 import { DISTRICTS, isInArmenia } from '../../../shared/districts';
 import { parseGuide } from '../../../shared/guided';
 import { KIT_ITEMS } from '../../../shared/kit';
-import { CLEANER_DOCUMENTS, CLEANER_JOB_STEPS, type CleanerDocument } from '../../../shared/types';
+import {
+  CLEANER_DOCUMENTS,
+  CLEANER_JOB_STEPS,
+  type CleanerDocument,
+  type CleanerJob,
+  WORK_PHOTO_KINDS,
+  type WorkPhotoKind,
+} from '../../../shared/types';
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
 import { positiveId } from '../ids';
 import { readImageUpload } from '../services/uploads';
-import { advanceOwnJob, answerOwnJob, listOwnJobs, reportOwnPosition } from '../services/cleanerJobs';
+import {
+  addWorkPhoto,
+  advanceOwnJob,
+  answerOwnJob,
+  assertCanAddWorkPhoto,
+  listOwnJobs,
+  reportOwnPosition,
+  withWorkPhotos,
+} from '../services/cleanerJobs';
 import { answerOffer, listOwnOffers } from '../services/dispatch';
 import { deletePhotoFiles } from '../services/photos';
 import {
@@ -41,8 +56,11 @@ const districts = z
   .transform((d) => [...new Set(d)]);
 
 /** The signed-in user as a cleaner: apply, choose where and when she works, go on or off duty. */
-export const cleanerRoutes = () =>
-  new Hono<AppEnv>()
+export const cleanerRoutes = () => {
+  /** Her jobs with signed addresses for the before/after photos. */
+  const withPhotos = <T extends CleanerJob>(c: Context<AppEnv>, jobs: T[]) =>
+    withWorkPhotos(c.var.db, jobs, (id, key) => c.var.photoSigner.workUrl(id, key));
+  return new Hono<AppEnv>()
     .use(requireUser)
     .get('/', (c) => c.json({ cleaner: getOwnCleaner(c.var.db, c.var.user.id) }))
     .post('/apply', async (c) => {
@@ -125,18 +143,46 @@ export const cleanerRoutes = () =>
     .get('/offers', (c) => c.json({ offers: listOwnOffers(c.var.db, c.var.user.id) }))
     .post('/offers/:id/:answer{accept|decline}', (c) => {
       answerOffer(c.var.db, c.var.user.id, positiveId(c.req.param('id')), c.req.param('answer') === 'accept');
-      return c.json({ offers: listOwnOffers(c.var.db, c.var.user.id), jobs: listOwnJobs(c.var.db, c.var.user.id) });
+      return c.json({
+        offers: listOwnOffers(c.var.db, c.var.user.id),
+        jobs: withPhotos(c, listOwnJobs(c.var.db, c.var.user.id)),
+      });
     })
-    .get('/jobs', (c) => c.json({ jobs: listOwnJobs(c.var.db, c.var.user.id) }))
+    .get('/jobs', (c) => c.json({ jobs: withPhotos(c, listOwnJobs(c.var.db, c.var.user.id)) }))
     .post('/jobs/:id/answer', async (c) => {
       const { answer } = z.object({ answer: z.enum(['confirmed', 'declined']) }).parse(await c.req.json());
-      return c.json({ job: answerOwnJob(c.var.db, c.var.user.id, positiveId(c.req.param('id')), answer) });
+      return c.json({
+        job: withPhotos(c, [answerOwnJob(c.var.db, c.var.user.id, positiveId(c.req.param('id')), answer)])[0],
+      });
     })
     .post('/jobs/:id/status', async (c) => {
       const { to } = z.object({ to: z.enum(CLEANER_JOB_STEPS) }).parse(await c.req.json());
-      return c.json({ job: advanceOwnJob(c.var.db, c.var.user.id, positiveId(c.req.param('id')), to) });
+      return c.json({
+        job: withPhotos(c, [advanceOwnJob(c.var.db, c.var.user.id, positiveId(c.req.param('id')), to)])[0],
+      });
+    })
+    // Before/after photos of her own job (`photo`, multipart): before when she sets off or starts (optional), after
+    // while she works (at least one is needed to finish). At most 6 of each kind.
+    .put('/jobs/:id/photos/:kind', async (c) => {
+      const kind = c.req.param('kind') as WorkPhotoKind;
+      if (!WORK_PHOTO_KINDS.includes(kind)) throw new HttpError(404, 'not_found');
+      const id = positiveId(c.req.param('id'));
+      assertCanAddWorkPhoto(c.var.db, c.var.user.id, id, kind);
+      const { bytes, type, ext } = await readImageUpload((await c.req.parseBody()).photo);
+      const key = `${randomBytes(16).toString('hex')}.${ext}`;
+      // The file first, then the row (as with order photos).
+      await c.var.photos.save(key, bytes, type);
+      let photoId: number;
+      try {
+        photoId = addWorkPhoto(c.var.db, c.var.user.id, id, kind, key);
+      } catch (err) {
+        await deletePhotoFiles(c.var.photos, [key]);
+        throw err;
+      }
+      return c.json({ path: c.var.photoSigner.workUrl(photoId, key) }, 201);
     })
     .put('/duty', async (c) => {
       const { onDuty } = z.object({ onDuty: z.boolean() }).parse(await c.req.json());
       return c.json({ cleaner: setOwnDuty(c.var.db, c.var.user.id, onDuty) });
     });
+};

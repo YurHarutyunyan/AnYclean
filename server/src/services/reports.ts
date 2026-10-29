@@ -124,22 +124,52 @@ export function refunds(db: DB, recent = 20): { due: RefundRow[]; done: RefundRo
   };
 }
 
-export type CleanerEarnings = { id: number; name: string; jobs: number; total: number; share: number };
+export type EarningsPart = { jobs: number; total: number; share: number };
+export type CleanerEarnings = EarningsPart & {
+  id: number;
+  name: string;
+  /** Done but not yet confirmed by the client (the 24 h wait); not counted in the figures above. */
+  waiting: EarningsPart;
+  /** Reported by the client, waiting for a dispatcher; not counted in the figures above. */
+  disputed: EarningsPart;
+};
 
 /**
  * Done jobs per cleaner whose job time falls in the Yerevan days `from`..`to` (inclusive), their order totals,
- * and the cleaner's share at `sharePercent` (rounded to whole dram, per cleaner).
+ * and the cleaner's share at `sharePercent` (rounded to whole dram, per part). Only jobs the client confirmed (or the
+ * dispatcher settled for the cleaner) count; jobs waiting for the client and disputed ones are listed apart, and
+ * jobs the client won are left out.
  */
 export function earnings(db: DB, from: string, to: string, sharePercent: number): CleanerEarnings[] {
   const rows = db
     .prepare(
-      `SELECT cleaners.id, cleaners.name, COUNT(*) AS jobs, SUM(orders.total) AS total
+      `SELECT cleaners.id, cleaners.name, orders.client_confirmation AS state, COUNT(*) AS jobs, SUM(orders.total) AS total
        FROM orders JOIN cleaners ON cleaners.id = orders.cleaner_id
-       WHERE orders.status = 'done' AND ${JOB_TIME} >= ? AND ${JOB_TIME} < ?
-       GROUP BY cleaners.id ORDER BY cleaners.name`,
+       WHERE orders.status = 'done' AND orders.client_confirmation IN ('confirmed', 'pending', 'disputed')
+         AND ${JOB_TIME} >= ? AND ${JOB_TIME} < ?
+       GROUP BY cleaners.id, orders.client_confirmation ORDER BY cleaners.name`,
     )
-    .all(dayStartISO(from), dayStartISO(addDays(to, 1))) as Omit<CleanerEarnings, 'share'>[];
-  return rows.map((r) => ({ ...r, share: Math.round((r.total * sharePercent) / 100) }));
+    .all(dayStartISO(from), dayStartISO(addDays(to, 1))) as {
+    id: number;
+    name: string;
+    state: 'confirmed' | 'pending' | 'disputed';
+    jobs: number;
+    total: number;
+  }[];
+  const part = (r?: { jobs: number; total: number }): EarningsPart => ({
+    jobs: r?.jobs ?? 0,
+    total: r?.total ?? 0,
+    share: Math.round(((r?.total ?? 0) * sharePercent) / 100),
+  });
+  const byCleaner = new Map<number, CleanerEarnings>();
+  for (const r of rows) {
+    const entry = byCleaner.get(r.id) ?? { id: r.id, name: r.name, ...part(), waiting: part(), disputed: part() };
+    if (r.state === 'confirmed') Object.assign(entry, part(r));
+    else if (r.state === 'pending') entry.waiting = part(r);
+    else entry.disputed = part(r);
+    byCleaner.set(r.id, entry);
+  }
+  return [...byCleaner.values()];
 }
 
 export type CashJob = { id: number; scheduledAt: string | null; createdAt: string; address: string; total: number };

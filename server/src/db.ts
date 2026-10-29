@@ -364,6 +364,34 @@ CREATE TABLE order_idempotency (
 );
 CREATE INDEX order_idempotency_created ON order_idempotency(created_at);
 `,
+  // The quality loop after a job. order_work_photos: the cleaner's 'before' / 'after' photos and the client's
+  // 'dispute' photos, in photo storage (storage_key). orders.client_confirmation: the client's check of a finished job
+  // ('pending' for 24 h after done, then 'confirmed' by itself; 'disputed' until a dispatcher decides; 'disputed_upheld'
+  // when the client was right); confirmation_due_at (ms) ends the wait, confirmation_reminded_at marks the push.
+  // dispute_text / dispute_at: the client's report; resolution_*: the dispatcher's decision (outcome, note, optional
+  // adjustment recorded as text only, who and when). Jobs done before this count as confirmed.
+  `
+CREATE TABLE order_work_photos (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('before', 'after', 'dispute')),
+  storage_key TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX order_work_photos_order ON order_work_photos(order_id, kind);
+ALTER TABLE orders ADD COLUMN client_confirmation TEXT;
+ALTER TABLE orders ADD COLUMN confirmation_due_at INTEGER;
+ALTER TABLE orders ADD COLUMN confirmation_reminded_at TEXT;
+ALTER TABLE orders ADD COLUMN dispute_text TEXT;
+ALTER TABLE orders ADD COLUMN dispute_at TEXT;
+ALTER TABLE orders ADD COLUMN resolution_outcome TEXT;
+ALTER TABLE orders ADD COLUMN resolution_note TEXT;
+ALTER TABLE orders ADD COLUMN resolution_adjustment TEXT;
+ALTER TABLE orders ADD COLUMN resolved_by INTEGER REFERENCES dispatchers(id);
+ALTER TABLE orders ADD COLUMN resolved_at TEXT;
+UPDATE orders SET client_confirmation = 'confirmed' WHERE status = 'done';
+CREATE INDEX orders_client_confirmation ON orders(client_confirmation) WHERE client_confirmation IS NOT NULL;
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

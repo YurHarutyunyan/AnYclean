@@ -59,18 +59,22 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
     }[];
     for (const { id } of searching) markCancelled(db, id);
 
+    // Order photos, the cleaners' before/after photos of her home and her own report photos all go.
     const paths = db
       .prepare(
-        'SELECT order_photos.storage_key FROM order_photos JOIN orders ON orders.id = order_photos.order_id WHERE orders.client_id = ?',
+        `SELECT order_photos.storage_key FROM order_photos JOIN orders ON orders.id = order_photos.order_id WHERE orders.client_id = ?
+         UNION ALL
+         SELECT w.storage_key FROM order_work_photos w JOIN orders ON orders.id = w.order_id WHERE orders.client_id = ?`,
       )
-      .all(userId) as { storage_key: string }[];
+      .all(userId, userId) as { storage_key: string }[];
     db.prepare('DELETE FROM order_photos WHERE order_id IN (SELECT id FROM orders WHERE client_id = ?)').run(userId);
+    db.prepare('DELETE FROM order_work_photos WHERE order_id IN (SELECT id FROM orders WHERE client_id = ?)').run(userId);
     // Repeat bookings hold the address; their orders keep existing without the link.
     db.prepare('DELETE FROM repeat_schedules WHERE client_id = ?').run(userId);
 
     db.prepare(
       `UPDATE orders SET client_id = ?, address = '', notes = '', latitude = NULL, longitude = NULL,
-         rating_comment = NULL, payment_return_url = NULL, payment_url = NULL
+         rating_comment = NULL, dispute_text = NULL, payment_return_url = NULL, payment_url = NULL
        WHERE client_id = ?`,
     ).run(deletedUserId(db), userId);
     db.prepare('DELETE FROM verification_codes WHERE phone = ?').run(user.phone);

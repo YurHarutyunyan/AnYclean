@@ -7,13 +7,13 @@ import { csrf } from 'hono/csrf';
 
 import { isDateKey, yerevanDateKey } from '../../../shared/booking';
 import { isDistrict } from '../../../shared/districts';
-import { ORDER_STATUSES, STATUS_FLOW } from '../../../shared/types';
+import { DISPUTE_OUTCOMES, ORDER_STATUSES, STATUS_FLOW } from '../../../shared/types';
 import { normalizePhone } from '../../../shared/validation';
 import { type AppEnv, clientAddress } from '../auth';
 import { HttpError } from '../errors';
 import { positiveId } from '../ids';
 import { photoResponse } from '../routes/photos';
-import { deletePhotoFiles, getPhoto } from '../services/photos';
+import { deletePhotoFiles, getPhoto, getWorkPhoto } from '../services/photos';
 import {
   addDispatcher,
   authenticate,
@@ -52,12 +52,15 @@ import { CLEANER_DOCUMENTS, type CleanerDocument } from '../../../shared/types';
 import { approveApplication, documentKey, rejectApplication } from '../services/cleanerSelf';
 import { offerHistory, releaseStaleOffers, startDispatch, startHasPassed } from '../services/dispatch';
 import { findClient, setClientPassword } from '../services/clients';
+import { countOpenDisputes, openDisputes, resolveDispute } from '../services/quality';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
   cashPage,
   cleanerPage,
   cleanersPage,
   clientsPage,
+  DISPUTES_BADGE,
+  disputesPage,
   dispatchersPage,
   earningsPage,
   loginPage,
@@ -78,7 +81,8 @@ const ERRORS: Record<string, string> = {
   not_pending: 'That application was already approved or rejected (the page may be out of date).',
   weak_client_password: 'Client passwords need at least 8 characters.',
   verification_incomplete: 'She has not sent all verification photos yet (selfie, ID front and kit).',
-  not_refund_due: 'This order has no refund waiting (it may already be marked refunded).',
+  not_disputed: 'This order has no open report from the client (it may already be settled).',
+  not_refund_due:'This order has no refund waiting (it may already be marked refunded).',
   cash_not_due: 'There is no cash to receive for this order (it may already be marked received).',
   invalid_period: 'Pick a start date on or before the end date.',
   invalid_username: 'A login name is 2–32 letters, digits, dots, dashes or underscores.',
@@ -227,6 +231,12 @@ export function adminRoutes(
         c.set('dispatcher', dispatcher);
         c.set('adminToken', token);
         await next();
+        // The nav's count of disputes waiting for a decision, filled in once the page is rendered.
+        if (c.res.headers.get('Content-Type')?.startsWith('text/html')) {
+          const open = countOpenDisputes(c.var.db);
+          const page = await c.res.text();
+          c.res = new Response(page.replace(DISPUTES_BADGE, open ? `<span class="badge">${open}</span>` : ''), c.res);
+        }
       })
       .post('/logout', (c) => {
         endDispatcherSession(c.var.db, c.var.adminToken);
@@ -252,6 +262,7 @@ export function adminRoutes(
         return c.html(todayPage(day, daySchedule(c.var.db, day)));
       })
       // Any order's photos, for the dispatcher (behind the panel password like every page here).
+      .get('/photos/work/:id', (c) => photoResponse(c, getWorkPhoto(c.var.db, positiveId(c.req.param('id')))))
       .get('/photos/:id', (c) => photoResponse(c, getPhoto(c.var.db, positiveId(c.req.param('id')))))
       // A cleaner's verification photo (selfie, ID, kit).
       .get('/cleaners/:id/documents/:kind', (c) => {
@@ -328,6 +339,27 @@ export function adminRoutes(
           303,
         );
       })
+      // Settles the client's report: who was right, a note for the client, an optional adjustment kept as text.
+      .post('/orders/:id/resolve', async (c) => {
+        const orderId = positiveId(c.req.param('id'));
+        const { outcome, note, adjustment } = await c.req.parseBody();
+        const chosen = DISPUTE_OUTCOMES.find((o) => o === outcome);
+        return c.redirect(
+          await action(`/admin/orders/${orderId}`, () => {
+            if (!chosen || typeof note !== 'string') throw new HttpError(400, 'invalid_input');
+            resolveDispute(
+              c.var.db,
+              orderId,
+              c.var.dispatcher.id,
+              chosen,
+              note.slice(0, 1000),
+              typeof adjustment === 'string' ? adjustment.slice(0, 200) : null,
+            );
+          }),
+          303,
+        );
+      })
+      .get('/disputes', (c) => c.html(disputesPage(openDisputes(c.var.db), flash(c))))
       .get('/refunds', (c) => c.html(refundsPage(refunds(c.var.db), flash(c))))
       .get('/cash', (c) => c.html(cashPage(cashHeld(c.var.db), recentCashReceipts(c.var.db), flash(c))))
       .get('/earnings', (c) => {

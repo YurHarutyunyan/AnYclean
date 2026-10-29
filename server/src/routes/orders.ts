@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { DISTRICTS, isInArmenia } from '../../../shared/districts';
 import { isRepeatEvery, type RepeatEvery } from '../../../shared/policy';
 import { APARTMENT_SIZES } from '../../../shared/pricing';
-import { PAYMENT_METHODS } from '../../../shared/types';
+import { MAX_DISPUTE_PHOTOS, PAYMENT_METHODS } from '../../../shared/types';
 import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
@@ -21,6 +21,7 @@ import {
 } from '../services/orders';
 import { findKeyedOrder, MAX_IDEMPOTENCY_KEY_LENGTH, rememberKey } from '../services/idempotency';
 import { deletePhotoFiles } from '../services/photos';
+import { assertCanDispute, confirmOrder, disputeOrder } from '../services/quality';
 import { stopRepeat } from '../services/repeats';
 import { rescheduleOrder } from '../services/reschedule';
 import { startDispatch } from '../services/dispatch';
@@ -60,9 +61,24 @@ const ratingSchema = z.object({
   comment: z.string().trim().max(1000).nullish(),
 });
 
+/** The rating that may come with "Looks good" or a report. */
+const answerSchema = z.object({
+  stars: z.number().int().min(1).max(5).nullish(),
+  comment: z.string().trim().max(1000).nullish(),
+});
+
+const ratingOf = (body: z.infer<typeof answerSchema>) =>
+  body.stars ? { stars: body.stars, comment: body.comment || null } : null;
+
 /** The client's order with signed photo addresses (valid for some hours; the app refetches orders anyway). */
 const clientOrder = (c: Context<AppEnv>, id: number) =>
-  getClientOrder(c.var.db, c.var.user.id, id, (photoId, key) => c.var.photoSigner.url(photoId, key));
+  getClientOrder(
+    c.var.db,
+    c.var.user.id,
+    id,
+    (photoId, key) => c.var.photoSigner.url(photoId, key),
+    (photoId, key) => c.var.photoSigner.workUrl(photoId, key),
+  );
 
 /** An open payment is checked with the provider at most this often per order when the app polls. */
 export const PAYMENT_CHECK_INTERVAL_MS = 15_000;
@@ -170,6 +186,38 @@ export const orderRoutes = (
       const id = positiveId(c.req.param('id'));
       const body = ratingSchema.parse(await c.req.json());
       rateOrder(c.var.db, c.var.user.id, id, body.stars, body.comment || null);
+      return c.json(clientOrder(c, id));
+    })
+    // "Looks good" on a finished job, with the rating if she gave one.
+    .post('/:id/confirm', async (c) => {
+      const id = positiveId(c.req.param('id'));
+      const body = answerSchema.parse(await c.req.json().catch(() => ({})));
+      confirmOrder(c.var.db, c.var.user.id, id, ratingOf(body));
+      return c.json(clientOrder(c, id));
+    })
+    // "Report a problem" (multipart): `text` (at least 10 characters), up to 4 `photo` files, and optionally
+    // `stars` + `comment`. One request, so no photos are left behind without a report.
+    .post('/:id/dispute', async (c) => {
+      const id = positiveId(c.req.param('id'));
+      const form = await c.req.parseBody({ all: true });
+      const text = typeof form.text === 'string' ? form.text : '';
+      assertCanDispute(c.var.db, c.var.user.id, id, text);
+      const files = [form.photo].flat().filter((f) => f !== undefined && f !== '');
+      if (files.length > MAX_DISPUTE_PHOTOS) throw new HttpError(400, 'too_many_photos');
+      const uploads = await Promise.all(files.map((f) => readImageUpload(f)));
+      const answer = answerSchema.parse({
+        stars: form.stars ? Number(form.stars) : null,
+        comment: typeof form.comment === 'string' ? form.comment : null,
+      });
+      // The files first, then the report; if it can't be written (answered meanwhile) the files go again.
+      const keys = uploads.map(({ ext }) => `${randomBytes(16).toString('hex')}.${ext}`);
+      await Promise.all(uploads.map(({ bytes, type }, i) => c.var.photos.save(keys[i]!, bytes, type)));
+      try {
+        disputeOrder(c.var.db, c.var.user.id, id, text, keys, ratingOf(answer));
+      } catch (err) {
+        await deletePhotoFiles(c.var.photos, keys);
+        throw err;
+      }
       return c.json(clientOrder(c, id));
     });
 };

@@ -12,6 +12,9 @@ import {
   ALLOWED_TRANSITIONS,
   CLEANER_DOCUMENTS,
   type CleanerDocument,
+  type ClientConfirmation,
+  CONFIRMATION_HOURS,
+  type DisputeOutcome,
   ORDER_STATUSES,
   type OrderEvent,
   type OrderStatus,
@@ -29,7 +32,16 @@ import type {
   OrderFilters,
   WeekSchedule,
 } from '../services/orders';
-import type { CashHeld, CashReceipt, CleanerDay, CleanerEarnings, RefundRow, ScheduleJob } from '../services/reports';
+import type { DisputeRow } from '../services/quality';
+import type {
+  CashHeld,
+  CashReceipt,
+  CleanerDay,
+  CleanerEarnings,
+  EarningsPart,
+  RefundRow,
+  ScheduleJob,
+} from '../services/reports';
 
 type Html = HtmlEscapedString | Promise<HtmlEscapedString>;
 
@@ -140,6 +152,19 @@ const LATE_LABELS: Record<LateChange, string> = {
   moved: `Moved late (less than ${FREE_CANCEL_HOURS} h before)`,
 };
 
+const OUTCOME_LABELS: Record<DisputeOutcome, string> = {
+  cleaner_right: 'cleaner was right',
+  partial: 'partly right',
+  client_right: 'client was right',
+};
+
+const RESULT_LABELS: Record<ClientConfirmation, string> = {
+  pending: 'Waiting for the client to confirm',
+  confirmed: 'Confirmed',
+  disputed: 'Disputed',
+  disputed_upheld: 'Disputed: the client was right',
+};
+
 /** One line of the order's history: the status, and what the client or a repeat did. */
 const eventLabel = (e: OrderEvent) => {
   if (e.kind === 'rescheduled') {
@@ -153,6 +178,10 @@ const eventLabel = (e: OrderEvent) => {
       ? 'Cancelled automatically: the card payment was not made in time'
       : 'Cancelled automatically: no cleaner was found before the start time';
   }
+  if (e.kind === 'confirmed') return 'The client confirmed the result';
+  if (e.kind === 'auto_confirmed') return `Confirmed automatically: no answer from the client in ${CONFIRMATION_HOURS} h`;
+  if (e.kind === 'disputed') return 'The client reported a problem';
+  if (e.kind === 'dispute_resolved') return `Report settled: ${OUTCOME_LABELS[e.detail as DisputeOutcome] ?? e.detail}`;
   if (e.kind === 'by_cleaner') return `${STATUS_LABELS[e.status]} (by the cleaner, in the app)`;
   if (e.kind === 'late_cancel') return `Cancelled by the client less than ${FREE_CANCEL_HOURS} h before`;
   if (e.kind === 'repeat' || e.kind === 'repeat_no_capacity') {
@@ -208,6 +237,9 @@ input, select { font:inherit; padding:7px 10px; border-radius:8px; border:1px so
 .option { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
 .option:last-child { border-bottom:0; }
 .busy { color:var(--warn); font-size:13px; }
+.badge { display:inline-block; min-width:18px; padding:0 6px; margin-left:4px; border-radius:999px; background:var(--bad); color:#fff; font-size:12px; text-align:center; }
+.photos figure { margin:0; font-size:12px; color:var(--muted); }
+textarea { font:inherit; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); width:100%; box-sizing:border-box; }
 .ok { color:var(--ok); font-size:13px; }
 .photos { display:flex; flex-wrap:wrap; gap:8px; }
 .photos img { width:110px; height:110px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
@@ -231,6 +263,9 @@ header form button { padding:0; border:0; background:none; color:var(--accent); 
 @media (max-width:700px) { .hide-sm { display:none; } th, td { padding:8px 6px; } }
 </style>`);
 
+/** The nav's count of open disputes: the route fills it in after rendering (see withDisputeBadge in routes.ts). */
+export const DISPUTES_BADGE = '<!--disputes-badge-->';
+
 export function layout(title: string, body: Html, flash?: string, { nav = true } = {}): Html {
   return html`<!doctype html>
     <html lang="en">
@@ -247,6 +282,7 @@ export function layout(title: string, body: Html, flash?: string, { nav = true }
             nav
               ? html`<a href="/admin">Orders</a>
                   <a href="/admin/today">Today</a>
+                  <a href="/admin/disputes">Disputes${raw(DISPUTES_BADGE)}</a>
                   <a href="/admin/refunds">Refunds</a>
                   <a href="/admin/cash">Cash</a>
                   <a href="/admin/earnings">Earnings</a>
@@ -468,6 +504,73 @@ function offersCard(o: DispatchOrder, offers: OfferHistory[]): Html {
   </div>`;
 }
 
+const photoGroup = (title: string, urls: string[]) =>
+  urls.length
+    ? html`<h3>${title}</h3>
+        <div class="photos">${urls.map((p) => html`<a href="${p}" target="_blank"><img src="${p}" alt="" /></a>`)}</div>`
+    : html`<h3>${title}</h3>
+        <p class="muted">No photos.</p>`;
+
+/** Resolving a dispute: who was right, a note for the client, and (for "partly") an adjustment kept as text. */
+const resolveForm = (o: DispatchOrder) =>
+  html`<form method="post" action="/admin/orders/${o.id}/resolve" class="stack" style="align-items:stretch; flex-direction:column">
+    <label>Note (the client sees it)<textarea name="note" rows="3" maxlength="1000" required></textarea></label>
+    <label>Adjustment, if partly (text only, nothing is paid automatically)
+      <input name="adjustment" maxlength="200" placeholder="e.g. 5000 AMD off the next order" /></label>
+    <div class="stack">
+      ${(Object.keys(OUTCOME_BUTTONS) as DisputeOutcome[]).map(
+        (k) =>
+          html`<button name="outcome" value="${k}" class="${k === 'client_right' ? 'danger' : k === 'partial' ? 'secondary' : ''}">
+            ${OUTCOME_BUTTONS[k]}
+          </button>`,
+      )}
+    </div>
+    ${o.paymentMethod === 'card' && o.paymentStatus === 'paid'
+      ? html`<p class="muted">"Client was right" also puts the card payment on the refunds list.</p>`
+      : ''}
+  </form>`;
+
+const OUTCOME_BUTTONS: Record<DisputeOutcome, string> = {
+  cleaner_right: 'Cleaner was right',
+  partial: 'Partial',
+  client_right: 'Client was right',
+};
+
+/** The result of a finished job: the client's check, the cleaner's before/after photos, the report and its decision. */
+function resultCard(o: DispatchOrder): Html | string {
+  if (!o.clientConfirmation) return '';
+  const work = o.workPhotos ?? { before: [], after: [] };
+  return html`<div class="card" id="result">
+    <h2 style="margin-top:0">Result</h2>
+    <p>
+      <b>${RESULT_LABELS[o.clientConfirmation]}</b>
+      ${o.confirmationDueAt && o.clientConfirmation === 'pending'
+        ? html`<span class="muted">· confirms by itself ${when(o.confirmationDueAt)}</span>`
+        : ''}
+    </p>
+    ${o.dispute
+      ? html`<div class="flash" style="background:none; border:1px solid var(--warn)">
+          <b>Client's report</b> <span class="muted">· ${when(o.dispute.at)}</span>
+          <p style="white-space:pre-wrap">${o.dispute.text}</p>
+          ${o.dispute.photos.length
+            ? html`<div class="photos">
+                ${o.dispute.photos.map((p) => html`<a href="${p}" target="_blank"><img src="${p}" alt="" /></a>`)}
+              </div>`
+            : ''}
+        </div>`
+      : ''}
+    ${o.resolution
+      ? html`<p>
+          <b>Decision: ${OUTCOME_LABELS[o.resolution.outcome]}</b>
+          <span class="muted">· ${o.resolution.by ? `by ${o.resolution.by}` : ''} ${o.resolution.at ? when(o.resolution.at) : ''}</span><br />
+          ${o.resolution.note}${o.resolution.adjustment ? html`<br /><span class="muted">Adjustment: ${o.resolution.adjustment}</span>` : ''}
+        </p>`
+      : ''}
+    ${photoGroup('Before (cleaner)', work.before)} ${photoGroup('After (cleaner)', work.after)}
+    ${o.clientConfirmation === 'disputed' ? html`<h3>Settle the report</h3>${resolveForm(o)}` : ''}
+  </div>`;
+}
+
 export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: OfferHistory[], flash?: string): Html {
   const next = ALLOWED_TRANSITIONS[o.status];
   const canAssign = next.includes('assigned');
@@ -645,6 +748,7 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
             </div>`
           : ''
       }
+      ${resultCard(o)}
       ${
         o.photos.length
           ? html`<div class="card">
@@ -1102,6 +1206,34 @@ export function cashPage(held: CashHeld[], recent: CashReceipt[], flash?: string
   );
 }
 
+/** Reports waiting for a dispatcher. */
+export function disputesPage(rows: DisputeRow[], flash?: string): Html {
+  return layout(
+    'Disputes',
+    html`<h1>Disputes</h1>
+      <p class="muted">
+        Orders the client reported after the job. They do not count in the cleaner's earnings until settled in her
+        favour.
+      </p>
+      ${rows.length === 0
+        ? html`<p class="muted">Nothing waiting.</p>`
+        : html`<table>
+            <tr><th>Order</th><th>Client</th><th>Cleaner</th><th>Report</th><th>Reported</th></tr>
+            ${rows.map(
+              (r) =>
+                html`<tr>
+                  <td><a href="/admin/orders/${r.id}#result">#${r.id}</a><br /><span class="muted">${r.address}</span></td>
+                  <td>${r.clientName}<br /><a href="tel:${r.clientPhone}">${r.clientPhone}</a></td>
+                  <td>${r.cleanerName ?? ''}</td>
+                  <td style="white-space:pre-wrap">${r.text.length > 160 ? `${r.text.slice(0, 160)}…` : r.text}</td>
+                  <td>${when(r.disputedAt)}</td>
+                </tr>`,
+            )}
+          </table>`}`,
+    flash,
+  );
+}
+
 export function earningsPage(
   from: string,
   to: string,
@@ -1110,6 +1242,8 @@ export function earningsPage(
   flash?: string,
 ): Html {
   const sum = (k: 'jobs' | 'total' | 'share') => rows.reduce((s, r) => s + r[k], 0);
+  const sumPart = (p: 'waiting' | 'disputed', k: 'jobs' | 'share') => rows.reduce((s, r) => s + r[p][k], 0);
+  const part = (p: EarningsPart) => (p.jobs ? html`${p.jobs} · ${formatAMD(p.share)}` : html`<span class="muted">–</span>`);
   return layout(
     'Earnings',
     html`<h1>Cleaner earnings</h1>
@@ -1119,8 +1253,9 @@ export function earningsPage(
         <button>Show</button>
       </form>
       <p class="muted">
-        Done jobs by the day of the job, ${dayTitle(from)} to ${dayTitle(to)}. The cleaner's share is
-        ${sharePercent}% of the order total.
+        Done jobs by the day of the job, ${dayTitle(from)} to ${dayTitle(to)}. Only jobs the client confirmed count;
+        jobs still waiting for the client (up to ${CONFIRMATION_HOURS} h) and disputed ones are shown apart. The
+        cleaner's share is ${sharePercent}% of the order total.
       </p>
       ${
         rows.length === 0
@@ -1128,9 +1263,11 @@ export function earningsPage(
           : html`<table>
               <tr>
                 <th>Cleaner</th>
-                <th class="num">Jobs</th>
+                <th class="num">Confirmed jobs</th>
                 <th class="num">Orders total</th>
                 <th class="num">Cleaner's share (${sharePercent}%)</th>
+                <th class="num">Waiting for the client (jobs · share)</th>
+                <th class="num">Disputed (jobs · share)</th>
               </tr>
               ${rows.map(
                 (r) =>
@@ -1139,6 +1276,8 @@ export function earningsPage(
                     <td class="num">${r.jobs}</td>
                     <td class="num">${formatAMD(r.total)}</td>
                     <td class="num">${formatAMD(r.share)}</td>
+                    <td class="num">${part(r.waiting)}</td>
+                    <td class="num">${part(r.disputed)}</td>
                   </tr>`,
               )}
               <tr class="sum">
@@ -1146,6 +1285,8 @@ export function earningsPage(
                 <td class="num">${sum('jobs')}</td>
                 <td class="num">${formatAMD(sum('total'))}</td>
                 <td class="num">${formatAMD(sum('share'))}</td>
+                <td class="num">${sumPart('waiting', 'jobs')} · ${formatAMD(sumPart('waiting', 'share'))}</td>
+                <td class="num">${sumPart('disputed', 'jobs')} · ${formatAMD(sumPart('disputed', 'share'))}</td>
               </tr>
             </table>`
       }`,

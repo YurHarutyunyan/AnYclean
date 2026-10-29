@@ -278,7 +278,8 @@ the panel next to the district. The order form's "Use my current location" opens
 
 ## Free time slots
 
-The order form asks `GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron` (signed in; `size`
+The order form asks `GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron` (public read-only: it only reveals free times, so guests can browse the order form; guests are limited to 600
+lookups per address and hour, and `exclude` / `preferred` need a session; `size`
 defaults to the shortest job, no `district` means any cleaner) and gets `{ date, hours, slots: [{ time, available }] }`.
 All times are Yerevan time (UTC+4, no daylight saving), whatever the phone's or the server's time zone.
 A start time is free when it is at least 2 hours after the current hour and an active cleaner can do the whole

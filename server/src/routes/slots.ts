@@ -5,10 +5,15 @@ import { isDateKey } from '../../../shared/booking';
 import { DISTRICTS } from '../../../shared/districts';
 import { APARTMENT_SIZES, estimatedHours } from '../../../shared/pricing';
 import type { SlotsResponse } from '../../../shared/types';
-import { type AppEnv, requireUser } from '../auth';
+import { type AppEnv, clientAddress, sessionUser } from '../auth';
+import { HttpError } from '../errors';
+import { hourlyCounter } from '../rateLimit';
 import { assertFavourite } from '../services/favourites';
 import { getClientRow } from '../services/orders';
 import { freeSlots } from '../services/slots';
+
+/** Slot lookups per address and hour for someone not signed in. */
+const GUEST_LOOKUPS_PER_IP_PER_HOUR = 600;
 
 const flag = z
   .enum(['1', '0', 'true', 'false'])
@@ -36,16 +41,27 @@ const querySchema = z.object({
  * GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron[&exclude=<orderId>][&preferred=<favouriteCleanerId>]: the day's start times
  * and which are free.
  */
-export const slotRoutes = () =>
-  new Hono<AppEnv>().use(requireUser).get('/', (c) => {
+export const slotRoutes = ({ trustProxy = false } = {}) => {
+  const guestsByIp = hourlyCounter(GUEST_LOOKUPS_PER_IP_PER_HOUR);
+  return new Hono<AppEnv>().get('/', (c) => {
     const q = querySchema.parse(c.req.query());
     const addons = { deep: q.deep, windows: q.windows };
+    const user = sessionUser(c.var.db, c.req.header('Authorization'))?.user ?? null;
+    if (!user) {
+      // Open to guests (they only learn which times are free), but a guest can't use the account-only options
+      // and is limited per address.
+      if (q.exclude || q.preferred) throw new HttpError(401, 'unauthorized');
+      const ip = clientAddress(c, trustProxy);
+      if (guestsByIp.full(ip)) throw new HttpError(429, 'too_many_requests');
+      guestsByIp.add(ip);
+    }
     // Only the client's own order can be left out (others' orders answer not_found).
-    if (q.exclude) getClientRow(c.var.db, c.var.user.id, q.exclude);
-    if (q.preferred) assertFavourite(c.var.db, c.var.user.id, q.preferred);
+    if (q.exclude && user) getClientRow(c.var.db, user.id, q.exclude);
+    if (q.preferred && user) assertFavourite(c.var.db, user.id, q.preferred);
     return c.json({
       date: q.date,
       hours: estimatedHours(q.size, addons),
       slots: freeSlots(c.var.db, { date: q.date, size: q.size, addons, district: q.district, exclude: q.exclude, preferred: q.preferred }),
     } satisfies SlotsResponse);
   });
+};

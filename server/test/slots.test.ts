@@ -162,8 +162,10 @@ describe('slots API', () => {
     token = createSession(db, 1);
   });
 
-  it('needs a signed-in client and a real date', async () => {
-    assert.equal((await call('GET', `/slots?date=${date}`, undefined, false)).status, 401);
+  it('is open to guests (but not for their own orders or favourites) and needs a real date', async () => {
+    assert.equal((await call('GET', `/slots?date=${date}`, undefined, false)).status, 200);
+    assert.equal((await call('GET', `/slots?date=${date}&exclude=1`, undefined, false)).status, 401);
+    assert.equal((await call('GET', `/slots?date=${date}&preferred=1`, undefined, false)).status, 401);
     assert.equal((await call('GET', '/slots?date=2026-02-30')).json.error, 'invalid_input');
     assert.equal((await call('GET', `/slots?date=${date}&size=huge`)).json.error, 'invalid_input');
     assert.equal((await call('GET', `/slots?date=${date}&district=nowhere`)).json.error, 'invalid_input');

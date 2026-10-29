@@ -377,7 +377,8 @@
   "offline": {
     "title": "No connection",
     "text": "We couldn't reach the server to open your account. Check your internet connection; we'll keep trying.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "banner": "No connection, retrying"
   },
   "cleaner": {
     "title": "Work as a cleaner",

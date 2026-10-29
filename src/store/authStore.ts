@@ -4,14 +4,17 @@ import type { AuthResponse, User } from '@shared/types';
 import { ApiError, api, getApiToken, setApiToken, setUnauthorizedHandler } from '@/lib/api';
 import { flushSignOuts, queueSignOut } from '@/lib/pendingSignOut';
 import { forgetPush, takePushToken } from '@/lib/push';
-import { loadToken, saveToken } from '@/lib/tokenStorage';
+import { loadCachedUser, loadToken, saveCachedUser, saveToken } from '@/lib/tokenStorage';
 import { stopTracking } from '@/lib/tracking';
 
 type AuthState = {
   user: User | null;
   /** `loading` until the saved session has been checked on launch. */
   status: 'loading' | 'ready';
-  /** The saved session couldn't be checked (no connection or a server error): it is kept and retried, not dropped. */
+  /**
+   * The saved session couldn't be checked (no connection or a server error): it is kept and retried, not dropped.
+   * With a cached user the app opens signed in (`user` is set) under a banner; without one, a blocking screen.
+   */
   offline: boolean;
   bootstrap: () => Promise<void>;
   /** Signs in with the code sent to the phone; `name` is needed only for a new account. */
@@ -43,10 +46,14 @@ export const useAuth = create<AuthState>()((set, get) => {
     }
   };
 
+  /** Keeps the user for the next launch without a connection; a failure to write it never blocks signing in. */
+  const remember = (user: User | null) => saveCachedUser(user).catch(console.warn);
+
   const start = async ({ token, user }: AuthResponse) => {
     setApiToken(token);
     await saveToken(token);
     set({ user });
+    await remember(user);
     void finishSignOuts();
   };
 
@@ -59,6 +66,7 @@ export const useAuth = create<AuthState>()((set, get) => {
     clearTimeout(retryTimer);
     set({ user: null, offline: false });
     await saveToken(null);
+    await remember(null);
   };
 
   setUnauthorizedHandler(() => void clear());
@@ -69,23 +77,28 @@ export const useAuth = create<AuthState>()((set, get) => {
   const checkSession = async () => {
     clearTimeout(retryTimer);
     void finishSignOuts();
+    let hasToken = false;
     try {
       const token = await loadToken();
+      hasToken = !!token;
       if (token) {
         setApiToken(token);
         const { user } = await api.me();
         set({ user, offline: false });
+        await remember(user);
       } else {
         set({ offline: false });
       }
     } catch (err) {
       // A rejected token (401) is cleared by the 401 handler. Anything else (no connection, a server error)
-      // says nothing about the session: keep the token, show the offline screen and try again.
+      // says nothing about the session: keep the token, open from the cached user (or show the offline screen
+      // without one) and try again.
       if (err instanceof ApiError && err.status === 401) {
         set({ offline: false });
       } else {
         if (!(err instanceof ApiError)) console.warn(err);
-        set({ offline: true });
+        const cached = hasToken ? (get().user ?? (await loadCachedUser())) : null;
+        set({ user: cached, offline: true });
         retryTimer = setTimeout(() => void checkSession(), retryDelay(attempt++));
       }
     } finally {
@@ -114,6 +127,7 @@ export const useAuth = create<AuthState>()((set, get) => {
     setPassword: async (password, email) => {
       const { user } = await api.setPassword(password, email);
       set({ user });
+      await remember(user);
     },
 
     signOut: async () => {

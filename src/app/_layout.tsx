@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 
 import { CrashScreen } from '@/components/CrashScreen';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { OfflineBanner } from '@/components/OfflineBanner';
 import { OfflineScreen } from '@/components/OfflineScreen';
 import { enablePush, useNotificationTaps } from '@/lib/push';
 // Defines the background location task at startup (the OS may start the app just to run it).
@@ -138,6 +139,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <View style={styles.outer}>
+        {offline && user ? <OfflineBanner /> : null}
         <View style={styles.inner}>
           <Stack
             screenOptions={{

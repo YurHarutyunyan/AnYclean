@@ -1,5 +1,5 @@
 import Home from '@/app/index';
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { render } from '@/test/render';
 import type { OrderSummary } from '@shared/types';
 
@@ -42,5 +42,13 @@ describe('home', () => {
     const screen = await render(<Home />);
     expect(screen.text()).toContain('Street 2');
     expect(screen.text()).not.toContain('home.showMore');
+  });
+
+  it('shows a friendly offline state with Try again when the first load has no connection', async () => {
+    (api.listOrders as jest.Mock).mockRejectedValue(new ApiError('network', 0));
+    const screen = await render(<Home />);
+    expect(screen.text()).toContain('states.offlineTitle');
+    expect(screen.text()).toContain('errors.network');
+    expect(screen.has('common.retry')).toBe(true);
   });
 });

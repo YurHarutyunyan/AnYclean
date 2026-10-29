@@ -55,12 +55,13 @@ export function rescheduleOrder(
   // cleaner hold free cleaners, and hers may be the one a waiting order at the new time needs. When she is free,
   // she counts among the free cleaners there, so passing this check means she can take it and the waiting orders
   // still each have someone.
-  const order = { scheduledAt: newAt, apartmentSize: r.apartment_size, ...addons, district: r.district };
+  const place = r.latitude !== null && r.longitude !== null ? { lat: r.latitude, lng: r.longitude } : null;
+  const order = { scheduledAt: newAt, apartmentSize: r.apartment_size, ...addons, district: r.district, location: place };
   if (!slotAvailable(db, order, { exclude: id })) throw new HttpError(409, 'slot_unavailable');
   const keepCleaner =
     r.status === 'assigned' &&
     r.cleaner_id !== null &&
-    cleanerIsFree(db, r.cleaner_id, { start, end, district: r.district, exclude: id });
+    cleanerIsFree(db, r.cleaner_id, { start, end, district: r.district, exclude: id, place });
   const late = isLateChange({ scheduledAt: r.scheduled_at, status: r.status }, now);
   const status = keepCleaner ? 'assigned' : 'searching';
 

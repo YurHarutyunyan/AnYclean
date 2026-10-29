@@ -53,6 +53,7 @@ import { approveApplication, documentKey, rejectApplication } from '../services/
 import { offerHistory, releaseStaleOffers, startDispatch, startHasPassed } from '../services/dispatch';
 import { findClient, setClientPassword } from '../services/clients';
 import { countOpenDisputes, openDisputes, resolveDispute } from '../services/quality';
+import { reliabilityOf } from '../services/reliability';
 import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
 import {
   cashPage,
@@ -372,7 +373,10 @@ export function adminRoutes(
         if (from > to) return c.html(earningsPage(from, to, [], cleanerSharePercent, ERRORS.invalid_period));
         return c.html(earningsPage(from, to, earnings(c.var.db, from, to, cleanerSharePercent), cleanerSharePercent));
       })
-      .get('/cleaners/:id', (c) => c.html(cleanerPage(getCleaner(c.var.db, positiveId(c.req.param('id'))), flash(c))))
+      .get('/cleaners/:id', (c) => {
+        const cleaner = getCleaner(c.var.db, positiveId(c.req.param('id')));
+        return c.html(cleanerPage(cleaner, reliabilityOf(c.var.db, cleaner.id), flash(c)));
+      })
       .post('/cleaners/:id', async (c) => {
         const cleanerId = positiveId(c.req.param('id'));
         const body = await c.req.parseBody({ all: true });
@@ -399,9 +403,11 @@ export function adminRoutes(
           303,
         );
       })
-      .get('/cleaners', (c) =>
-        c.html(cleanersPage(listCleaners(c.var.db), listApplications(c.var.db), flash(c))),
-      )
+      .get('/cleaners', (c) => {
+        const cleaners = listCleaners(c.var.db);
+        const reliability = new Map(cleaners.map((x) => [x.id, reliabilityOf(c.var.db, x.id)]));
+        return c.html(cleanersPage(cleaners, listApplications(c.var.db), reliability, flash(c)));
+      })
       .post('/cleaners/:id/approve', async (c) => {
         const cleanerId = positiveId(c.req.param('id'));
         return c.redirect(

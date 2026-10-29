@@ -521,7 +521,12 @@ describe('cleaners in the app', () => {
     ]) {
       old.exec(`ALTER TABLE orders DROP COLUMN ${column}`);
     }
-    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 7}`);
+    // And the reliability score.
+    for (const column of ['reliability_score', 'reliability_jobs', 'reliability_updated_at']) {
+      old.exec(`ALTER TABLE cleaners DROP COLUMN ${column}`);
+    }
+    old.exec('ALTER TABLE job_offers DROP COLUMN released');
+    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 8}`);
     const add = (name: string, phone: string) =>
       Number(
         old

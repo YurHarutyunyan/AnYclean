@@ -23,6 +23,7 @@ import {
 import type { ClientAccount } from '../services/clients';
 import type { OfferHistory } from '../services/dispatch';
 import type { Dispatcher } from '../services/dispatchers';
+import { RELIABILITY, type Reliability } from '../services/reliability';
 import type {
   CleanerOption,
   CleanerProfile,
@@ -890,7 +891,30 @@ function applicationsCard(applications: CleanerProfile[]): Html | string {
   </div>`;
 }
 
-export function cleanersPage(cleaners: CleanerProfile[], applications: CleanerProfile[], flash?: string): Html {
+const percent = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%`);
+
+/** 'Reliability 82 · 41 jobs · accepts 90% · 4.8★': the stored score and the parts it was made of. */
+function reliabilityLine(c: CleanerProfile, r: Reliability): string {
+  return [
+    `Reliability ${c.reliabilityScore}`,
+    `${c.reliabilityJobs} jobs`,
+    `accepts ${percent(r.acceptance)}`,
+    r.stars === null ? 'no ratings' : `${r.stars.toFixed(1)}★`,
+  ].join(' · ');
+}
+
+/** The parts of the score, for the cleaner's page. */
+function reliabilityBreakdown(c: CleanerProfile, r: Reliability): string {
+  const note = c.reliabilityJobs < RELIABILITY.minJobs ? ` (neutral until ${RELIABILITY.minJobs} jobs)` : '';
+  return `${reliabilityLine(c, r)}${note} · completes ${percent(r.completion)} · on time ${percent(r.punctuality)}`;
+}
+
+export function cleanersPage(
+  cleaners: CleanerProfile[],
+  applications: CleanerProfile[],
+  reliability: Map<number, Reliability>,
+  flash?: string,
+): Html {
   return layout(
     'Cleaners',
     html`<h1>Cleaners</h1>
@@ -922,6 +946,7 @@ export function cleanersPage(cleaners: CleanerProfile[], applications: CleanerPr
                       >${c.active ? '' : html` <span class="muted">(inactive)</span>`}${c.active && !c.onDuty
                         ? html` <span class="muted">(off duty)</span>`
                         : ''}
+                      <div class="muted" style="font-size:12px">${reliabilityLine(c, reliability.get(c.id)!)}</div>
                     </td>
                     <td><a href="tel:${c.phone}">${c.phone}</a></td>
                     <td class="hide-sm">
@@ -943,7 +968,7 @@ export function cleanersPage(cleaners: CleanerProfile[], applications: CleanerPr
   );
 }
 
-export function cleanerPage(c: CleanerProfile, flash?: string): Html {
+export function cleanerPage(c: CleanerProfile, reliability: Reliability, flash?: string): Html {
   const hourOptions = (selected: number | undefined) =>
     Array.from(
       { length: 25 },
@@ -966,6 +991,7 @@ export function cleanerPage(c: CleanerProfile, flash?: string): Html {
           : ''
       }
       ${c.userId !== null ? html`<p class="muted">Uses the app: she sets her free time and areas there (area changes here show there too).</p>` : ''}
+      <p class="muted">${reliabilityBreakdown(c, reliability)}</p>
       ${c.home ? html`<p>Home: ${c.home.address || 'pin only'} · ${mapLink(c.home.location)}</p>` : ''}
       <form method="post" action="/admin/cleaners/${c.id}">
         <div class="card" style="display:flex; gap:8px; flex-wrap:wrap">

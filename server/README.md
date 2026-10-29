@@ -199,11 +199,13 @@ webhook is `POST /sms/inbound?secret=$SMS_WEBHOOK_SECRET` with `{ from, text }`.
 
 ## Automatic dispatch
 
-A new order is offered to the nearest free cleaner, one at a time (`services/dispatch.ts`). Nearest means from her
-home pin ("where you start from", set in the app, `PUT /cleaner/home`; needed to apply). Asked are cleaners who are
-approved, active, on duty, work in the order's area, are free then (free times, no overlapping job, no open offer
-for an overlapping order) and weren't asked yet in this round, nearest first, up to 25 km; the panel shows each
-offer with the ring it fell in (3, 6, 12 or 25 km). She gets a push and answers in the app (`GET /cleaner/offers`,
+A new order is offered to one free cleaner at a time (`services/dispatch.ts`). Her distance is measured from where
+she starts: her previous job's pin when that job ended at most 3 hours before the new one, else her home pin ("where
+you start from", set in the app, `PUT /cleaner/home`; needed to apply). Asked are cleaners who are
+approved, active, on duty, work in the order's area, are free then (free times, no overlapping job, enough travel time
+from her other jobs, no open offer for an overlapping order) and weren't asked yet in this round, up to 25 km. The
+search widens ring by ring (3, 6, 12, 25 km); the panel shows each
+offer with the ring it fell in. She gets a push and answers in the app (`GET /cleaner/offers`,
 `POST /cleaner/offers/:id/accept|decline`) within 2 minutes for "as soon as possible" or 15 for a booked time;
 no answer counts as a decline (passed on every 15 s by `expireOffers` in `index.ts`). Accepting assigns the job,
 already confirmed ("Assigned automatically" in the history). When nobody is left the order waits for the
@@ -214,6 +216,30 @@ email to dispatchers yet (BACKLOG). Orders without a map pin (the app lets the c
 orders are offered once paid; repeats are offered when created, and a moved order that lost its cleaner is offered
 again. Assigning by hand, cancelling or moving an order takes an open offer back. Cleaners added in the panel have
 no home pin and are only assigned by hand.
+
+**Who is asked first (`services/reliability.ts`, all weights in the `RELIABILITY` and `RANKING` constants).**
+Inside the first ring that has anyone free, candidates are ranked by estimated minutes (straight-line km x 1.4 / 25 km/h,
+`travelMinutes` in `shared/geo.ts`) minus a reliability bonus of `(score - 50) / 50 x 8` minutes (so +/-8 at most);
+ties go to the nearer, then the lower id. Fairness: among candidates within 3 minutes of the best, the one with the
+fewest jobs started in the last 7 days goes first. The rings, timeouts and "nobody left" behaviour are unchanged.
+
+**Reliability score.** 0-100, stored on the cleaner (`reliability_score`, `reliability_jobs`, `reliability_updated_at`)
+and shown on the panel's Cleaners page ("Reliability 82 · 41 jobs · accepts 90% · 4.8★"; her own page adds completion
+and on-time shares). From her last 50 jobs (done, or dropped after being assigned: "can't come", flagged by
+`job_offers.released`) and last 50 answered offers: completion rate (weight 40), acceptance rate (accepted vs declined or
+expired, 20), average client rating (1 star = 0, 5 = 1; 25) and punctuality (15: "on the way" tapped no later than 5
+minutes after the booked start, from `order_events`; "as soon as possible" jobs are skipped). A part with no data is
+left out and the others are scaled up. Fewer than 5 jobs: a neutral 50. Recomputed when a job is done or cancelled, an
+offer is accepted, declined or expires, a job is dropped, a rating arrives, and nightly by the scheduler
+(`reliability-refresh`). Chosen without the owner (defaults): the weights above, the 5-minute grace, a dropped job
+counting only against the cleaner who dropped it (not dispatcher cancellations).
+
+**Travel between jobs.** A cleaner who has a home pin (the ones dispatch offers to) needs, between the end of one of her
+jobs and the start of the next, the drive between the two order pins (same straight-line estimate) plus 15 minutes; the
+flat gap is 30 minutes when either job has no pin (`TRAVEL`, `travelGapMs` in `services/slots.ts`). It applies to offers,
+accepting an offer, moving an order, and booking capacity. Slot lists (`GET /slots`) are shown before an address is
+picked, so they use the flat 30 minutes; creating or moving an order checks the real pins. Cleaners without a home pin
+keep the plain overlap rule.
 
 **Abandoned orders.** The scheduler (every 5 minutes, after the payment check) cancels, with a push to the client and
 the history entry "Cancelled automatically" (`expired`): card orders still unpaid 30 minutes after they were made

@@ -364,6 +364,16 @@ CREATE TABLE order_idempotency (
 );
 CREATE INDEX order_idempotency_created ON order_idempotency(created_at);
 `,
+  // Reliability (services/reliability.ts): a 0-100 score from her last 50 jobs and offers, 50 until she has 5 jobs.
+  // job_offers.released marks the row written when an assigned cleaner says she can't come (releaseJob), so it isn't
+  // counted as a declined offer; older rows of that kind are recognised by being answered the moment they were made.
+  `
+ALTER TABLE cleaners ADD COLUMN reliability_score INTEGER NOT NULL DEFAULT 50;
+ALTER TABLE cleaners ADD COLUMN reliability_jobs INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE cleaners ADD COLUMN reliability_updated_at TEXT;
+ALTER TABLE job_offers ADD COLUMN released INTEGER NOT NULL DEFAULT 0;
+UPDATE job_offers SET released = 1 WHERE status = 'declined' AND answered_at = offered_at AND expires_at = offered_at;
+`,
   // The quality loop after a job. order_work_photos: the cleaner's 'before' / 'after' photos and the client's
   // 'dispute' photos, in photo storage (storage_key). orders.client_confirmation: the client's check of a finished job
   // ('pending' for 24 h after done, then 'confirmed' by itself; 'disputed' until a dispatcher decides; 'disputed_upheld'

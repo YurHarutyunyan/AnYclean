@@ -236,6 +236,9 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | H25 | Booking window is 14 days and refreshes at midnight and on return to the app; "Book again" fills only untouched fields; deleting a cleaner's account returns her jobs to dispatch | developer | done |
 | H26 | Dispatchers get no push or email when an order needs a cleaner by hand (only the panel banner) | developer | todo |
 | H27 | Privacy policy and store forms name the ML Kit face detector's diagnostics sent to Google (store forms done in `store/listing.md`; the policy text in `server/src/legal/privacy.ts` now says it) | ui-ux | done (privacy policy names it in hy/ru/en; native-speaker check of the hy/ru wording still open) |
+| H28 | Reliability score per cleaner (0-100 from her last 50 jobs and offers: completion, acceptance, client rating, lateness; neutral 50 under 5 jobs), stored, recomputed on events and nightly, shown on the panel's Cleaners page | developer | done |
+| H29 | Smarter automatic dispatch: inside a radius ring, offers rank by arrival minutes less a reliability bonus (at most 8 min), fairness tie-break within 3 min, distance from her previous job when it ended within 3 h | developer | done |
+| H30 | Travel-aware availability: gap between a cleaner's jobs of drive time + 15 min (flat 30 min without pins), in offers and booking slots (slots shown before an address is picked use the flat gap) | developer | done |
 | H18 | ID photos (front/back): a framing overlay and a blur/too-dark check. Needs an own camera screen and pixel analysis; the face detector chosen for H17 does not give them | developer, ui-ux | todo |
 
 **H17 notes (decided: on the phone).** The owner chose a free on-device check, no paid verification service for now.

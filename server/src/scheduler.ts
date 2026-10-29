@@ -1,5 +1,5 @@
 // What the server does every 5 minutes: open card payments, orders nobody paid for or took in time, the next orders of repeat bookings, arrival times of cleaners on their way,
-// cleaner reminders (including about those), the client's check of finished jobs (a reminder, then confirming by itself), and once a day the photo cleanup.
+// cleaner reminders (including about those), the client's check of finished jobs (a reminder, then confirming by itself), and once a day the photo cleanup and the cleaners' reliability scores.
 import type { DB } from './db';
 import type { ErrorReporter } from './services/errorReporting';
 import { expireOrders } from './services/expiry';
@@ -9,6 +9,7 @@ import { closePayments, type PaymentProvider, sweepPayments } from './services/p
 import type { PhotoStorage } from './services/photoStorage';
 import { cleanupPhotos } from './services/photos';
 import { autoConfirmDue, sendConfirmationReminders } from './services/quality';
+import { refreshAllReliability } from './services/reliability';
 import { type CleanerNotifier, sendReminders } from './services/reminders';
 import { createRepeatOrders } from './services/repeats';
 import { refreshEtas } from './services/routing';
@@ -87,6 +88,9 @@ export function scheduler({
           },
           now,
         ),
+      );
+      await guarded('reliability-refresh', () =>
+        runDaily(db, 'reliability-refresh', async () => void refreshAllReliability(db, now), now),
       );
       await guarded('idempotency-cleanup', () =>
         runDaily(db, 'idempotency-cleanup', async () => void purgeIdempotencyKeys(db, now), now),

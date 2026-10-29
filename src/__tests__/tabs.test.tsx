@@ -7,7 +7,6 @@ import Services from '@/app/(tabs)/services';
 import { api } from '@/lib/api';
 import { SERVICES } from '@/lib/services';
 import { render } from '@/test/render';
-import type { OrderSummary } from '@shared/types';
 
 const mockScreens: { name: string; options: Record<string, unknown> }[] = [];
 
@@ -41,8 +40,6 @@ jest.mock('@/lib/api', () => ({
 
 const listPage = api.listOrdersPage as jest.Mock;
 const cleaner = api.cleaner as jest.Mock;
-const order = (id: number, status: string) =>
-  ({ id, status, scheduledAt: null, address: `Street ${id}`, total: 10000 }) as unknown as OrderSummary;
 
 beforeEach(() => {
   mockScreens.length = 0;
@@ -64,38 +61,21 @@ describe('tab layout', () => {
 });
 
 describe('home', () => {
-  it('shows the greeting and the Order a cleaning card, and Order opens the order form', async () => {
+  it('shows the greeting and only the Order a cleaning button, which opens the order form', async () => {
     const screen = await render(<Home />);
     expect(screen.text()).toContain('home.helloName');
-    expect(screen.text()).toContain('services.cleaning.orderTitle');
-    expect(screen.text()).toContain('services.cleaning.offer1');
-    expect(screen.text()).toContain('home.fromPrice');
-    await screen.pressText('services.order');
+    expect(screen.text()).toContain('home.cta');
+    expect(screen.text()).not.toContain('services.general.orderTitle');
+    expect(screen.text()).not.toContain('home.yourJobs');
+    expect(screen.root.container.queryAll((n) => n.props.accessibilityRole === 'button')).toHaveLength(1);
+    await screen.press('home.cta');
     expect(router.push).toHaveBeenCalledWith('/order/new');
   });
 
-  it('also has a General cleaning card with its own Order button', async () => {
-    const screen = await render(<Home />);
-    expect(screen.text()).toContain('services.general.orderTitle');
-    expect(screen.text()).toContain('services.general.offer1');
-    await screen.pressText('services.order', 1);
-    expect(router.push).toHaveBeenCalledWith('/order/new?service=general');
-  });
-
-  it('shows a card for an active order and opens it, but not for a past one', async () => {
-    listPage.mockResolvedValue({ orders: [order(2, 'assigned'), order(1, 'done')], hasMore: false });
-    const screen = await render(<Home />);
-    expect(screen.text()).toContain('Street 2');
-    expect(screen.text()).not.toContain('Street 1');
-    await screen.press('home.current: status.assigned.short');
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/order/[id]', params: { id: '2' } });
-  });
-
-  it('shows Your jobs only to an approved cleaner', async () => {
-    expect((await render(<Home />)).text()).not.toContain('home.yourJobs');
-    cleaner.mockResolvedValue({ cleaner: { status: 'approved' } });
-    const screen = await render(<Home />);
-    expect(screen.text()).toContain('home.yourJobs');
+  it('loads no orders and no cleaner profile', async () => {
+    await render(<Home />);
+    expect(listPage).not.toHaveBeenCalled();
+    expect(cleaner).not.toHaveBeenCalled();
   });
 });
 

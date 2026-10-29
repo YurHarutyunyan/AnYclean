@@ -59,9 +59,7 @@
     "subtitle": "A trusted cleaner at your door, anywhere in Yerevan.",
     "cta": "Order a cleaning",
     "fromPrice": "from {{price}}",
-    "current": "Current order",
-    "yourJobs": "Your jobs",
-    "yourJobsHint": "Offers and jobs assigned to you"
+    "current": "Current order"
   },
   "photos": {
     "gallery": "Gallery",

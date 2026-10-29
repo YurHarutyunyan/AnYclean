@@ -250,6 +250,28 @@ describe('sweeping open payments', () => {
     assert.equal(state(json.id).payment_status, 'failed');
   });
 
+  it('rechecks a failed payment of a recently cancelled order, which may settle late', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const paymentId = await payUrl(json.id);
+    await call('POST', `/orders/${json.id}/cancel`);
+    await sweep(); // closes the page: failed
+    assert.equal(state(json.id).payment_status, 'failed');
+    (provider.get(paymentId) as { status: string }).status = 'paid'; // the bank settles late
+    await sweep();
+    assert.deepEqual(state(json.id), { status: 'cancelled', payment_status: 'refund_due' });
+  });
+
+  it('stops rechecking failed payments of orders cancelled more than 48 hours ago', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const paymentId = await payUrl(json.id);
+    await call('POST', `/orders/${json.id}/cancel`);
+    await sweep();
+    db.prepare("UPDATE order_events SET at = '2020-01-01T00:00:00.000Z' WHERE order_id = ? AND status = 'cancelled'").run(json.id);
+    (provider.get(paymentId) as { status: string }).status = 'paid';
+    await sweep();
+    assert.equal(state(json.id).payment_status, 'failed');
+  });
+
   it('keeps going and reports when the provider fails for one order', async () => {
     const first = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
     const second = await call('POST', '/orders', { ...order, paymentMethod: 'card' });

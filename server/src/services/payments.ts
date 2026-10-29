@@ -175,16 +175,26 @@ export async function refreshPayment(db: DB, provider: PaymentProvider, orderId:
   return now;
 }
 
+/** A payment that failed on an order cancelled less than this long ago is still rechecked: it may settle late. */
+const FAILED_RECHECK_HOURS = 48;
+
 /**
  * Checks every payment still open at the provider, cancelled orders included: the client may have paid at the bank
  * and never come back to the app (closed it, lost the notice, cancelled or deleted the account). A cancelled order
  * whose payment turns out paid becomes `refund_due`; one still unpaid is closed at the provider, if it can, so the
- * page can't be paid later. One order failing doesn't stop the rest; the first error is thrown at the end.
+ * page can't be paid later. Failed payments of recently cancelled orders are rechecked too (a bank can settle late).
+ * One order failing doesn't stop the rest; the first error is thrown at the end.
  */
-export async function sweepPayments(db: DB, provider: PaymentProvider) {
+export async function sweepPayments(db: DB, provider: PaymentProvider, now = Date.now()) {
+  const recent = new Date(now - FAILED_RECHECK_HOURS * 3_600_000).toISOString();
   const open = db
-    .prepare("SELECT id, status, payment_id FROM orders WHERE payment_id IS NOT NULL AND payment_status = 'pending'")
-    .all() as { id: number; status: string; payment_id: string }[];
+    .prepare(
+      `SELECT id, status, payment_id FROM orders
+       WHERE payment_id IS NOT NULL AND (payment_status = 'pending'
+         OR (payment_status = 'failed' AND status = 'cancelled'
+             AND (SELECT MAX(at) FROM order_events WHERE order_id = orders.id AND status = 'cancelled') >= ?))`,
+    )
+    .all(recent) as { id: number; status: string; payment_id: string }[];
   let failure: unknown;
   for (const o of open) {
     try {

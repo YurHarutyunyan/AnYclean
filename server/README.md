@@ -350,6 +350,15 @@ Decisions taken (the owner was away; change the constants in `shared/types.ts` i
   "Confirmed" or "Disputed".
 - **Account deletion** removes the work photos of the client's orders and the report text.
 
+### The cleaner card on the client's order
+
+`GET /orders/:id` gives `cleaner` as `{ id, name, phone, rating, verified, jobsDone, since, about }` (the last four
+are additive: older app builds ignore them), built from existing data only. `verified`: approved, with the selfie and
+the ID front on file (panel-added cleaners without documents are not); `jobsDone`: her `done` orders; `since`:
+`YYYY-MM` of the approval in Yerevan time, `null` when unknown (panel-added); `about`: her bio, trimmed and cut to 140
+characters (whole words, then `…`), plain text. No home pin, documents, last name or user data. She edits the bio
+with `PUT /cleaner/about` `{ about }` (trimmed, at most 200 characters, else 400; `not_cleaner` if she never applied).
+
 ## Payments
 
 `PAYMENTS=test` (on in `npm run dev`) enables card payment with a test page that charges nothing. A real provider

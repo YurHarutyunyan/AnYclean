@@ -1,13 +1,14 @@
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Text } from '@/components/Text';
 import { FREE_CANCEL_HOURS, isLateChange, REPEAT_CREATE_DAYS_AHEAD } from '@shared/policy';
 import { formatAMD } from '@shared/pricing';
 import { CANCELLABLE, isFinal, type OrderDetail, STATUS_FLOW } from '@shared/types';
+import { CleanerCard } from '@/components/CleanerCard';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { DetailSkeleton, ErrorNotice, ErrorState, Notice } from '@/components/states';
@@ -135,28 +136,7 @@ export default function OrderStatus() {
 
       {order.status === 'on_the_way' ? <OnTheWay order={order} /> : null}
 
-      {order.cleaner ? (
-        <Card style={styles.row}>
-          <IconBadge name="person" tone="solid" />
-          <View style={styles.flex}>
-            <Text style={styles.label}>{order.cleaner.name}</Text>
-            <View style={styles.ratingRow}>
-              <Icon name="star" size={14} color={colors.star} />
-              <Text style={styles.sub}>{order.cleaner.rating.toFixed(1)}</Text>
-            </View>
-          </View>
-          {!final ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('status.call', { name: order.cleaner.name })}
-              onPress={() => Linking.openURL(`tel:${order.cleaner!.phone}`)}
-              style={styles.callButton}
-            >
-              <Icon name="phone" size={20} color={colors.onPrimary} />
-            </Pressable>
-          ) : null}
-        </Card>
-      ) : null}
+      {order.cleaner ? <CleanerCard cleaner={order.cleaner} canCall={!final} /> : null}
 
       {params.photos === 'failed' ? (
         <View style={styles.notice} accessibilityRole="alert">

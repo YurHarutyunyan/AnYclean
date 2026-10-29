@@ -39,6 +39,17 @@ export type AuthResponse = { token: string; user: User };
 
 export type Cleaner = { id: number; name: string; phone: string; rating: number };
 
+/** The longest "about me" a cleaner can save, and how much of it the client sees on her card. */
+export const ABOUT_MAX = 200;
+export const ABOUT_SHOWN = 140;
+
+/**
+ * The cleaner as the client sees her on the order: the trusted card, built from what we already hold. `verified`:
+ * approved by the dispatcher after the selfie + ID check (panel-added cleaners without documents are not).
+ * `since`: the month she joined (YYYY-MM, Yerevan time), null when unknown. `about` is cut to ABOUT_SHOWN characters.
+ */
+export type OrderCleaner = Cleaner & { verified: boolean; jobsDone: number; since: string | null; about: string };
+
 /** Working hours per weekday (0 = Sunday), as [from, to] in whole hours, Yerevan time. Missing day = day off. */
 export type WeekSchedule = Partial<Record<number, [number, number]>>;
 
@@ -266,7 +277,7 @@ export type OrderDetail = OrderSummary & {
   weekendSurcharge: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
-  cleaner: Cleaner | null;
+  cleaner: OrderCleaner | null;
   events: OrderEvent[];
   /** Server paths such as /photos/12?exp=...&sig=... (signed for a few hours; open them as API_URL + path) */
   photos: string[];

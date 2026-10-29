@@ -225,6 +225,8 @@ export const api = {
   submitApplication: () => request<{ cleaner: CleanerSelf }>('POST', '/cleaner/submit', {}),
   /** Her home pin: automatic offers go to the nearest free cleaner from there. */
   setCleanerHome: (home: CleanerHome) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/home', home),
+  /** Her short "about me" on the client's card of her (at most 200 characters, trimmed). */
+  setCleanerAbout: (about: string) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/about', { about }),
   /** Where she works (Yerevan districts and provinces); at least one (`areas_required`). */
   setCleanerDistricts: (districts: District[]) =>
     request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/districts', { districts }),

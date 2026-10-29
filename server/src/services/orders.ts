@@ -15,6 +15,7 @@ import { isKitItem, type KitItem } from '../../../shared/kit';
 import { isLateChange, type RepeatEvery } from '../../../shared/policy';
 import { calculatePrice, type ApartmentSize, type Price } from '../../../shared/pricing';
 import {
+  ABOUT_SHOWN,
   ALLOWED_TRANSITIONS,
   CANCELLABLE,
   type EventKind,
@@ -37,6 +38,7 @@ import {
   type OrderEta,
   type OrderEvent,
   type OrderStatus,
+  type OrderCleaner,
   type OrderSummary,
   type WeekSchedule,
 } from '../../../shared/types';
@@ -554,11 +556,40 @@ function workPhotosOf(db: DB, orderId: number, workUrl: PhotoUrl) {
   return { workPhotos: { before: urls('before'), after: urls('after') }, disputePhotos: urls('dispute') };
 }
 
+/** The client's card of her cleaner. Only these fields leave the server: no last-name split, home pin or documents. */
+function orderCleaner(db: DB, id: number): OrderCleaner {
+  const c = db
+    .prepare('SELECT id, name, phone, rating, about, status, decided_at FROM cleaners WHERE id = ?')
+    .get(id) as Cleaner & { about: string; status: string; decided_at: string | null };
+  const has = (kind: string) =>
+    db.prepare('SELECT 1 FROM cleaner_documents WHERE cleaner_id = ? AND kind = ?').get(id, kind) !== undefined;
+  const { n } = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE cleaner_id = ? AND status = 'done'").get(id) as {
+    n: number;
+  };
+  return {
+    id: c.id,
+    name: c.name,
+    phone: c.phone,
+    rating: c.rating,
+    verified: c.status === 'approved' && has('selfie') && has('id_front'),
+    jobsDone: n,
+    since: c.decided_at ? yerevanDateKey(new Date(c.decided_at)).slice(0, 7) : null,
+    about: shownAbout(c.about),
+  };
+}
+
+/** The short bio for the client: trimmed, cut at ABOUT_SHOWN characters (whole words when it can, then an ellipsis). */
+export function shownAbout(about: string): string {
+  const text = about.trim();
+  if (text.length <= ABOUT_SHOWN) return text;
+  const cut = text.slice(0, ABOUT_SHOWN - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > ABOUT_SHOWN / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
 function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): OrderDetail {
   const id = r.id;
-  const cleaner = r.cleaner_id
-    ? (db.prepare('SELECT id, name, phone, rating FROM cleaners WHERE id = ?').get(r.cleaner_id) as Cleaner)
-    : null;
+  const cleaner = r.cleaner_id ? orderCleaner(db, r.cleaner_id) : null;
   const events = db
     .prepare('SELECT status, at, kind, detail FROM order_events WHERE order_id = ? ORDER BY id')
     .all(id) as OrderDetail['events'];

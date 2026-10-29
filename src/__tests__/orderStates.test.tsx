@@ -63,7 +63,16 @@ const order = (over: Partial<OrderDetail> = {}): OrderDetail =>
     ...over,
   }) as unknown as OrderDetail;
 
-const cleaner = { id: 3, name: 'Anahit', phone: '+37499111222', rating: 4.5 };
+const cleaner = {
+  id: 3,
+  name: 'Anahit',
+  phone: '+37499111222',
+  rating: 4.5,
+  verified: true,
+  jobsDone: 7,
+  since: '2026-03',
+  about: 'Careful with plants',
+};
 
 beforeEach(() => {
   jest.clearAllMocks();

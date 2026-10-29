@@ -141,6 +141,13 @@ export function setOwnHome(db: DB, userId: number, home: CleanerHome): CleanerSe
   return self(db, id);
 }
 
+/** The few words about herself that clients see on her card (cut to 140 characters there). Pending applicants too. */
+export function setOwnAbout(db: DB, userId: number, about: string): CleanerSelf {
+  const id = workingId(db, userId);
+  db.prepare('UPDATE cleaners SET about = ? WHERE id = ?').run(about, id);
+  return self(db, id);
+}
+
 /** Ranges one day may have in one request. */
 const MAX_RANGES_PER_DAY = 6;
 

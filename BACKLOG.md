@@ -73,7 +73,7 @@ made from mocked web captures (`store/screens/src/capture.mjs`, then `render.sh`
 Armenian locale: English primary plus Russian there; Armenian is the default on Google Play.
 Owner to confirm before submitting (marked [confirm] in the file): the prices (placeholders, shown in the
 screenshots too, so recapture if they change); card payment lines only once A3 is live; any claim about how
-cleaners are vetted and whether they bring supplies; support, contact and account-deletion URLs (Google needs a
+cleaners are vetted and whether they bring supplies; support (`/support` is built: set `SUPPORT_EMAIL`/`SUPPORT_PHONE`), contact and account-deletion URLs (Google needs a
 web page); whether cleaners are staff/contractors (decides "shared" on Google's form); a review account
 that can sign in without Telegram for Apple review (phone + password works now: create the account on the
 production server and put it in the review notes).
@@ -200,6 +200,11 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | G1 | Daily cap on sign-in codes per phone | security | done |
 | G2 | Limit on open orders and photos per client | security | done |
 | G3 | Store session tokens hashed, without signing anyone out | security | done |
+| G4 | Hardening round: password and panel-login guesses counted before the slow check, IPv6 /64 counted as one client, unknown emails count too, 10-15 s timeouts on Telegram/Resend/Expo, photo signatures and webhook secret kept out of the request log, upload magic-byte check, graceful shutdown, loud startup warnings (`PAYMENTS=test`, `SHOW_CODES=1`, missing `TRUST_PROXY`) | security | done |
+| G5 | `POST /orders` idempotency key (server) and `GET /orders?limit&before` paging with `X-Has-More` (server). The app sends the key already | developer | done (server) |
+| G6 | App adopts the order-list paging (`/orders?limit=20`, "Show older" by `before`); today the app loads the whole list and only the home screen hides old orders | developer | todo |
+| G7 | Panel login lockout per user: today 10 wrong passwords block the client address for 15 minutes, a spread-out guess at one login is not stopped | security | todo (owner: decide) |
+| G8 | Backups: `restore.sh` puts the original database back if a restore fails and has `--dry-run`; the photo backup refuses an empty source over a non-empty backup and caps deletions per run | developer | done |
 
 ## H. Cleaners in the app (phase 2) and sign-in without Telegram
 
@@ -222,6 +227,15 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | H16 | Sign-in without Telegram by email + password; forgot password by an emailed code (Resend) | developer, security | done (owner: Resend account + verified sender domain for real emails) |
 | H15 | Client sees the cleaner on the way: map + estimated minutes; her phone shares location in the background | developer | done |
 | H17 | Guided face capture for the selfie, like in banks: the camera detects a face, asks her to look up, down, left and right to get the whole face, and to take off glasses, hat and similar; refuses photos with no face, several faces, a covered face or a bad picture; ID photos get a framing guide and a sharpness check. Today the selfie accepts any photo | developer, security, ui-ux | done (on the phone; needs a development build to test; owner: test on two real phones, check the hy/ru texts). Selfie only: ID photo framing and sharpness check is H18 |
+| H19 | A cleaner application is a draft until the selfie and ID front are uploaded; "Submit application" sends it; drafts untouched for 14 days are deleted; waiting applicants without both photos became drafts | developer | done |
+| H20 | Free time per day: own hours per day, several ranges a day, presets, copy to other days, day overview with edit/remove (`POST /cleaner/periods` with `days`) | developer, ui-ux | done |
+| H21 | Dispatch edge cases: offers taken back when a cleaner goes off duty, is deactivated or loses her time; atomic accept; rounds resume after a restart; a cleaner who can't come sends the order back to searching (client pushed); orders the offers gave up on, and orders without a pin, are in the panel banner; the client is told an operator will call | developer | done |
+| H22 | Stuck and stale orders: the scheduler cancels unpaid card orders after 30 min and searching orders past their start (client pushed); the dispatcher can cancel on-the-way/in-progress jobs and send an on-the-way back to assigned (client pushed "hasn't left yet"); a cleaner can't tap "On my way" more than 3 hours early (`too_early`); an unpaid card order can't be assigned or finished | developer | done (owner to confirm the 30-minute, 3-hour and auto-cancel rules) |
+| H23 | Payment safety: the order is reserved while a payment is created (no double charge), price changes blocked meanwhile, provider idempotency key per attempt, the scheduler sweeps pending payments and recent failed ones of cancelled orders into `refund_due` and closes unpaid pages | developer, security | done (reservation is per process: run one API process) |
+| H24 | Yandex route time on "on the way" (Distance Matrix, refreshed every 5 min), stale ("location not updating") and estimate states; the card says "updated HH:MM" | developer | done (needs the A7 key) |
+| H25 | Booking window is 14 days and refreshes at midnight and on return to the app; "Book again" fills only untouched fields; deleting a cleaner's account returns her jobs to dispatch | developer | done |
+| H26 | Dispatchers get no push or email when an order needs a cleaner by hand (only the panel banner) | developer | todo |
+| H27 | Privacy policy and store forms name the ML Kit face detector's diagnostics sent to Google (store forms done in `store/listing.md`; the policy text in `server/src/legal/privacy.ts` still has to say it) | ui-ux | todo |
 | H18 | ID photos (front/back): a framing overlay and a blur/too-dark check. Needs an own camera screen and pixel analysis; the face detector chosen for H17 does not give them | developer, ui-ux | todo |
 
 **H17 notes (decided: on the phone).** The owner chose a free on-device check, no paid verification service for now.

@@ -500,7 +500,9 @@ describe('cleaners in the app', () => {
     for (const index of ['order_events_order', 'order_photos_order', 'orders_status', 'orders_cleaner_status']) {
       old.exec(`DROP INDEX ${index}`);
     }
-    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 4}`);
+    // And the idempotency keys.
+    old.exec('DROP TABLE order_idempotency');
+    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 5}`);
     const add = (name: string, phone: string) =>
       Number(
         old

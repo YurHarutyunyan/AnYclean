@@ -18,6 +18,7 @@ import {
   listClientOrders,
   rateOrder,
 } from '../services/orders';
+import { findKeyedOrder, MAX_IDEMPOTENCY_KEY_LENGTH, rememberKey } from '../services/idempotency';
 import { PHOTO_TYPES } from '../services/photoStorage';
 import { deletePhotoFiles } from '../services/photos';
 import { stopRepeat } from '../services/repeats';
@@ -89,10 +90,18 @@ export const orderRoutes = (
   return new Hono<AppEnv>()
     .use(requireUser)
     .post('/', async (c) => {
-      const body = createSchema.parse(await c.req.json());
+      // A retry with the same key returns the first order, before anything is validated (its slot is now taken
+      // by that very order). Nothing after reading the body awaits, so concurrent requests with one key can't both create.
+      const raw = await c.req.json();
+      const key = c.req.header('Idempotency-Key')?.trim() || null;
+      if (key && key.length > MAX_IDEMPOTENCY_KEY_LENGTH) throw new HttpError(400, 'invalid_input');
+      const earlier = key ? findKeyedOrder(c.var.db, c.var.user.id, key) : null;
+      if (earlier) return c.json(clientOrder(c, earlier), 201);
+      const body = createSchema.parse(raw);
       if (body.paymentMethod === 'card' && !payments) throw new HttpError(400, 'card_unavailable');
       assertSlotAvailable(c.var.db, body);
       const id = createOrder(c.var.db, c.var.user.id, body);
+      if (key) rememberKey(c.var.db, c.var.user.id, key, id);
       // Offer it to the nearest free cleaner (card orders: once paid).
       startDispatch(c.var.db, id);
       return c.json(clientOrder(c, id), 201);

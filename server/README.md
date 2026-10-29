@@ -35,6 +35,13 @@ mode). Accounts with only Telegram codes can't reset: they sign in with a code.
 Sessions end 180 days after sign-in. The database stores only a SHA-256 hash of each session token.
 A client can have at most 5 open orders (not done or cancelled) and 30 photos per order.
 
+**Idempotent order creation.** `POST /orders` with an `Idempotency-Key` header (at most 200 characters; the app sends
+one per booking attempt) is remembered per user for 24 hours (`order_idempotency`, cleaned by the daily job). A repeat
+with the same key from the same user returns the order made the first time, `201` and the same body, and creates
+nothing, even when the body differs (the key, not the body, identifies the attempt; the repeat is answered before any
+validation, since its time slot is now taken by that very order). Another user's identical key is independent. After
+24 hours the key can be used again for a new order. Without the header every request creates an order.
+
 | Variable | Meaning |
 | --- | --- |
 | `TELEGRAM_GATEWAY_TOKEN` | Token from gateway.telegram.org. Without it codes are only printed in the server log. |

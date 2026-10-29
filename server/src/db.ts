@@ -345,6 +345,18 @@ CREATE INDEX order_photos_order ON order_photos(order_id);
 CREATE INDEX orders_status ON orders(status);
 CREATE INDEX orders_cleaner_status ON orders(cleaner_id, status);
 `,
+  // POST /orders Idempotency-Key: a retry with the same key (per user) returns the order made the first time.
+  // Keys are forgotten after 24 hours (created_at in ms) by the daily cleanup.
+  `
+CREATE TABLE order_idempotency (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
+CREATE INDEX order_idempotency_created ON order_idempotency(created_at);
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

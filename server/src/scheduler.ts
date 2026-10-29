@@ -3,6 +3,7 @@
 import type { DB } from './db';
 import type { ErrorReporter } from './services/errorReporting';
 import { expireOrders } from './services/expiry';
+import { purgeIdempotencyKeys } from './services/idempotency';
 import { runDaily } from './services/jobs';
 import { type PaymentProvider, sweepPayments } from './services/payments';
 import type { PhotoStorage } from './services/photoStorage';
@@ -72,6 +73,9 @@ export function scheduler({
           },
           now,
         ),
+      );
+      await guarded('idempotency-cleanup', () =>
+        runDaily(db, 'idempotency-cleanup', async () => void purgeIdempotencyKeys(db, now), now),
       );
     } finally {
       running = false;

@@ -75,7 +75,7 @@ Owner to confirm before submitting (marked [confirm] in the file): the prices (p
 screenshots too, so recapture if they change); card payment lines only once A3 is live; any claim about how
 cleaners are vetted and whether they bring supplies; support (`/support` is built: set `SUPPORT_EMAIL`/`SUPPORT_PHONE`), contact and account-deletion URLs (Google needs a
 web page); whether cleaners are staff/contractors (decides "shared" on Google's form); a review account
-that can sign in without Telegram for Apple review (phone + password works now: create the account on the
+that can sign in without Telegram for Apple review (email + password works now: create the account on the
 production server and put it in the review notes).
 
 **B9 notes.** Optional Sentry in the app (`@sentry/react-native`, config plugin in `app.json`, Debug IDs through

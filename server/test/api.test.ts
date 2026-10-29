@@ -21,6 +21,7 @@ import {
 } from '../src/services/orders';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
 import type { CodeSender } from '../src/services/verification';
+import { imageFile } from './images';
 
 let db: DB;
 let app: ReturnType<typeof createApp>;
@@ -416,7 +417,7 @@ describe('orders', () => {
     const token = await register();
     const { json } = await call('POST', '/orders', order, token);
     const form = new FormData();
-    form.append('photo', new File([new Uint8Array([1, 2, 3])], 'a.jpg', { type: 'image/jpeg' }));
+    form.append('photo', imageFile());
     const res = await app.request(`/orders/${json.id}/photos`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },

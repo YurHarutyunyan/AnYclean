@@ -15,6 +15,7 @@ import { setStatus } from '../src/services/orders';
 import { localPhotoStorage, memoryPhotoStorage, type PhotoStorage } from '../src/services/photoStorage';
 import { cleanupPhotos, copyPhotos, ORPHAN_GRACE_MS, photoSigner } from '../src/services/photos';
 import type { CodeSender } from '../src/services/verification';
+import { imageBytes, imageFile } from './images';
 
 let db: DB;
 let app: ReturnType<typeof createApp>;
@@ -58,7 +59,7 @@ async function placeOrder(token: string) {
 
 async function upload(token: string, orderId: number, type = 'image/jpeg') {
   const form = new FormData();
-  form.append('photo', new File([new Uint8Array([1, 2, 3])], 'a.jpg', { type }));
+  form.append('photo', imageFile(type));
   return app.request(`/orders/${orderId}/photos`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
 }
 
@@ -99,7 +100,7 @@ describe('private photos', () => {
     assert.equal(served.headers.get('Content-Type'), 'image/jpeg');
     assert.equal(served.headers.get('X-Content-Type-Options'), 'nosniff');
     assert.match(served.headers.get('Cache-Control') ?? '', /private/);
-    assert.deepEqual(new Uint8Array(await served.arrayBuffer()), new Uint8Array([1, 2, 3]));
+    assert.deepEqual(new Uint8Array(await served.arrayBuffer()), imageBytes());
   });
 
   it('refuses unsigned, tampered and expired addresses, and other clients', async () => {

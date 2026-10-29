@@ -12,6 +12,7 @@ import { openDb } from '../src/db';
 import { DELETED_USER_PHONE } from '../src/services/account';
 import { addCleaner, assignCleaner, setStatus } from '../src/services/orders';
 import { localPhotoStorage } from '../src/services/photoStorage';
+import { imageFile } from './images';
 
 // Photos land in a temporary folder.
 const UPLOAD_DIR = mkdtempSync(join(tmpdir(), 'havaqarar-uploads-'));
@@ -70,7 +71,7 @@ async function placeOrder(token: string) {
 
 async function uploadPhoto(token: string, orderId: number) {
   const form = new FormData();
-  form.append('photo', new File([new Uint8Array([1, 2, 3])], 'a.jpg', { type: 'image/jpeg' }));
+  form.append('photo', imageFile());
   const res = await app.request(`/orders/${orderId}/photos`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },

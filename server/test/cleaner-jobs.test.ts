@@ -7,6 +7,7 @@ import { approveApplication, rejectApplication } from '../src/services/cleanerSe
 import { assignCleaner, listApplications } from '../src/services/orders';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
 import { type PushMessage, type PushTicket, type PushTransport, pushIdle } from '../src/services/push';
+import { imageFile } from './images';
 
 /** Records what was sent; every ticket is ok. */
 class FakePush implements PushTransport {
@@ -48,7 +49,7 @@ async function cleaner(phone: string, name: string, pushToken?: string) {
   await call('POST', '/cleaner/apply', token, { districts: ['kentron'], home: HOME, about: '' });
   for (const kind of ['selfie', 'id_front', 'kit']) {
     const form = new FormData();
-    form.append('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
+    form.append('photo', imageFile());
     await call('PUT', `/cleaner/documents/${kind}`, token, form);
   }
   await call('POST', '/cleaner/submit', token, {});
@@ -178,7 +179,7 @@ describe("a cleaner's jobs in the app", () => {
     await call('POST', '/cleaner/apply', token, { districts: ['kentron'], home: HOME, about: '' });
     const form = new FormData();
     for (const kind of ['selfie', 'id_front']) {
-      form.set('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
+      form.set('photo', imageFile());
       await call('PUT', `/cleaner/documents/${kind}`, token, form);
     }
     await call('POST', '/cleaner/submit', token, {});

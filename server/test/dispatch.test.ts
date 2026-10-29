@@ -12,6 +12,7 @@ import { assignCleaner, listApplications } from '../src/services/orders';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
 import { type PushMessage, type PushTicket, type PushTransport, pushIdle } from '../src/services/push';
 import { signedIn } from './panel';
+import { imageFile } from './images';
 
 class FakePush implements PushTransport {
   sent: PushMessage[] = [];
@@ -61,7 +62,7 @@ async function cleaner(name: string, { km, districts = ['kentron'], free = true,
   await call('POST', '/cleaner/apply', token, { districts, home: { location: north(km), address: '' }, about: '' });
   for (const kind of ['selfie', 'id_front', 'kit']) {
     const form = new FormData();
-    form.append('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
+    form.append('photo', imageFile());
     await call('PUT', `/cleaner/documents/${kind}`, token, form);
   }
   await call('POST', '/cleaner/submit', token, {});

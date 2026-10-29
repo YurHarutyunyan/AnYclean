@@ -317,6 +317,10 @@ Photos are private. Each row of `order_photos` keeps a storage key (`<32 hex>.jp
 (Cloudflare R2 and others) when `PHOTOS_S3_BUCKET` is set (`src/services/s3.ts`, a small signed-request client with no
 SDK; photos go under `photos/` in the bucket, which stays private).
 
+Uploads (order photos and cleaner documents, `src/services/uploads.ts`) are at most 10 MB and are judged by their
+bytes, not by the type the client claims: JPEG, PNG, WebP or HEIC/HEIF headers must match the claimed type, otherwise
+`400 invalid_photo` (`413 photo_too_large` over the limit). Test uploads need a real minimal header (`test/images.ts`).
+
 Orders list photos as `/photos/<id>?exp=..&sig=..`: signed for 6–12 hours, so an image view can open them without
 the sign-in (the app shows `API_URL + path`). `/photos/<id>` without a signature needs the owner's sign-in;
 another client gets `404`. The panel shows them at `/admin/photos/<id>` behind its password. The old public

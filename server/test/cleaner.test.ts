@@ -17,6 +17,7 @@ import { memoryPhotoStorage } from '../src/services/photoStorage';
 import { cleanupPhotos } from '../src/services/photos';
 import { capacityChecker } from '../src/services/slots';
 import { signedIn } from './panel';
+import { imageFile } from './images';
 
 let db: DB;
 let app: ReturnType<typeof createApp>;
@@ -35,11 +36,11 @@ async function call(method: string, path: string, body?: unknown, token?: string
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
-/** Sends one verification photo (a few bytes are enough: the content isn't checked). */
+/** Sends one verification photo (a minimal image header is enough). */
 async function upload(token: string, kind: string, type = 'image/jpeg', fields: Record<string, string> = {}) {
   const form = new FormData();
   for (const [name, value] of Object.entries(fields)) form.append(name, value);
-  form.append('photo', new File([new Uint8Array([1, 2, 3])], 'p.jpg', { type }));
+  form.append('photo', imageFile(type));
   const res = await app.request(`/cleaner/documents/${kind}`, {
     method: 'PUT',
     headers: { Authorization: `Bearer ${token}` },

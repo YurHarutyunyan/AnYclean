@@ -20,6 +20,7 @@ import {
   yandexTransport,
 } from '../src/services/routing';
 import type { Location } from '../../shared/districts';
+import { imageFile } from './images';
 
 /** Records every call; answers with `result`, or fails while `failing`. */
 class FakeRouting implements RoutingTransport {
@@ -63,7 +64,7 @@ async function cleaner(phone: string, name: string) {
   await call('POST', '/cleaner/apply', token, { districts: ['kentron'], home: HOME, about: '' });
   for (const kind of ['selfie', 'id_front', 'kit']) {
     const form = new FormData();
-    form.append('photo', new File([new Uint8Array([1])], 'p.jpg', { type: 'image/jpeg' }));
+    form.append('photo', imageFile());
     await call('PUT', `/cleaner/documents/${kind}`, token, form);
   }
   await call('POST', '/cleaner/submit', token, {});

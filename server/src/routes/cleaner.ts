@@ -10,11 +10,10 @@ import { CLEANER_DOCUMENTS, CLEANER_JOB_STEPS, type CleanerDocument } from '../.
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
 import { positiveId } from '../ids';
-import { PHOTO_TYPES } from '../services/photoStorage';
+import { readImageUpload } from '../services/uploads';
 import { advanceOwnJob, answerOwnJob, listOwnJobs, reportOwnPosition } from '../services/cleanerJobs';
 import { answerOffer, listOwnOffers } from '../services/dispatch';
 import { deletePhotoFiles } from '../services/photos';
-import { MAX_PHOTO_BYTES } from './orders';
 import {
   addFreePeriods,
   applyAsCleaner,
@@ -92,14 +91,10 @@ export const cleanerRoutes = () =>
       if (!CLEANER_DOCUMENTS.includes(kind)) throw new HttpError(404, 'not_found');
       assertCanVerify(c.var.db, c.var.user.id);
       const body = await c.req.parseBody();
-      const file = body.photo;
-      if (!(file instanceof File)) throw new HttpError(400, 'invalid_input');
-      const ext = PHOTO_TYPES[file.type];
-      if (!ext) throw new HttpError(400, 'invalid_photo');
-      if (file.size > MAX_PHOTO_BYTES) throw new HttpError(413, 'photo_too_large');
+      const { bytes, type, ext } = await readImageUpload(body.photo);
       const key = `${randomBytes(16).toString('hex')}.${ext}`;
       // The file first, then the row (as with order photos); the replaced file goes after.
-      await c.var.photos.save(key, new Uint8Array(await file.arrayBuffer()), file.type);
+      await c.var.photos.save(key, bytes, type);
       let old: string | null;
       try {
         old = saveOwnDocument(c.var.db, c.var.user.id, kind, key, parseGuide(kind === 'selfie' ? body : {}));

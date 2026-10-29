@@ -20,15 +20,13 @@ import {
   rateOrder,
 } from '../services/orders';
 import { findKeyedOrder, MAX_IDEMPOTENCY_KEY_LENGTH, rememberKey } from '../services/idempotency';
-import { PHOTO_TYPES } from '../services/photoStorage';
 import { deletePhotoFiles } from '../services/photos';
 import { stopRepeat } from '../services/repeats';
 import { rescheduleOrder } from '../services/reschedule';
 import { startDispatch } from '../services/dispatch';
 import { assertSlotAvailable } from '../services/slots';
+import { readImageUpload } from '../services/uploads';
 import { isAllowedReturnUrl, type PaymentProvider, refreshPayment, startPayment } from '../services/payments';
-
-export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 const createSchema = z.object({
   address: z.string().trim().min(MIN_ADDRESS_LENGTH).max(300),
@@ -138,15 +136,11 @@ export const orderRoutes = (
       // Check ownership (and the photo limits) before accepting the upload.
       assertCanAddPhoto(c.var.db, c.var.user.id, id);
       const body = await c.req.parseBody();
-      const file = body.photo;
-      if (!(file instanceof File)) throw new HttpError(400, 'invalid_input');
-      const ext = PHOTO_TYPES[file.type];
-      if (!ext) throw new HttpError(400, 'invalid_photo');
-      if (file.size > MAX_PHOTO_BYTES) throw new HttpError(413, 'photo_too_large');
+      const { bytes, type, ext } = await readImageUpload(body.photo);
       const key = `${randomBytes(16).toString('hex')}.${ext}`;
       // The file first, then the row: a row never points at a file that isn't there. If the row can't be written
       // (the order closed or filled up meanwhile) the file goes again; anything left behind is cleaned up daily.
-      await c.var.photos.save(key, new Uint8Array(await file.arrayBuffer()), file.type);
+      await c.var.photos.save(key, bytes, type);
       let photoId: number;
       try {
         photoId = addPhoto(c.var.db, c.var.user.id, id, key);

@@ -17,6 +17,7 @@ import type {
   OrderSummary,
   SlotsResponse,
   User,
+  WorkPhotoKind,
 } from '@shared/types';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
@@ -117,10 +118,8 @@ async function send<T>(
   }
 }
 
-/** A multipart form with the photo as `photo`, and any extra text fields. */
-async function photoForm(photo: PhotoFile, fields: Record<string, string> = {}) {
-  const form = new FormData();
-  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+/** Adds a photo to a multipart form as `photo` (repeat it for several). */
+async function appendPhoto(form: FormData, photo: PhotoFile) {
   const type = photo.mimeType ?? 'image/jpeg';
   const name = photo.fileName ?? `photo.${type.split('/')[1] ?? 'jpg'}`;
   if (process.env.EXPO_OS === 'web') {
@@ -131,6 +130,13 @@ async function photoForm(photo: PhotoFile, fields: Record<string, string> = {}) 
     // React Native's FormData reads the file from the uri itself.
     form.append('photo', { uri: photo.uri, name, type } as unknown as Blob);
   }
+}
+
+/** A multipart form with the photo as `photo`, and any extra text fields. */
+async function photoForm(photo: PhotoFile, fields: Record<string, string> = {}) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  await appendPhoto(form, photo);
   return form;
 }
 
@@ -144,6 +150,23 @@ async function uploadPhoto(orderId: number, photo: PhotoFile) {
  */
 async function uploadCleanerDocument(kind: CleanerDocument, photo: PhotoFile, how: Record<string, string> = {}) {
   return request<{ cleaner: CleanerSelf }>('PUT', `/cleaner/documents/${kind}`, await photoForm(photo, how));
+}
+
+/** A before/after photo of her job; returns the server path of the stored photo. */
+async function uploadWorkPhoto(jobId: number, kind: WorkPhotoKind, photo: PhotoFile) {
+  return request<{ path: string }>('PUT', `/cleaner/jobs/${jobId}/photos/${kind}`, await photoForm(photo));
+}
+
+/** "Report a problem": the text (at least 10 characters), up to 4 photos and the rating, if she gave one. */
+async function disputeOrder(id: number, text: string, photos: PhotoFile[], rating: { stars: number; comment: string } | null) {
+  const form = new FormData();
+  form.append('text', text);
+  if (rating) {
+    form.append('stars', String(rating.stars));
+    form.append('comment', rating.comment);
+  }
+  for (const photo of photos) await appendPhoto(form, photo);
+  return request<OrderDetail>('POST', `/orders/${id}/dispute`, form);
 }
 
 export const api = {
@@ -270,6 +293,11 @@ export const api = {
   stopRepeat: (id: number) => request<OrderDetail>('POST', `/orders/${id}/repeat/stop`),
   rateOrder: (id: number, stars: number, comment: string) =>
     request<OrderDetail>('POST', `/orders/${id}/rating`, { stars, comment }),
+  /** "Looks good": confirms the finished job, with the rating if she gave one. */
+  confirmOrder: (id: number, rating: { stars: number; comment: string } | null) =>
+    request<OrderDetail>('POST', `/orders/${id}/confirm`, rating ?? {}),
+  disputeOrder,
+  uploadWorkPhoto,
   /** Starts a card payment; returns the payment page to open. */
   pay: (id: number, returnUrl: string) => request<{ url: string }>('POST', `/orders/${id}/pay`, { returnUrl }),
   uploadPhoto,

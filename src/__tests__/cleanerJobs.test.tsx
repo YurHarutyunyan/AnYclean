@@ -1,3 +1,5 @@
+import * as ImagePicker from 'expo-image-picker';
+
 import { CleanerJobs } from '@/components/CleanerJobs';
 import { ApiError, api } from '@/lib/api';
 import { syncTracking } from '@/lib/tracking';
@@ -13,6 +15,11 @@ jest.mock('expo-router', () => ({
     return jest.requireActual('react').useEffect(effect, [effect]);
   },
 }));
+jest.mock('expo-image', () => ({ Image: () => null }));
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: jest.fn(),
+  launchCameraAsync: jest.fn(),
+}));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
 jest.mock('@/lib/haptics', () => ({ selectionFeedback: jest.fn(), successFeedback: jest.fn() }));
 jest.mock('@/lib/tracking', () => ({ syncTracking: jest.fn() }));
@@ -24,11 +31,14 @@ jest.mock('@/lib/api', () => ({
     answerOffer: jest.fn(),
     answerJob: jest.fn(),
     advanceJob: jest.fn(),
+    uploadWorkPhoto: jest.fn(),
   },
 }));
 
 const mocked = api as unknown as Record<string, jest.Mock>;
 const sync = syncTracking as jest.Mock;
+const picker = ImagePicker as unknown as Record<string, jest.Mock>;
+const AFTER = { before: [], after: ['/photos/work/1?exp=1&sig=a'] };
 
 const job = (over: Partial<CleanerJob> = {}): CleanerJob => ({
   id: 11,
@@ -45,6 +55,8 @@ const job = (over: Partial<CleanerJob> = {}): CleanerJob => ({
   cashToCollect: 0,
   startedAt: null,
   finishedAt: null,
+  clientConfirmation: null,
+  photos: { before: [], after: [] },
   ...over,
 });
 
@@ -63,6 +75,11 @@ const load = (jobs: CleanerJob[], offers: JobOffer[] = []) => {
 beforeEach(() => {
   jest.clearAllMocks();
   sync.mockResolvedValue('off');
+  picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true });
+  picker.launchCameraAsync.mockResolvedValue({
+    canceled: false,
+    assets: [{ uri: 'file:///after.jpg', mimeType: 'image/jpeg', fileName: 'after.jpg' }],
+  });
 });
 
 describe('cleaner jobs', () => {
@@ -169,7 +186,7 @@ describe('cleaner jobs', () => {
   });
 
   it('asks twice before finishing a job', async () => {
-    load([job({ status: 'in_progress', startedAt: new Date().toISOString() })]);
+    load([job({ status: 'in_progress', startedAt: new Date().toISOString(), photos: AFTER })]);
     mocked.advanceJob.mockResolvedValue({ job: job({ status: 'done' }) });
     const screen = await render(<CleanerJobs />);
     await screen.press('jobs.step.done');
@@ -190,5 +207,71 @@ describe('cleaner jobs', () => {
     await screen.press('jobs.step.on_the_way');
     expect(screen.text()).toContain('errors.network');
     expect(screen.has('jobs.step.on_the_way')).toBe(true);
+  });
+
+  describe('work photos', () => {
+    const working = (over: Partial<CleanerJob> = {}) =>
+      job({ status: 'in_progress', startedAt: new Date().toISOString(), ...over });
+
+    it('offers optional before photos on the way, and no after photos yet', async () => {
+      load([job({ status: 'on_the_way' })]);
+      const screen = await render(<CleanerJobs />);
+      expect(screen.text()).toContain('jobs.photos.beforeTitle');
+      expect(screen.text()).not.toContain('jobs.photos.afterTitle');
+      expect(screen.has('jobs.step.in_progress')).toBe(true);
+    });
+
+    it('takes an after photo with the camera, uploads it and then allows finishing', async () => {
+      load([working()]);
+      mocked.uploadWorkPhoto.mockResolvedValue({ path: '/photos/work/9?exp=1&sig=b' });
+      const screen = await render(<CleanerJobs />);
+      // Finishing waits for an after photo.
+      expect(screen.isDisabled('jobs.step.done')).toBe(true);
+      expect(screen.text()).toContain('jobs.photos.needAfter');
+      await screen.pressText('jobs.photos.take');
+      expect(picker.launchCameraAsync).toHaveBeenCalled();
+      expect(mocked.uploadWorkPhoto).toHaveBeenCalledWith(11, 'before', expect.anything());
+    });
+
+    it('uploads to the after kind from the after section', async () => {
+      load([working()]);
+      mocked.uploadWorkPhoto.mockResolvedValue({ path: '/photos/work/9?exp=1&sig=b' });
+      const screen = await render(<CleanerJobs />);
+      await screen.pressText('jobs.photos.takeAfter');
+      expect(mocked.uploadWorkPhoto).toHaveBeenCalledWith(11, 'after', expect.anything());
+      expect(screen.isDisabled('jobs.step.done')).toBe(false);
+    });
+
+    it('keeps a photo that did not go through, with a retry', async () => {
+      load([working({ photos: AFTER })]);
+      mocked.uploadWorkPhoto.mockRejectedValueOnce(new ApiError('network', 0));
+      const screen = await render(<CleanerJobs />);
+      await screen.pressText('jobs.photos.takeMore');
+      expect(screen.text()).toContain('errors.network');
+      expect(screen.text()).toContain('jobs.photos.failed');
+      mocked.uploadWorkPhoto.mockResolvedValue({ path: '/photos/work/10?exp=1&sig=c' });
+      await screen.pressText('jobs.photos.retry');
+      expect(mocked.uploadWorkPhoto).toHaveBeenCalledTimes(2);
+      expect(screen.text()).not.toContain('jobs.photos.failed');
+    });
+
+    it('explains a denied camera permission', async () => {
+      picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: false });
+      load([working({ photos: AFTER })]);
+      const screen = await render(<CleanerJobs />);
+      await screen.pressText('jobs.photos.takeMore');
+      expect(screen.text()).toContain('jobs.photos.permissionDenied');
+      expect(picker.launchCameraAsync).not.toHaveBeenCalled();
+    });
+
+    it('shows the client\'s verdict on finished jobs', async () => {
+      load([
+        job({ id: 21, status: 'done', finishedAt: new Date().toISOString(), clientConfirmation: 'pending' }),
+        job({ id: 22, status: 'done', finishedAt: new Date().toISOString(), clientConfirmation: 'confirmed' }),
+        job({ id: 23, status: 'done', finishedAt: new Date().toISOString(), clientConfirmation: 'disputed' }),
+      ]);
+      const screen = await render(<CleanerJobs />);
+      for (const key of ['pending', 'confirmed', 'disputed']) expect(screen.text()).toContain(`jobs.quality.${key}`);
+    });
   });
 });

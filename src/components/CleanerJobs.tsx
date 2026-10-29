@@ -7,11 +7,12 @@ import { useTranslation } from 'react-i18next';
 
 import { DISTRICT_NAMES } from '@shared/districts';
 import { formatAMD } from '@shared/pricing';
-import type { CleanerJob, CleanerJobStep, JobOffer } from '@shared/types';
+import type { CleanerJob, CleanerJobStep, JobOffer, WorkPhotoKind } from '@shared/types';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { ErrorNotice, ListSkeleton, Notice } from '@/components/states';
 import { Text } from '@/components/Text';
+import { WorkPhotoSection } from '@/components/WorkPhotoSection';
 import { Card, Section } from '@/components/ui';
 import { api } from '@/lib/api';
 import { successFeedback } from '@/lib/haptics';
@@ -102,6 +103,9 @@ export function CleanerJobs() {
               <Text key={job.id} style={styles.doneLine}>
                 #{job.id} · {job.address}
                 {job.finishedAt ? ` · ${formatDateTime(t, job.finishedAt)}` : ''}
+                {job.clientConfirmation
+                  ? ` · ${t(`jobs.quality.${job.clientConfirmation === 'disputed_upheld' ? 'disputed' : job.clientConfirmation}`)}`
+                  : ''}
               </Text>
             ))}
           </View>
@@ -245,6 +249,11 @@ function JobCard({
   const next = NEXT_STEP[job.status];
   const declined = job.confirmation === 'declined';
   const needsAnswer = job.status === 'assigned' && job.confirmation === 'pending';
+  const photos = job.photos ?? { before: [], after: [] };
+
+  // A photo is on the server: show it on the card now, without waiting for the next refresh.
+  const added = (kind: WorkPhotoKind) => (path: string) =>
+    onChange({ ...job, photos: { ...photos, [kind]: [...photos[kind], path] } });
 
   const act = async (fn: () => Promise<{ job: CleanerJob }>) => {
     setError(null);
@@ -282,6 +291,13 @@ function JobCard({
       ) : null}
       <ErrorNotice error={error} />
 
+      {(job.status === 'on_the_way' || job.status === 'in_progress') && !declined ? (
+        <WorkPhotoSection jobId={job.id} kind="before" paths={photos.before} onUploaded={added('before')} />
+      ) : null}
+      {job.status === 'in_progress' && !declined ? (
+        <WorkPhotoSection jobId={job.id} kind="after" paths={photos.after} required onUploaded={added('after')} />
+      ) : null}
+
       {needsAnswer ? (
         <View style={styles.buttons}>
           <Button
@@ -301,7 +317,15 @@ function JobCard({
         </View>
       ) : next && !declined ? (
         next === 'done' && !confirmFinish ? (
-          <Button label={t('jobs.step.done')} icon="checkCircle" onPress={() => setConfirmFinish(true)} />
+          <>
+            {photos.after.length === 0 ? <Text style={styles.muted}>{t('jobs.photos.needAfter')}</Text> : null}
+            <Button
+              label={t('jobs.step.done')}
+              icon="checkCircle"
+              disabled={photos.after.length === 0}
+              onPress={() => setConfirmFinish(true)}
+            />
+          </>
         ) : (
           <View style={styles.buttons}>
             {next === 'done' ? (

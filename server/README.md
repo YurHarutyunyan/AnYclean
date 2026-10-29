@@ -109,7 +109,11 @@ moves orders through the statuses, and manages cleaners. It is on only when `ADM
 - **Cash.** Done cash orders whose money the cleaner still holds, per cleaner; "Cash received from cleaner" records
   who received it and when.
 - **Earnings.** Per cleaner for a period (by the job's date): done jobs, their order totals and the cleaner's share,
-  `CLEANER_SHARE_PERCENT` of the total (default 50).
+  `CLEANER_SHARE_PERCENT` of the total (default 50). Only jobs the client confirmed count (see "Quality loop");
+  jobs waiting for the client and disputed ones have their own columns.
+- **Disputes.** The nav link shows how many reports wait. The order page has a "Result" card: the client's text and photos
+  beside the cleaner's before/after photos, and the buttons "Cleaner was right", "Partial" and "Client was right" with a
+  note for the client (and, for "Partial", an adjustment kept as text only).
 
 The CLI does most of it from a terminal (status changes made here are recorded without a dispatcher name):
 
@@ -305,6 +309,39 @@ The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`
   `POST /orders/:id/repeat/stop` stops the repeat (orders already created stay). Deleting the account deletes repeats.
 - Cleaners are not texted when a client moves or cancels a job: the dispatcher sees it in the order history.
 
+## Quality loop
+
+Decisions taken (the owner was away; change the constants in `shared/types.ts` if wanted):
+
+- **Work photos.** `PUT /cleaner/jobs/:id/photos/:kind` (`before` or `after`, multipart `photo`, 10 MB, magic-byte
+  check) on her own job: `before` while the job is on the way or in progress, `after` while in progress; `wrong_status`
+  (409), `too_many_photos` (400, at most 6 per kind), `job_declined`, `404` for other jobs. Rows are in `order_work_photos`
+  (`kind` is `before`, `after` or, for the client's report, `dispute`), the files in the same private storage as order
+  photos (orphan cleanup, bucket copy and account deletion know them). Finishing her job in the app is refused with
+  `after_photo_required` (409) without an `after` photo; the dispatcher's panel can still finish an order.
+- **Signed addresses.** Photos are opened as `/photos/work/<id>?exp&sig` (same signing as order photos; without a
+  signature only the order's client may open them), and in the panel as `/admin/photos/work/<id>`. The client's order
+  has `workPhotos` ({before, after}) and the cleaner's job has `photos`.
+- **Confirmation.** The column is `orders.client_confirmation` (not `confirmation`, which is the cleaner's answer to the
+  job): null until done, then `pending` for 24 h (`confirmation_due_at`), `confirmed`, `disputed` or `disputed_upheld`.
+  Orders done before the migration count as confirmed. `POST /orders/:id/confirm` takes an optional `{stars, comment}`
+  (the rating card is part of this step; `POST /orders/:id/rating` still works). `POST /orders/:id/dispute` is multipart:
+  `text` (at least 10 characters, else `dispute_text_short`), up to 4 `photo` files, optional `stars` and `comment`; the
+  files are stored only if the report is saved. One answer only (`already_answered`; `not_done` before done). The history
+  gets `confirmed`, `auto_confirmed`, `disputed` and `dispute_resolved` events.
+- **Timeouts.** The scheduler's `confirmations` job confirms orders still pending after 24 h and sends the client one
+  reminder push 12 h after done.
+- **Pushes.** Client: "Please check the result" at done and 12 h later, "Your report was answered". Cleaner: "Job
+  confirmed" (also after the timeout or a decision in her favour), "The client reported a problem".
+- **Settling.** `POST /admin/orders/:id/resolve` (`outcome` = `cleaner_right`, `partial` or `client_right`, a required
+  `note` the client sees, an optional `adjustment` text for `partial`). The first two confirm the order, `client_right`
+  sets `disputed_upheld`; a paid card order then becomes `refund_due` (the usual "Mark refunded" follows), a cash order is
+  only recorded. Nothing is paid or taken back automatically for `partial`.
+- **Earnings.** `earnings()` counts `confirmed` jobs; `waiting` (pending) and `disputed` come apart in the panel;
+  `disputed_upheld` jobs never count. The cleaner's app marks finished jobs "Waiting for the client to confirm",
+  "Confirmed" or "Disputed".
+- **Account deletion** removes the work photos of the client's orders and the report text.
+
 ## Payments
 
 `PAYMENTS=test` (on in `npm run dev`) enables card payment with a test page that charges nothing. A real provider
@@ -341,7 +378,8 @@ dropped when its session ends (sign-out, the 180-day expiry) or the account is d
 belongs to whoever signed in on it last.
 
 The client is told, in each phone's language, when a cleaner is assigned (with her name, also on reassigning), is on
-the way, starts, finishes (asking for a rating), when the dispatcher cancels the order (not when the client does),
+the way, starts, finishes (asking her to check the result; again 12 h later if she hasn't, and when the dispatcher answers
+her report), when the dispatcher cancels the order (not when the client does),
 when the client moves the order (whether the cleaner stays or a new one is being found), and when a card payment goes
 through or fails, when the assigned cleaner can't come and the order goes back to searching, when the dispatcher takes
 "on the way" back ("the cleaner hasn't left yet"), and when the server cancels an unpaid card order or one nobody took

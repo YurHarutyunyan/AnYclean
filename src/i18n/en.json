@@ -135,8 +135,29 @@
   "time": {
     "today": "Today",
     "tomorrow": "Tomorrow",
-    "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-    "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    "weekdays": [
+      "Sun",
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat"
+    ],
+    "months": [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec"
+    ]
   },
   "status": {
     "title": "Order #{{id}}",
@@ -256,7 +277,11 @@
     "email_required": "Enter your email",
     "email_send_failed": "Couldn’t send the email. Please try again in a moment.",
     "selfie_required": "Take your selfie before sending the application.",
-    "id_required": "Take a photo of your ID before sending the application."
+    "id_required": "Take a photo of your ID before sending the application.",
+    "after_photo_required": "Take at least one photo of the finished work before you finish.",
+    "wrong_status": "Photos can be added only while the job is on the way or in progress.",
+    "already_answered": "This order has already been checked.",
+    "dispute_text_short": "Please describe the problem in a few more words."
   },
   "account": {
     "title": "Account",
@@ -555,7 +580,27 @@
     },
     "finishNow": "Yes, finished",
     "notYet": "Not yet",
-    "elapsed": "Time since you started"
+    "elapsed": "Time since you started",
+    "photos": {
+      "beforeTitle": "Before photos (optional)",
+      "afterTitle": "After photos (required)",
+      "afterHint": "Take at least one photo of the finished work. The client sees it.",
+      "take": "Take a photo",
+      "takeMore": "Add another",
+      "uploading": "Sending…",
+      "failed": "Not sent",
+      "retry": "Try again",
+      "remove": "Remove",
+      "permissionDenied": "The camera needs permission. Allow it in the phone settings.",
+      "needAfter": "Take an after photo to finish.",
+      "photoN": "Photo {{n}}",
+      "takeAfter": "Photo of the finished work"
+    },
+    "quality": {
+      "pending": "Waiting for the client to confirm",
+      "confirmed": "Confirmed",
+      "disputed": "Disputed"
+    }
   },
   "offers": {
     "title": "Job offers",
@@ -604,5 +649,29 @@
     "newPassword": "New password",
     "reset": "Set new password and sign in",
     "changeEmail": "Change email"
+  },
+  "result": {
+    "photosTitle": "Photos of the work",
+    "before": "Before",
+    "after": "After",
+    "checkTitle": "Please check the result",
+    "checkText": "Look at the photos and rate the cleaning. If you do not answer, it is confirmed automatically.",
+    "looksGood": "Looks good",
+    "report": "Report a problem",
+    "reportTitle": "What went wrong?",
+    "reportPlaceholder": "Describe the problem",
+    "reportMin_one": "At least {{count}} character",
+    "reportMin_other": "At least {{count}} characters",
+    "reportPhotos": "Photos of the problem (up to 4)",
+    "reportSend": "Send the report",
+    "back": "Back",
+    "awaitingTitle": "We are looking into it",
+    "awaitingText": "An operator will review your report and the photos and answer you. You can leave this screen.",
+    "yourReport": "Your report",
+    "confirmedTitle": "Confirmed",
+    "confirmedText": "Thank you for checking the result.",
+    "upheldTitle": "We agree with you",
+    "upheldText": "The operator found your report justified.",
+    "resolvedTitle": "Our answer"
   }
 }

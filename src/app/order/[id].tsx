@@ -12,6 +12,7 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { DetailSkeleton, ErrorNotice, ErrorState, Notice } from '@/components/states';
 import { OnTheWay } from '@/components/OnTheWay';
+import { CheckCard, ResultState, WorkGallery } from '@/components/ResultCard';
 import { Card, Field, IconBadge, SectionTitle } from '@/components/ui';
 import { api, ApiError, photoUrl } from '@/lib/api';
 import { isOffline } from '@/lib/errorMessage';
@@ -174,7 +175,7 @@ export default function OrderStatus() {
         />
       ) : null}
 
-      {order.status === 'done' ? <RateCard order={order} onRated={applyAction} /> : null}
+      {order.status === 'done' ? <DoneCards order={order} onChanged={applyAction} /> : null}
 
       <Card style={{ gap: spacing.md }}>
         <SectionTitle>{t('status.progress')}</SectionTitle>
@@ -529,6 +530,22 @@ function CancelButton({ order, onCancelled }: { order: OrderDetail; onCancelled:
         <Button label={t('status.cancelYes')} onPress={cancel} loading={loading} style={[styles.flex, styles.danger]} />
       </View>
     </Card>
+  );
+}
+
+/**
+ * A finished job: the cleaner's photos, then the client's check (confirm or report), then the outcome. A server
+ * without the check (no `clientConfirmation`) only asks for the rating, as before.
+ */
+function DoneCards({ order, onChanged }: { order: OrderDetail; onChanged: (o: OrderDetail) => void }) {
+  const state = order.clientConfirmation;
+  if (!state) return <RateCard order={order} onRated={onChanged} />;
+  return (
+    <>
+      <WorkGallery order={order} />
+      {state === 'pending' ? <CheckCard order={order} onAnswered={onChanged} /> : <ResultState order={order} />}
+      {state === 'confirmed' ? <RateCard order={order} onRated={onChanged} /> : null}
+    </>
   );
 }
 

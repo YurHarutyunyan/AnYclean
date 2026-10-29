@@ -3,40 +3,43 @@
 import type { OrderStatus } from '@shared/types';
 
 export const colors = {
-  /** Ink: text, primary buttons, selected controls. */
-  primary: '#262A55',
-  primaryDark: '#181B3D',
-  primarySoft: '#E8E9F4',
-  /** Pink tuff, the stone Yerevan is built from. Hero surfaces only. */
-  tuff: '#F2D6C9',
-  tuffDeep: '#E4BBA9',
-  bg: '#F5F6F9',
+  /** Blue: primary buttons, selected controls. Page text is the dark slate in `text`. */
+  primary: '#2563EB',
+  /** Darker blue for text laid on `primarySoft` (the plain primary is under 4.5:1 there). */
+  primaryDark: '#1D4ED8',
+  primarySoft: '#DBEAFE',
+  /** Hero surfaces (the pink tuff of the old identity is now the soft blue). */
+  tuff: '#DBEAFE',
+  tuffDeep: '#BFDBFE',
+  bg: '#F8FAFC',
   surface: '#FFFFFF',
-  text: '#1A1C36',
-  textMuted: '#5E6179',
-  border: '#E0E2EB',
+  text: '#0F172A',
+  textMuted: '#475569',
+  border: '#E2E8F0',
   danger: '#B93A2B',
   dangerSoft: '#F7E3E0',
-  disabled: '#BABDCC',
+  disabled: '#CBD5E1',
   onPrimary: '#FFFFFF',
   /** Clean, done, confirmed. */
-  fresh: '#17876A',
-  freshSoft: '#DDF1EA',
+  fresh: '#16A34A',
+  freshSoft: '#DCFCE7',
+  /** Darker green for text laid on `freshSoft` (the plain green is about 3:1 there). */
+  freshDark: '#15803D',
   /** Waiting for a cleaner. */
   amber: '#9A5B05',
   amberSoft: '#F8EAD2',
   star: '#E2A23B',
   /** Dark veil behind small controls laid over photos. */
-  scrim: 'rgba(26, 28, 54, 0.62)',
+  scrim: 'rgba(15, 23, 42, 0.62)',
 };
 
 /** Text and tint color for each order status. */
 export const statusColors: Record<OrderStatus, { fg: string; bg: string }> = {
   searching: { fg: colors.amber, bg: colors.amberSoft },
-  assigned: { fg: colors.primary, bg: colors.primarySoft },
-  on_the_way: { fg: colors.primary, bg: colors.primarySoft },
-  in_progress: { fg: colors.primary, bg: colors.primarySoft },
-  done: { fg: colors.fresh, bg: colors.freshSoft },
+  assigned: { fg: colors.primaryDark, bg: colors.primarySoft },
+  on_the_way: { fg: colors.primaryDark, bg: colors.primarySoft },
+  in_progress: { fg: colors.primaryDark, bg: colors.primarySoft },
+  done: { fg: colors.freshDark, bg: colors.freshSoft },
   cancelled: { fg: colors.textMuted, bg: colors.border },
 };
 

@@ -296,7 +296,7 @@ function PaymentCard({
       {cash ? (
         <PaymentNote icon="cash" color={colors.textMuted} text={t('order.paymentNote')} />
       ) : paid ? (
-        <PaymentNote icon="checkCircle" color={colors.fresh} text={t('payment.paid')} />
+        <PaymentNote icon="checkCircle" color={colors.freshDark} text={t('payment.paid')} />
       ) : refundDue ? (
         <PaymentNote icon="card" color={colors.textMuted} text={t('payment.refundDue')} />
       ) : refunded ? (

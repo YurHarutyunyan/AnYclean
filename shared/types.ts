@@ -285,6 +285,8 @@ export type OrderDetail = OrderSummary & {
   ratingComment: string | null;
   /** The repeat booking this order belongs to, if any. */
   repeat: Repeat | null;
+  /** The promo code the order was booked with, if any; `total` is already after the discount. */
+  promo?: { code: string; discount: number; originalTotal: number } | null;
   /** While the cleaner is on her way and her phone shares where she is; null otherwise. */
   cleanerOnTheWay: CleanerOnTheWay | null;
   /** On the way but no position reported yet: an estimate instead; null otherwise. Absent in older servers. */
@@ -337,7 +339,17 @@ export type CreateOrderBody = {
   paymentMethod: PaymentMethod;
   /** Book the same cleaning again every 7 or 14 days (needs a scheduled time). */
   repeatEvery?: RepeatEvery | null;
+  /** A promo code to apply; the server checks it again and the order's total is the discounted one. */
+  promoCode?: string | null;
 };
+
+/** POST /orders/promo: a code checked against the current price. */
+export type PromoCheckBody = Pick<CreateOrderBody, 'apartmentSize' | 'deep' | 'windows' | 'scheduledAt'> & {
+  promoCode: string;
+};
+
+/** What the code takes off: `total` is what the client will pay. */
+export type PromoCheck = { code: string; discount: number; originalTotal: number; total: number };
 
 /** POST /orders/:id/reschedule */
 export type RescheduleBody = { scheduledAt: string };

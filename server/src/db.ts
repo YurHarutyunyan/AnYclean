@@ -402,6 +402,32 @@ ALTER TABLE orders ADD COLUMN resolved_at TEXT;
 UPDATE orders SET client_confirmation = 'confirmed' WHERE status = 'done';
 CREATE INDEX orders_client_confirmation ON orders(client_confirmation) WHERE client_confirmation IS NOT NULL;
 `,
+  // Promo codes. `uses` counts the orders holding a use (promo_used = 1; a cancel before assignment gives it back).
+  // On an order: total is what the client pays (after the discount), original_total the price before it, discount the
+  // amount the platform pays, kept apart so a future cleaner pay rule can decide whether it counts.
+  `
+CREATE TABLE promo_codes (
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL CHECK (kind IN ('percent', 'fixed')),
+  value INTEGER NOT NULL CHECK (value > 0),
+  starts_on TEXT,
+  ends_on TEXT,
+  max_uses INTEGER,
+  max_per_client INTEGER NOT NULL DEFAULT 1,
+  first_order_only INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  note TEXT NOT NULL DEFAULT '',
+  uses INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+ALTER TABLE orders ADD COLUMN promo_code_id INTEGER REFERENCES promo_codes(id);
+ALTER TABLE orders ADD COLUMN promo_code TEXT;
+ALTER TABLE orders ADD COLUMN promo_used INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN discount INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN original_total INTEGER;
+CREATE INDEX orders_promo ON orders(promo_code_id, client_id) WHERE promo_code_id IS NOT NULL;
+`,
 ];
 
 /** What the sessions table stores instead of the bearer token. */

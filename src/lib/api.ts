@@ -15,6 +15,8 @@ import type {
   NewFreePeriods,
   OrderDetail,
   OrderSummary,
+  PromoCheck,
+  PromoCheckBody,
   SlotsResponse,
   User,
   WorkPhotoKind,
@@ -275,6 +277,8 @@ export const api = {
    */
   createOrder: (body: CreateOrderBody, idempotencyKey?: string) =>
     request<OrderDetail>('POST', '/orders', body, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+  /** Checks a promo code against the current price (nothing is used up until the order is booked). */
+  checkPromo: (body: PromoCheckBody) => request<PromoCheck>('POST', '/orders/promo', body),
   listOrders: () => request<OrderSummary[]>('GET', '/orders'),
   /**
    * One page of the order list, newest first: the `limit` newest, or with `before` the ones older than that order

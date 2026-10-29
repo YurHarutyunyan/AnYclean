@@ -224,6 +224,12 @@
     "name_required": "Enter your name",
     "invalid_time": "This time is no longer available, pick another",
     "slot_unavailable": "This time was just taken. Pick another one.",
+    "promo_unknown": "This promo code does not exist",
+    "promo_expired": "This promo code has expired or is not active",
+    "promo_used_up": "This promo code has been used up",
+    "promo_already_used": "You have already used this promo code",
+    "promo_not_applicable": "This promo code does not apply to this order",
+    "too_many_promo_checks": "Too many promo code attempts. Try again in an hour.",
     "invalid_transition": "The order has already moved on and can't be changed",
     "not_found": "Order not found",
     "unauthorized": "Please sign in again",
@@ -348,6 +354,13 @@
     "useMyLocationHint": "Opens the map at where you are now",
     "homeTitle": "Where you start from",
     "homeHint": "Put the pin on your home (or where you start your day). Job offers go to the nearest free cleaner."
+  },
+  "promo": {
+    "label": "Promo code",
+    "placeholder": "Enter a code",
+    "apply": "Apply",
+    "applied": "{{code}}: you save {{saving}}",
+    "youPay": "You pay {{total}}"
   },
   "payment": {
     "title": "Payment",

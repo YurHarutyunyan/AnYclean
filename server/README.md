@@ -359,6 +359,27 @@ the ID front on file (panel-added cleaners without documents are not); `jobsDone
 characters (whole words, then `…`), plain text. No home pin, documents, last name or user data. She edits the bio
 with `PUT /cleaner/about` `{ about }` (trimmed, at most 200 characters, else 400; `not_cleaner` if she never applied).
 
+## Promo codes
+
+Dispatchers manage codes at `/admin/promo`: code (3-20 letters or numbers, case-insensitive, stored upper case), percent
+(1-50) or fixed AMD, optional start and end date (Yerevan, inclusive), max total uses, max uses per client (default 1),
+"first order only" (the client has no other order that is not cancelled), on/off and a note. The page lists uses per
+code and, for a chosen code, the orders that used it.
+
+- `POST /orders/promo` `{ promoCode, apartmentSize, deep, windows, scheduledAt }` checks a code against the price
+  computed now and answers `{ code, discount, originalTotal, total }` without using it. Limited to 20 checks per user
+  and 60 per address per hour (`too_many_promo_checks`, 429). Errors: `promo_unknown` (404), `promo_expired` (inactive,
+  not started or ended), `promo_used_up`, `promo_already_used` (client's limit), `promo_not_applicable` (first-order
+  code on a later order, or no discount left), all 409.
+- `POST /orders` takes the same `promoCode`; it checks again, takes the use in the order's transaction (the count rises
+  only while below the limit, so concurrent orders cannot overuse a code) and stores `promo_code`, `discount` and
+  `original_total` on the order. `orders.total` is the discounted price, so card payments, the cash the cleaner
+  collects, earnings, cash held, stats and refunds all use it with no further change. The discount is paid by the
+  platform and is kept apart (`orders.discount`) for a future cleaner pay rule. A discount never takes an order below
+  1 000 AMD. A repeated create with the same `Idempotency-Key` returns the first order and takes no second use.
+- A cancelled order gives its use back only if no cleaner was assigned yet (`promo_used` goes to 0). Repeat bookings
+  do not carry the code.
+
 ## Payments
 
 `PAYMENTS=test` (on in `npm run dev`) enables card payment with a test page that charges nothing. A real provider

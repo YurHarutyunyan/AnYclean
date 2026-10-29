@@ -18,6 +18,7 @@ import { cleanupPhotos } from '../src/services/photos';
 import { capacityChecker } from '../src/services/slots';
 import { signedIn } from './panel';
 import { imageFile } from './images';
+import { undoPromoMigration } from './rollback';
 
 let db: DB;
 let app: ReturnType<typeof createApp>;
@@ -526,6 +527,7 @@ describe('cleaners in the app', () => {
       old.exec(`ALTER TABLE cleaners DROP COLUMN ${column}`);
     }
     old.exec('ALTER TABLE job_offers DROP COLUMN released');
+    undoPromoMigration(old);
     old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 8}`);
     const add = (name: string, phone: string) =>
       Number(

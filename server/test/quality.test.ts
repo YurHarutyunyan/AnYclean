@@ -15,6 +15,7 @@ import { autoConfirmDue, sendConfirmationReminders } from '../src/services/quali
 import { earnings } from '../src/services/reports';
 import { imageFile } from './images';
 import { signedIn } from './panel';
+import { undoPromoMigration } from './rollback';
 
 class FakePush implements PushTransport {
   sent: PushMessage[] = [];
@@ -391,7 +392,8 @@ describe('the migration on an existing database', () => {
       old.exec(`ALTER TABLE orders DROP COLUMN ${c}`);
     }
     const latest = old.pragma('user_version', { simple: true }) as number;
-    old.pragma(`user_version = ${latest - 1}`);
+    undoPromoMigration(old);
+    old.pragma(`user_version = ${latest - 2}`);
     old.prepare("INSERT INTO users (id, name, phone, password_hash) VALUES (1, 'A', '+37491111111', '')").run();
     const insert = old.prepare(
       `INSERT INTO orders (client_id, address, apartment_size, hours, deep, windows, weekend_surcharge, total, status)

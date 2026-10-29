@@ -17,6 +17,7 @@ import {
   scoreReliability,
 } from '../src/services/reliability';
 import { signedIn } from './panel';
+import { undoPromoMigration } from './rollback';
 
 const base: ReliabilityInput = { done: 0, released: 0, accepted: 0, declined: 0, expired: 0, ratings: [], timed: 0, late: 0 };
 
@@ -252,6 +253,7 @@ describe('the migration', () => {
     for (const column of ['reliability_score', 'reliability_jobs', 'reliability_updated_at']) {
       old.exec(`ALTER TABLE cleaners DROP COLUMN ${column}`);
     }
+    undoPromoMigration(old);
     old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 2}`);
     const offer = old.prepare(
       `INSERT INTO job_offers (order_id, cleaner_id, round, distance_km, radius_km, offered_at, expires_at, status, answered_at)

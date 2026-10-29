@@ -261,10 +261,17 @@ implements `PaymentProvider` in `src/services/payments.ts` (create a payment pag
 checks the status there and redirects to the app link the app asked for. Notices go to `/payments/notify`.
 Asking to pay again while the provider still reports the payment as pending reopens the same page. While a payment is being created at the provider the order is reserved: a second Pay request
 gets `payment_in_progress` (409), and moving the order to a time with another price gets `card_price_change`, so the
-amount of a payment is always the order's total.
+amount of a payment is always the order's total. The reservation lives in the process's memory, so the server must run
+as a single process (two instances could both create a payment for one order). `create` also gets an
+`idempotencyKey`, `order-<id>-<attempt>`: it stays the same when the server crashed after the provider created the
+payment but before saving it, and changes after each saved payment, so a provider that honours keys returns the
+payment it already made instead of a second one.
 Every 5 minutes the scheduler checks all payments still pending at the provider, cancelled orders included (the client
 may have paid at the bank and never come back); a provider can also implement the optional `cancel` to close the
-page of a cancelled order's unpaid payment.
+page of a cancelled order's unpaid payment. Failed payments of orders cancelled in the last 48 hours are checked
+too (a bank can settle late), each provider call gives up after 8 seconds, and a card order whose payment page was
+opened in the last 10 minutes is not cancelled as unpaid; if the payment check fails, unpaid orders aren't
+cancelled in that run. A server-cancelled order's payment page is closed right away.
 If a paid order is cancelled (or the money arrives after cancelling) the payment becomes `refund_due` and the
 panel shows "refund needed".
 

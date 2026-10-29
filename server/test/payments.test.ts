@@ -6,7 +6,7 @@ import { hashToken, openDb, type DB } from '../src/db';
 import { scheduler } from '../src/scheduler';
 import { setStatus } from '../src/services/orders';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
-import { isAllowedReturnUrl, startPayment, testProvider, type TestProvider } from '../src/services/payments';
+import { isAllowedReturnUrl, startPayment, sweepPayments, testProvider, type TestProvider } from '../src/services/payments';
 
 let db: DB;
 let provider: TestProvider;
@@ -196,6 +196,34 @@ describe('card payments', () => {
     assert.match(url, /\/payments\/test\//);
   });
 
+  it('gives the provider a key per attempt, the same one again if the first answer was lost', async () => {
+    const keys: (string | undefined)[] = [];
+    let lose = true;
+    app = createApp(db, {
+      payments: {
+        ...provider,
+        create: async (p) => {
+          keys.push(p.idempotencyKey);
+          const created = await provider.create(p);
+          if (lose) {
+            lose = false;
+            throw new Error('connection lost after the bank created it');
+          }
+          return created;
+        },
+      },
+    });
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const pay = () => call('POST', `/orders/${json.id}/pay`, { returnUrl: 'havaqarar://order/1' });
+    assert.equal((await pay()).status, 500);
+    const paid = await pay();
+    assert.equal(paid.status, 200);
+    // The payment failed: the next attempt is a new payment, with a new key.
+    provider.complete(paid.json.url.split('/').pop(), false);
+    await pay();
+    assert.deepEqual(keys, [`order-${json.id}-1`, `order-${json.id}-1`, `order-${json.id}-2`]);
+  });
+
   it('asks the provider at most once per 15 seconds while the app polls', async () => {
     let checks = 0;
     app = createApp(db, { payments: { ...provider, status: async (id) => (checks++, provider.status(id)) } });
@@ -248,6 +276,41 @@ describe('sweeping open payments', () => {
     await sweep();
     assert.equal(provider.get(paymentId)?.status, 'failed');
     assert.equal(state(json.id).payment_status, 'failed');
+  });
+
+  it('rechecks a failed payment of a recently cancelled order, which may settle late', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const paymentId = await payUrl(json.id);
+    await call('POST', `/orders/${json.id}/cancel`);
+    await sweep(); // closes the page: failed
+    assert.equal(state(json.id).payment_status, 'failed');
+    (provider.get(paymentId) as { status: string }).status = 'paid'; // the bank settles late
+    await sweep();
+    assert.deepEqual(state(json.id), { status: 'cancelled', payment_status: 'refund_due' });
+  });
+
+  it('stops rechecking failed payments of orders cancelled more than 48 hours ago', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const paymentId = await payUrl(json.id);
+    await call('POST', `/orders/${json.id}/cancel`);
+    await sweep();
+    db.prepare("UPDATE order_events SET at = '2020-01-01T00:00:00.000Z' WHERE order_id = ? AND status = 'cancelled'").run(json.id);
+    (provider.get(paymentId) as { status: string }).status = 'paid';
+    await sweep();
+    assert.equal(state(json.id).payment_status, 'failed');
+  });
+
+  it('gives up on a provider call that hangs, and still checks the other orders', async () => {
+    const first = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const second = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const hungId = await payUrl(first.json.id);
+    provider.complete(await payUrl(second.json.id), true);
+    const hanging = {
+      ...provider,
+      status: (id: string) => (id === hungId ? new Promise<never>(() => {}) : provider.status(id)),
+    };
+    await assert.rejects(sweepPayments(db, hanging, Date.now(), 50), /timed out/);
+    assert.equal(state(second.json.id).payment_status, 'paid');
   });
 
   it('keeps going and reports when the provider fails for one order', async () => {

@@ -503,7 +503,9 @@ describe('cleaners in the app', () => {
     }
     // And the idempotency keys.
     old.exec('DROP TABLE order_idempotency');
-    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 5}`);
+    // And the payment-page time after that.
+    for (const column of ['payment_started_at', 'payment_attempts']) old.exec(`ALTER TABLE orders DROP COLUMN ${column}`);
+    old.pragma(`user_version = ${(old.pragma('user_version', { simple: true }) as number) - 6}`);
     const add = (name: string, phone: string) =>
       Number(
         old

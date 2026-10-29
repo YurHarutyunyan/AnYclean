@@ -7,6 +7,7 @@ import { createApp } from '../src/app';
 import { hashToken, openDb, type DB } from '../src/db';
 import { scheduler } from '../src/scheduler';
 import { startDispatch } from '../src/services/dispatch';
+import { testProvider } from '../src/services/payments';
 import { expireOrders, UNPAID_CARD_MINUTES } from '../src/services/expiry';
 import { createOrder } from '../src/services/orders';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
@@ -154,5 +155,41 @@ describe('the scheduler', () => {
     const silent = { name: 'test', send: async () => {} };
     await scheduler({ db, notifier: silent, photos: memoryPhotoStorage() })(NOW);
     assert.equal(state(id).status, 'cancelled');
+  });
+
+  it('does not call a card order unpaid when the payment check failed', async () => {
+    const id = order('card');
+    setCreated(id, minutesAgo(45));
+    db.prepare("UPDATE orders SET payment_id = 'p1', payment_status = 'pending' WHERE id = ?").run(id);
+    const silent = { name: 'test', send: async () => {} };
+    const down = {
+      name: 'test',
+      create: async () => ({ paymentId: 'x', url: 'x' }),
+      status: async (): Promise<'paid'> => {
+        throw new Error('bank down');
+      },
+    };
+    await scheduler({ db, notifier: silent, photos: memoryPhotoStorage(), payments: down, reportError: () => {} })(NOW);
+    assert.equal(state(id).status, 'searching');
+  });
+
+  it('leaves an order whose payment page was opened a few minutes ago, and closes the page of one it cancels', async () => {
+    const provider = testProvider('http://localhost:3000');
+    const opening = order('card');
+    const idle = order('card');
+    setCreated(opening, minutesAgo(45));
+    setCreated(idle, minutesAgo(45));
+    const pay = (id: number) => provider.create({ orderId: id, amount: 1, description: '', returnBase: 'x', idempotencyKey: `k-${id}` });
+    const a = await pay(opening);
+    const b = await pay(idle);
+    const set = db.prepare("UPDATE orders SET payment_id = ?, payment_status = 'pending', payment_started_at = ? WHERE id = ?");
+    set.run(a.paymentId, minutesAgo(5), opening);
+    set.run(b.paymentId, minutesAgo(15), idle);
+    const silent = { name: 'test', send: async () => {} };
+    await scheduler({ db, notifier: silent, photos: memoryPhotoStorage(), payments: provider })(NOW);
+    assert.equal(state(opening).status, 'searching');
+    assert.equal(provider.get(a.paymentId)?.status, 'pending');
+    assert.equal(state(idle).status, 'cancelled');
+    assert.equal(provider.get(b.paymentId)?.status, 'failed');
   });
 });

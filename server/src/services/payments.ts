@@ -17,7 +17,17 @@ export type PaymentProvider = {
    * Creates a payment and returns the page where the client pays. After paying, the provider sends the client
    * to `${returnBase}/<paymentId>` on this server, which checks the status and goes back to the app.
    */
-  create: (p: { orderId: number; amount: number; description: string; returnBase: string }) => Promise<{
+  create: (p: {
+    orderId: number;
+    amount: number;
+    description: string;
+    returnBase: string;
+    /**
+     * `order-<id>-<attempt>`: the same for a retry after a lost answer, new for each payment that was saved.
+     * A provider that supports idempotency keys should return the payment it already made for a key.
+     */
+    idempotencyKey: string;
+  }) => Promise<{
     paymentId: string;
     url: string;
   }>;
@@ -40,12 +50,16 @@ export type TestProvider = PaymentProvider & {
 
 export function testProvider(publicUrl: string): TestProvider {
   const payments = new Map<string, TestPayment>();
+  const byKey = new Map<string, { paymentId: string; url: string }>();
   return {
     name: 'test',
-    create: async ({ amount, returnBase }) => {
+    create: async ({ amount, returnBase, idempotencyKey }) => {
+      const known = byKey.get(idempotencyKey);
+      if (known) return known;
       const paymentId = `test_${randomBytes(8).toString('hex')}`;
+      byKey.set(idempotencyKey, { paymentId, url: `${publicUrl}/payments/test/${paymentId}` });
       payments.set(paymentId, { status: 'pending', amount, returnUrl: `${returnBase}/${paymentId}` });
-      return { paymentId, url: `${publicUrl}/payments/test/${paymentId}` };
+      return byKey.get(idempotencyKey)!;
     },
     status: async (paymentId) => payments.get(paymentId)?.status ?? 'failed',
     cancel: async (paymentId) => {
@@ -68,12 +82,13 @@ type PaymentRow = {
   payment_status: PaymentStatus;
   payment_id: string | null;
   payment_url: string | null;
+  payment_attempts: number;
 };
 
 function row(db: DB, orderId: number, clientId?: number): PaymentRow {
   const r = db
     .prepare(
-      `SELECT id, status, total, payment_method, payment_status, payment_id, payment_url FROM orders WHERE id = ?${clientId ? ' AND client_id = ?' : ''}`,
+      `SELECT id, status, total, payment_method, payment_status, payment_id, payment_url, payment_attempts FROM orders WHERE id = ?${clientId ? ' AND client_id = ?' : ''}`,
     )
     .get(...(clientId ? [orderId, clientId] : [orderId])) as PaymentRow | undefined;
   if (!r) throw new HttpError(404, 'not_found');
@@ -105,7 +120,11 @@ export async function startPayment(
   }
   if (r.payment_status === 'pending' && r.payment_id && r.payment_url) {
     // Still open: reopen the same page, and return to wherever the app asked this time.
-    db.prepare('UPDATE orders SET payment_return_url = ? WHERE id = ?').run(returnUrl, orderId);
+    db.prepare('UPDATE orders SET payment_return_url = ?, payment_started_at = ? WHERE id = ?').run(
+      returnUrl,
+      new Date().toISOString(),
+      orderId,
+    );
     return r.payment_url;
   }
   // Reserved until the provider answers (nothing awaits between the checks above and here), so a second request
@@ -119,10 +138,13 @@ export async function startPayment(
       amount: r.total,
       description: `Havaqarar cleaning #${orderId}`,
       returnBase,
+      // A crash between create and the save below leaves the attempt number unchanged, so the retry's key is the same.
+      idempotencyKey: `order-${orderId}-${r.payment_attempts + 1}`,
     });
     db.prepare(
-      "UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ? WHERE id = ?",
-    ).run(paymentId, url, returnUrl, orderId);
+      `UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ?,
+         payment_started_at = ?, payment_attempts = payment_attempts + 1 WHERE id = ?`,
+    ).run(paymentId, url, returnUrl, new Date().toISOString(), orderId);
     return url;
   } finally {
     reserved.delete(orderId);
@@ -171,30 +193,88 @@ export async function refreshPayment(db: DB, provider: PaymentProvider, orderId:
   return now;
 }
 
+/** One provider call in a sweep gives up after this long, so a hanging bank can't hold up the other orders for good. */
+const PROVIDER_TIMEOUT_MS = 8000;
+
+/** The provider with each status and cancel call failing after `ms` (the abandoned call is left to finish by itself). */
+function withTimeouts(provider: PaymentProvider, ms: number): PaymentProvider {
+  const limited = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
+    (...args: A) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Payment provider call timed out after ${ms} ms`)), ms);
+      });
+      return Promise.race([fn(...args), timeout]).finally(() => clearTimeout(timer));
+    };
+  return {
+    ...provider,
+    status: limited(provider.status),
+    cancel: provider.cancel && limited(provider.cancel),
+  };
+}
+
+/** A payment that failed on an order cancelled less than this long ago is still rechecked: it may settle late. */
+const FAILED_RECHECK_HOURS = 48;
+
 /**
  * Checks every payment still open at the provider, cancelled orders included: the client may have paid at the bank
  * and never come back to the app (closed it, lost the notice, cancelled or deleted the account). A cancelled order
  * whose payment turns out paid becomes `refund_due`; one still unpaid is closed at the provider, if it can, so the
- * page can't be paid later. One order failing doesn't stop the rest; the first error is thrown at the end.
+ * page can't be paid later. Failed payments of recently cancelled orders are rechecked too (a bank can settle late).
+ * One order failing doesn't stop the rest; the first error is thrown at the end.
  */
-export async function sweepPayments(db: DB, provider: PaymentProvider) {
+export async function sweepPayments(
+  db: DB,
+  rawProvider: PaymentProvider,
+  now = Date.now(),
+  timeoutMs = PROVIDER_TIMEOUT_MS,
+) {
+  const provider = withTimeouts(rawProvider, timeoutMs);
+  const recent = new Date(now - FAILED_RECHECK_HOURS * 3_600_000).toISOString();
   const open = db
-    .prepare("SELECT id, status, payment_id FROM orders WHERE payment_id IS NOT NULL AND payment_status = 'pending'")
-    .all() as { id: number; status: string; payment_id: string }[];
+    .prepare(
+      `SELECT id, status, payment_id FROM orders
+       WHERE payment_id IS NOT NULL AND (payment_status = 'pending'
+         OR (payment_status = 'failed' AND status = 'cancelled'
+             AND (SELECT MAX(at) FROM order_events WHERE order_id = orders.id AND status = 'cancelled') >= ?))`,
+    )
+    .all(recent) as { id: number; status: string; payment_id: string }[];
   let failure: unknown;
   for (const o of open) {
     try {
-      const now = await refreshPayment(db, provider, o.id);
-      if (now === 'pending' && o.status === 'cancelled' && provider.cancel) {
-        await provider.cancel(o.payment_id);
-        await refreshPayment(db, provider, o.id);
-      }
+      await closeIfCancelled(db, provider, o.id, o.status === 'cancelled');
     } catch (err) {
       console.error(`Payment check failed for order ${o.id}`, err);
       failure ??= err;
     }
   }
   if (failure) throw failure;
+}
+
+/** Checks the payment; if the order is cancelled and the payment still unpaid, closes it at the provider (if it can). */
+async function closeIfCancelled(db: DB, provider: PaymentProvider, orderId: number, cancelled: boolean) {
+  const now = await refreshPayment(db, provider, orderId);
+  const paymentId = row(db, orderId).payment_id;
+  if (now === 'pending' && cancelled && provider.cancel && paymentId) {
+    await provider.cancel(paymentId);
+    await refreshPayment(db, provider, orderId);
+  }
+}
+
+/**
+ * Right after orders were cancelled by the server: a payment page still open for them is checked and closed now,
+ * not on the next sweep, so it can't be paid in between. Failures are left to the next sweep.
+ */
+export async function closePayments(db: DB, rawProvider: PaymentProvider, orderIds: number[]) {
+  const provider = withTimeouts(rawProvider, PROVIDER_TIMEOUT_MS);
+  for (const id of orderIds) {
+    if (!row(db, id).payment_id) continue;
+    try {
+      await closeIfCancelled(db, provider, id, true);
+    } catch (err) {
+      console.error(`Closing the payment of order ${id} failed`, err);
+    }
+  }
 }
 
 export function findPayment(db: DB, paymentId: string): { orderId: number; returnUrl: string | null } | null {

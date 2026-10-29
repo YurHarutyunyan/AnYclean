@@ -1,10 +1,11 @@
-// History tab: all the client's orders as cards, the ones happening now first, then the past ones a page at a time.
+// History tab: all the client's orders (a guest is asked to sign in) as cards, the ones happening now first, then the past ones a page at a time.
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/Button';
+import { GuestCard } from '@/components/GuestCard';
 import { ActiveOrderCard, PastOrderCard } from '@/components/OrderCards';
 import { ErrorState, ListSkeleton, Notice } from '@/components/states';
 import { Text } from '@/components/Text';
@@ -12,9 +13,21 @@ import { Card, SectionTitle } from '@/components/ui';
 import { isOffline } from '@/lib/errorMessage';
 import { useOrderList } from '@/lib/useOrderList';
 import { isFinal } from '@shared/types';
+import { useAuth } from '@/store/authStore';
 import { colors, font, spacing } from '@/theme';
 
 export default function History() {
+  const { t } = useTranslation();
+  const user = useAuth((s) => s.user);
+  if (user) return <OrderList />;
+  return (
+    <View style={styles.content}>
+      <GuestCard title={t('guest.historyTitle')} hint={t('guest.historyHint')} />
+    </View>
+  );
+}
+
+function OrderList() {
   const { t } = useTranslation();
   const { orders, hasMore, error, loading, load, moreError, loadingMore, loadMore } = useOrderList();
   const [refreshing, setRefreshing] = useState(false);

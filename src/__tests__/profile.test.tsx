@@ -6,17 +6,18 @@ import { openLegal, openSupport } from '@/lib/legal';
 import { flush, render } from '@/test/render';
 
 const mockSignOut = jest.fn();
+let mockUser: object | null = { id: 'u1', name: 'Anna', phone: '091000000', hasPassword: false };
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Redirect: jest.fn(() => null) }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, Redirect: jest.fn(() => null) }));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
 jest.mock('@/lib/legal', () => ({ openLegal: jest.fn(), openSupport: jest.fn() }));
 jest.mock('@/store/authStore', () => ({
   useAuth: (select: (s: object) => unknown) =>
     select({
-      user: { id: 'u1', name: 'Anna', phone: '091000000', hasPassword: false },
+      user: mockUser,
       signOut: mockSignOut,
       deleteAccount: jest.fn(),
     }),
@@ -39,6 +40,8 @@ it('opens the legal pages, the cleaner screen, and signs out', async () => {
   expect(router.push).toHaveBeenCalledWith('/cleaner');
   await screen.pressText('auth.logout');
   expect(mockSignOut).toHaveBeenCalled();
+  await flush();
+  expect(router.navigate).toHaveBeenCalledWith('/'); // signed out: Home, as a guest
 });
 
 it('asks twice before deleting the account', async () => {
@@ -52,4 +55,25 @@ it('keeps /account working by redirecting to the Profile tab', async () => {
   const { Redirect } = jest.requireMock('expo-router');
   await render(<Account />);
   expect(Redirect.mock.calls[0][0]).toEqual({ href: '/profile' });
+});
+
+describe('as a guest', () => {
+  beforeEach(() => {
+    mockUser = null;
+  });
+  afterEach(() => {
+    mockUser = { id: 'u1', name: 'Anna', phone: '091000000', hasPassword: false };
+  });
+
+  it('shows the guest card with the sign-in link, help and the legal pages, and no account actions', async () => {
+    const screen = await render(<Profile />);
+    expect(screen.text()).toContain('guest.title');
+    expect(screen.text()).toContain('account.terms');
+    expect(screen.text()).toContain('account.helpContact');
+    expect(screen.text()).not.toContain('auth.logout');
+    expect(screen.text()).not.toContain('account.delete');
+    expect(screen.text()).not.toContain('account.workAsCleaner');
+    await screen.press('guest.action');
+    expect(router.push).toHaveBeenCalledWith('/login');
+  });
 });

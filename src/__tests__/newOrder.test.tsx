@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import NewOrder from '@/app/order/new';
 import { ApiError, api } from '@/lib/api';
 import { enablePush } from '@/lib/push';
+import { useOrderDraft } from '@/store/orderDraft';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { flush, render } from '@/test/render';
 
@@ -17,6 +18,12 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams,
 }));
+let mockUser: object | null = { id: 1, name: 'Ani' };
+jest.mock('@/store/authStore', () => {
+  const useAuth = (select: (s: { user: object | null }) => unknown) => select({ user: mockUser });
+  useAuth.getState = () => ({ user: mockUser });
+  return { useAuth };
+});
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -53,6 +60,8 @@ beforeEach(() => {
     ],
   });
   mockParams = {};
+  mockUser = { id: 1, name: 'Ani' };
+  useOrderDraft.getState().clear();
   usePickedPlace.setState({ place: null });
   mocked.config.mockResolvedValue({ cardPayments: false });
   mocked.favourites.mockResolvedValue([]);
@@ -355,5 +364,36 @@ describe('new order: form fields', () => {
     await screen.press(submit);
     expect(mocked.createOrder.mock.calls[0][0]).not.toHaveProperty('promoCode');
     expect(mocked.uploadPhoto).not.toHaveBeenCalled();
+  });
+});
+
+describe('new order: as a guest', () => {
+  beforeEach(() => {
+    mockUser = null;
+  });
+
+  it('shows the form and prices, asks the server for nothing that needs an account, and sends nobody to sign in yet', async () => {
+    const screen = await render(<NewOrder />);
+    await screen.pressText('order.sizes.2');
+    expect(screen.has('order.sizesLong.2, 20 000 ֏')).toBe(true);
+    expect(mocked.favourites).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('sends them to sign in when they press Book, keeping the form, and restores it once signed in', async () => {
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.press(submit);
+    expect(router.push).toHaveBeenCalledWith('/login');
+    expect(mocked.createOrder).not.toHaveBeenCalled();
+    expect(useOrderDraft.getState().draft).toMatchObject({ address: 'Abovyan 12', size: '2' });
+
+    mockUser = { id: 1, name: 'Ani' };
+    const again = await render(<NewOrder />);
+    expect(again.has('order.sizesLong.2, 20 000 ֏')).toBe(true);
+    expect(mocked.favourites).toHaveBeenCalled();
+    await again.press(submit);
+    expect(mocked.createOrder).toHaveBeenCalledWith(expect.objectContaining({ address: 'Abovyan 12', apartmentSize: '2' }), expect.any(String));
+    expect(useOrderDraft.getState().draft).toBeNull();
   });
 });

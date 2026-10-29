@@ -14,6 +14,12 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams,
 }));
+let mockUser: object | null = { id: 1, name: 'Ani' };
+jest.mock('@/store/authStore', () => {
+  const useAuth = (select: (s: { user: object | null }) => unknown) => select({ user: mockUser });
+  useAuth.getState = () => ({ user: mockUser });
+  return { useAuth };
+});
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));

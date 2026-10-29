@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, type TextInputInstance, View } from 
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/Button';
+import { GuestCard } from '@/components/GuestCard';
 import { Icon, type IconName } from '@/components/Icon';
 import { ErrorNotice } from '@/components/states';
 import { Text } from '@/components/Text';
@@ -20,9 +21,29 @@ const DOCS: { doc: LegalDoc; icon: IconName }[] = [
 ];
 
 export default function Profile() {
+  const user = useAuth((s) => s.user);
+  return user ? <Account /> : <GuestProfile />;
+}
+
+/** A guest: the sign-in card, then help and the legal pages (no account actions). */
+function GuestProfile() {
+  return (
+    <ScrollView contentContainerStyle={styles.content}>
+      <GuestCard />
+      <HelpSections />
+    </ScrollView>
+  );
+}
+
+function Account() {
   const { t } = useTranslation();
   const user = useAuth((s) => s.user);
   const signOut = useAuth((s) => s.signOut);
+  // Signed out, the app lands on Home as a guest.
+  const logout = async () => {
+    await signOut();
+    router.navigate('/');
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
@@ -58,6 +79,20 @@ export default function Profile() {
         </View>
       </Section>
 
+      <HelpSections />
+
+      <Button label={t('auth.logout')} icon="logout" variant="secondary" onPress={logout} />
+
+      <DeleteAccount />
+    </ScrollView>
+  );
+}
+
+/** The legal pages and the way to reach support. */
+function HelpSections() {
+  const { t } = useTranslation();
+  return (
+    <>
       <Section title={t('account.documents')}>
         <View style={styles.group}>
           {DOCS.map(({ doc, icon }, i) => (
@@ -91,11 +126,7 @@ export default function Profile() {
           </Pressable>
         </View>
       </Section>
-
-      <Button label={t('auth.logout')} icon="logout" variant="secondary" onPress={signOut} />
-
-      <DeleteAccount />
-    </ScrollView>
+    </>
   );
 }
 
@@ -227,13 +258,14 @@ function DeleteAccount() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
-  // On success the guarded routes swap and the sign-in screen appears.
+  // On success the guarded routes swap and the app lands on Home as a guest.
   // On failure the confirmation stays open with the error, so the same button is the retry.
   const remove = async () => {
     setLoading(true);
     setError(null);
     try {
       await deleteAccount();
+      router.navigate('/');
     } catch (err) {
       setError(err);
       setLoading(false);

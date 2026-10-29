@@ -1,10 +1,11 @@
-// Home tab: the greeting and one big button that opens the order form. Active orders are on History,
+// Home tab: the greeting, for a guest the sign-in card, and one big button that opens the order form. Active orders are on History,
 // a cleaner's jobs on Profile, the services on Services.
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { GuestCard } from '@/components/GuestCard';
 import { Icon } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { Text } from '@/components/Text';
@@ -25,6 +26,8 @@ export default function Home() {
           </Text>
           <LanguageToggle />
         </View>
+
+        {user ? null : <GuestCard />}
 
         <Pressable
           accessibilityRole="button"

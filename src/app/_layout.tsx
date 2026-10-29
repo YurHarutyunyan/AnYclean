@@ -87,7 +87,7 @@ export default function RootLayout() {
       .finally(() => setLanguageReady(true));
   }, []);
 
-  // Wait for the saved session so a signed-in user doesn't see the login screen flash,
+  // Wait for the saved session so the first screen is the right one (a guest sees the guest cards, not a signed-in flash),
   // for the saved language so the first screen isn't shown in the wrong one,
   // and for the fonts (if they fail to load, the system font is used instead).
   const ready = status !== 'loading' && languageReady && (fontsLoaded || !!fontError);
@@ -156,15 +156,17 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: colors.bg },
             }}
           >
-            {/* Signed out: only the sign-in screen is reachable. */}
+            {/* Open to everyone: a guest can look around and fill in the order form; booking asks them to sign in. */}
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="order/new" />
+            <Stack.Screen name="order/map" options={{ headerRight: () => null }} />
+            {/* Signed out only: the sign-in screens (reached from the guest cards and the book button). */}
             <Stack.Protected guard={!user}>
               <Stack.Screen name="login" options={{ headerShown: false }} />
               <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
             </Stack.Protected>
+            {/* Everything that needs an account. */}
             <Stack.Protected guard={!!user}>
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen name="order/new" />
-              <Stack.Screen name="order/map" options={{ headerRight: () => null }} />
               <Stack.Screen name="order/[id]" />
               <Stack.Screen name="order/reschedule" />
               <Stack.Screen name="account" options={{ headerShown: false, animation: 'none' }} />

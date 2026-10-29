@@ -30,6 +30,8 @@ import { selectionFeedback } from '@/lib/haptics';
 import { placeLabel } from '@/lib/orderFormat';
 import { ADDON_INFO, NOT_INCLUDED } from '@/lib/services';
 import { enablePush } from '@/lib/push';
+import { useAuth } from '@/store/authStore';
+import { useOrderDraft } from '@/store/orderDraft';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
@@ -45,23 +47,27 @@ export default function NewOrder() {
   const place = usePickedPlace((s) => s.place);
   const setPlace = usePickedPlace((s) => s.set);
 
-  const [address, setAddress] = useState('');
-  const [details, setDetails] = useState('');
-  const [payment, setPayment] = useState<PaymentMethod>('cash');
+  const user = useAuth((s) => s.user);
+  // A guest who pressed Book and signed in comes back to what they had filled in.
+  const [saved] = useState(() => (useAuth.getState().user ? useOrderDraft.getState().fresh() : null));
+
+  const [address, setAddress] = useState(saved?.address ?? '');
+  const [details, setDetails] = useState(saved?.details ?? '');
+  const [payment, setPayment] = useState<PaymentMethod>(saved?.payment ?? 'cash');
   const [cardAvailable, setCardAvailable] = useState(false);
-  const [asap, setAsap] = useState(true);
-  const [date, setDate] = useState(() => bookableDates()[0]);
-  const [time, setTime] = useState<string | null>(null);
-  const [repeat, setRepeat] = useState<RepeatEvery | null>(null);
+  const [asap, setAsap] = useState(saved?.asap ?? true);
+  const [date, setDate] = useState(() => saved?.date ?? bookableDates()[0]);
+  const [time, setTime] = useState<string | null>(saved?.time ?? null);
+  const [repeat, setRepeat] = useState<RepeatEvery | null>(saved?.repeat ?? null);
   // Bumped to ask for free times again after the server said the picked one was just taken.
   const [slotsRefresh, setSlotsRefresh] = useState(0);
-  const [size, setSize] = useState<ApartmentSize | null>(null);
-  const [general, setGeneral] = useState(service === 'general');
-  const [windows, setWindows] = useState(false);
-  const [notes, setNotes] = useState('');
+  const [size, setSize] = useState<ApartmentSize | null>(saved?.size ?? null);
+  const [general, setGeneral] = useState(saved?.general ?? service === 'general');
+  const [windows, setWindows] = useState(saved?.windows ?? false);
+  const [notes, setNotes] = useState(saved?.notes ?? '');
   // The client's favourites and which one is asked first (null: any cleaner). "Book again" preselects the earlier one.
   const [favourites, setFavourites] = useState<FavouriteCleaner[]>([]);
-  const [preferred, setPreferred] = useState<number | null>(null);
+  const [preferred, setPreferred] = useState<number | null>(saved?.preferred ?? null);
   const [showIncluded, setShowIncluded] = useState(false);
   // Which add-on's list of what it includes is open.
   const [addonInfo, setAddonInfo] = useState<AddonId | null>(null);
@@ -107,7 +113,7 @@ export default function NewOrder() {
   const preferredCleaner = favourites.find((f) => f.id === preferred) ?? null;
 
   useEffect(() => {
-    if (!from) return;
+    if (!from || !user) return;
     let current = true;
     api
       .getOrder(Number(from))
@@ -136,14 +142,25 @@ export default function NewOrder() {
     return () => {
       current = false;
     };
-  }, [from, service, setPlace]);
+  }, [from, service, setPlace, user]);
 
+  // Favourites need an account: a guest sees no chips (and gets them once signed in).
   useEffect(() => {
+    if (!user) return;
     api
       .favourites()
       .then(setFavourites)
       .catch(() => {}); // No chips: the order is for any cleaner, as before.
-  }, []);
+  }, [user]);
+
+  // The restored pin; and once signed in the draft has done its job.
+  useEffect(() => {
+    // Its street is already in the address field (maybe edited since), so the pin comes back without one.
+    if (saved?.place) setPlace({ ...saved.place, address: '' });
+  }, [saved, setPlace]);
+  useEffect(() => {
+    if (user) useOrderDraft.getState().clear();
+  }, [user]);
 
   useEffect(() => {
     api
@@ -177,6 +194,14 @@ export default function NewOrder() {
 
   const submit = async () => {
     if (missing || !size || submitting) return;
+    // Anyone can fill in the form and see prices; the account is asked for only now. The form is kept for after.
+    if (!user) {
+      useOrderDraft.getState().save({
+        address, details, payment, asap, date, time, repeat, size, general, windows, notes, preferred, place,
+      });
+      router.push('/login');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {

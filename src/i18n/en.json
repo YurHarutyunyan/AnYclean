@@ -783,5 +783,12 @@
     "showOlder": "Show older orders",
     "empty": "No orders yet",
     "emptyHint": "Your orders will appear here after you book a cleaning."
+  },
+  "guest": {
+    "title": "You are a guest",
+    "hint": "Register or sign in to book, track your orders and more.",
+    "action": "Register / Sign in",
+    "historyTitle": "Sign in to see your orders",
+    "historyHint": "Your orders will appear here after you sign in."
   }
 }

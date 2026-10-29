@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   dayName: { flex: 1, fontSize: font.md, fontWeight: '500', color: colors.text },
   editBtn: { minHeight: TOUCH_TARGET, paddingHorizontal: spacing.sm, justifyContent: 'center' },
-  editText: { fontSize: font.md, fontWeight: '600', color: colors.primaryDark },
+  editText: { fontSize: font.md, fontWeight: '600', color: colors.primary },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   pill: {
     flexDirection: 'row',
@@ -391,7 +391,7 @@ const styles = StyleSheet.create({
   dash: { fontSize: font.md, color: colors.textMuted },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   link: { minHeight: TOUCH_TARGET, justifyContent: 'center' },
-  linkText: { fontSize: font.md, fontWeight: '600', color: colors.primaryDark },
+  linkText: { fontSize: font.md, fontWeight: '600', color: colors.primary },
   problem: { fontSize: font.sm, color: colors.danger },
   summary: { fontSize: font.sm, color: colors.textMuted },
 });

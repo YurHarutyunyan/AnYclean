@@ -42,7 +42,7 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, lo
         styles.base,
         primary ? styles.primary : styles.secondary,
         inactive && (primary ? styles.primaryDisabled : styles.secondaryDisabled),
-        pressed && styles.pressed,
+        pressed && (primary && !inactive ? styles.primaryPressed : styles.pressed),
         style,
       ]}
     >
@@ -72,6 +72,8 @@ const styles = StyleSheet.create({
   },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, flexShrink: 1 },
   primary: { backgroundColor: colors.primary },
+  /** Hover / pressed state of the main button. */
+  primaryPressed: { backgroundColor: colors.primaryDark },
   primaryDisabled: { backgroundColor: colors.disabled },
   secondary: { backgroundColor: colors.primarySoft },
   secondaryDisabled: { opacity: 0.5 },

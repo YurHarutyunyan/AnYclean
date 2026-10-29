@@ -162,12 +162,12 @@ export default function RootLayout() {
               <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
             </Stack.Protected>
             <Stack.Protected guard={!!user}>
-              <Stack.Screen name="index" options={{ headerShown: false }} />
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="order/new" />
               <Stack.Screen name="order/map" options={{ headerRight: () => null }} />
               <Stack.Screen name="order/[id]" />
               <Stack.Screen name="order/reschedule" />
-              <Stack.Screen name="account" />
+              <Stack.Screen name="account" options={{ headerShown: false, animation: 'none' }} />
               <Stack.Screen name="cleaner" />
               <Stack.Screen name="payment-return" options={{ headerShown: false, animation: 'none' }} />
             </Stack.Protected>

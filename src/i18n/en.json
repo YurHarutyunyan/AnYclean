@@ -56,17 +56,12 @@
   "home": {
     "hello": "Hello",
     "helloName": "Hello, {{name}}",
-    "title": "A clean home, without the fuss",
     "subtitle": "A trusted cleaner at your door, anywhere in Yerevan.",
     "cta": "Order a cleaning",
-    "howItWorks": "How it works",
-    "how1": "Choose the apartment size and see the price",
-    "how2": "Pick a time that suits you",
-    "how3": "The cleaner comes, you pay in cash after",
     "fromPrice": "from {{price}}",
     "current": "Current order",
-    "past": "Past orders",
-    "showOlder": "Show older orders"
+    "yourJobs": "Your jobs",
+    "yourJobsHint": "Offers and jobs assigned to you"
   },
   "photos": {
     "title": "Photos (optional)",
@@ -744,5 +739,29 @@
     "remove": "Remove {{name}} from favourites",
     "isFavourite": "Your favourite",
     "askAgain": "Ask for her again next time"
+  },
+  "tabs": {
+    "index": "Home",
+    "services": "Services",
+    "history": "History",
+    "profile": "Profile"
+  },
+  "services": {
+    "order": "Order",
+    "cleaning": {
+      "title": "Cleaning",
+      "orderTitle": "Order a cleaning",
+      "offer1": "Trusted, verified cleaners",
+      "offer2": "Fixed price, shown before you book",
+      "offer3": "Pay cash after, or by card when you book",
+      "offer4": "We find the nearest free cleaner"
+    }
+  },
+  "history": {
+    "active": "Active",
+    "past": "Past",
+    "showOlder": "Show older orders",
+    "empty": "No orders yet",
+    "emptyHint": "Your orders will appear here after you book a cleaning."
   }
 }

@@ -128,7 +128,12 @@ Then add a daily job: run `crontab -e` and add this line (03:30 server time ever
 ```
 
 The copy mirrors the server: photos removed there (deleted accounts, the cleanup) disappear from the backup the next
-night. `./restore.sh` brings the photos back together with the database.
+night. Two safeguards (`photo-backup.sh`) keep a mistake on the server from wiping the backup: the job refuses to
+run (and exits non-zero, so the log shows it) when `/data/uploads` is empty or missing while the backup still has
+files, for example after a fresh volume or a wrong mount; and one run deletes at most `PHOTO_BACKUP_MAX_DELETE`
+files (default 100, set it in `.env`) from the backup, rclone stops past that. If you really removed that many
+photos on purpose, raise the limit for one run: `PHOTO_BACKUP_MAX_DELETE=100000 docker compose run --rm photo-backup`.
+`./restore.sh` brings the photos back together with the database.
 
 ## Photos in a bucket (optional)
 

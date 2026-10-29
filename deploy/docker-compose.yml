@@ -66,10 +66,14 @@ services:
       RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY: ${LITESTREAM_SECRET_ACCESS_KEY:-}
       RCLONE_CONFIG_BACKUP_NO_CHECK_BUCKET: "true"
       RCLONE_CONFIG: /tmp/rclone.conf
-    # "sync": photos deleted on the server (deleted accounts, cleanup) are deleted from the backup too.
-    command: ["sync", "/data/uploads", "backup:${LITESTREAM_BUCKET:-havaqarar-backup}/photos"]
+      PHOTO_BACKUP_MAX_DELETE: ${PHOTO_BACKUP_MAX_DELETE:-100}
+    # Photos deleted on the server (deleted accounts, cleanup) are deleted from the backup too, but photo-backup.sh
+    # refuses an empty source and deletes at most PHOTO_BACKUP_MAX_DELETE (default 100) files per run.
+    entrypoint: ["/bin/sh", "/photo-backup.sh"]
+    command: ["/data/uploads", "backup:${LITESTREAM_BUCKET:-havaqarar-backup}/photos"]
     volumes:
       - data:/data
+      - ./photo-backup.sh:/photo-backup.sh:ro
 
 volumes:
   data:

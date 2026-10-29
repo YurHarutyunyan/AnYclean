@@ -73,7 +73,7 @@ dc run --rm --no-deps --user root litestream restore -o /data/havaqarar.db /data
 if ! grep -q '^PHOTOS_S3_BUCKET=.' .env 2>/dev/null; then
   echo "Downloading the photo backup..."
   bucket="$(grep '^LITESTREAM_BUCKET=' .env 2>/dev/null | cut -d= -f2- || true)"
-  dc run --rm --no-deps --user root photo-backup copy "backup:${bucket:-havaqarar-backup}/photos" /data/uploads \
+  dc run --rm --no-deps --user root --entrypoint rclone photo-backup copy "backup:${bucket:-havaqarar-backup}/photos" /data/uploads \
     || echo "No photo backup found (or it failed); the database is restored anyway."
 fi
 dc run --rm --no-deps --user root --entrypoint chown api -R node:node /data

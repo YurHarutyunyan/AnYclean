@@ -64,8 +64,6 @@
     "yourJobsHint": "Offers and jobs assigned to you"
   },
   "photos": {
-    "title": "Photos (optional)",
-    "hint": "Photos help the cleaner prepare. Add as many as you like.",
     "gallery": "Gallery",
     "camera": "Camera",
     "permissionDenied": "Photos can't be added without permission",
@@ -139,7 +137,6 @@
     "durationHint": "How long the cleaner will need",
     "durationValue_one": "about {{count}} h",
     "durationValue_other": "about {{count}} h",
-    "deepExtra": "+{{percent}}% of the price",
     "weekendShort": "weekend +10%",
     "titleAgain": "Book again",
     "noSlotsDay": "No free times this day. Pick another day.",
@@ -374,13 +371,6 @@
     "useMyLocationHint": "Opens the map at where you are now",
     "homeTitle": "Where you start from",
     "homeHint": "Put the pin on your home (or where you start your day). Job offers go to the nearest free cleaner."
-  },
-  "promo": {
-    "label": "Promo code",
-    "placeholder": "Enter a code",
-    "apply": "Apply",
-    "applied": "{{code}}: you save {{saving}}",
-    "youPay": "You pay {{total}}"
   },
   "payment": {
     "title": "Payment",

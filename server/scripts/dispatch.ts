@@ -5,6 +5,7 @@ import { openDb } from '../src/db';
 import { HttpError } from '../src/errors';
 import { addDispatcher, setDispatcherPassword } from '../src/services/dispatchers';
 import { addCleaner, assignCleaner, listAllOrders, listCleaners, setStatus } from '../src/services/orders';
+import { readPassword } from './readPassword';
 import { expoTransport, pushIdle, setPushTransport } from '../src/services/push';
 
 const USAGE = `Commands:
@@ -13,7 +14,8 @@ const USAGE = `Commands:
   add-cleaner <name> <phone>          add a cleaner
   assign <orderId> <cleanerId>        assign a cleaner (status → assigned)
   status <orderId> <status>           on_the_way | in_progress | done | cancelled
-  set-password <login> <password>     panel login: set a dispatcher's password (adds the login if new)`;
+  set-password <login>                panel login: set a dispatcher's password (adds the login if new); the
+                                      password is asked for, or read from stdin: echo "..." | npm run dispatch -- set-password <login>`;
 
 const STATUSES = ['on_the_way', 'in_progress', 'done', 'cancelled'] as const;
 
@@ -66,8 +68,13 @@ try {
     }
     case 'set-password': {
       // For when every panel password is forgotten (ADMIN_PASSWORD only works while no dispatcher exists).
-      const [username, password] = args;
-      if (!username || !password) throw new Error(USAGE);
+      const [username, argvPassword] = args;
+      if (!username) throw new Error(USAGE);
+      if (argvPassword !== undefined) {
+        console.error('Warning: a password in the command line stays in the shell history and shows in the process list. Leave it out to be asked.');
+      }
+      const password = argvPassword ?? (await readPassword());
+      if (!password) throw new Error('No password given');
       const existing = db
         .prepare('SELECT id FROM dispatchers WHERE username = ? AND removed_at IS NULL')
         .get(username) as { id: number } | undefined;

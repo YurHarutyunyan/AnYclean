@@ -11,6 +11,7 @@ export function checkStartup({
   showCodes,
   testPayments = false,
   publicUrl,
+  trustProxy = false,
 }: {
   production: boolean;
   adminPassword?: string;
@@ -18,6 +19,8 @@ export function checkStartup({
   /** PAYMENTS=test: card orders count as paid after a page that charges nothing. */
   testPayments?: boolean;
   publicUrl: string;
+  /** TRUST_PROXY=1: the client address comes from X-Forwarded-For. */
+  trustProxy?: boolean;
 }): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -34,6 +37,11 @@ export function checkStartup({
   if (testPayments && !isLocal(publicUrl)) {
     warnings.push(
       `PAYMENTS=test with the public address ${publicUrl}: anyone can mark a card order paid without paying. Test servers only.`,
+    );
+  }
+  if ((production || !isLocal(publicUrl)) && !trustProxy) {
+    warnings.push(
+      'TRUST_PROXY is not set: behind a reverse proxy every client has the proxy\'s address and they all share one rate-limit bucket (sign-in codes, panel logins). Set TRUST_PROXY=1 when Caddy or another proxy sets X-Forwarded-For; leave it off only when clients reach the server directly.',
     );
   }
   return { errors, warnings };

@@ -9,6 +9,7 @@ import { PAYMENT_METHODS } from '../../../shared/types';
 import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
+import { positiveId } from '../ids';
 import {
   addPhoto,
   assertCanAddPhoto,
@@ -65,12 +66,6 @@ const ratingSchema = z.object({
 const clientOrder = (c: Context<AppEnv>, id: number) =>
   getClientOrder(c.var.db, c.var.user.id, id, (photoId, key) => c.var.photoSigner.url(photoId, key));
 
-const orderId = (raw: string) => {
-  const id = Number(raw);
-  if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'not_found');
-  return id;
-};
-
 /** An open payment is checked with the provider at most this often per order when the app polls. */
 export const PAYMENT_CHECK_INTERVAL_MS = 15_000;
 
@@ -121,7 +116,7 @@ export const orderRoutes = (
       return c.json(orders);
     })
     .get('/:id', async (c) => {
-      const id = orderId(c.req.param('id'));
+      const id = positiveId(c.req.param('id'));
       const order = clientOrder(c, id);
       // While a card payment is open, check it now and then while the app polls, in case the notice was missed.
       if (payments && order.paymentStatus === 'pending' && shouldCheck(id)) {
@@ -131,7 +126,7 @@ export const orderRoutes = (
       return c.json(order);
     })
     .post('/:id/pay', async (c) => {
-      const id = orderId(c.req.param('id'));
+      const id = positiveId(c.req.param('id'));
       if (!payments) throw new HttpError(400, 'card_unavailable');
       const { returnUrl } = z.object({ returnUrl: z.string().max(500) }).parse(await c.req.json());
       if (!isAllowedReturnUrl(returnUrl, webOrigins)) throw new HttpError(400, 'invalid_input');
@@ -139,7 +134,7 @@ export const orderRoutes = (
       return c.json({ url: await startPayment(c.var.db, payments, c.var.user.id, id, returnUrl, returnBase) });
     })
     .post('/:id/photos', async (c) => {
-      const id = orderId(c.req.param('id'));
+      const id = positiveId(c.req.param('id'));
       // Check ownership (and the photo limits) before accepting the upload.
       assertCanAddPhoto(c.var.db, c.var.user.id, id);
       const body = await c.req.parseBody();
@@ -162,23 +157,23 @@ export const orderRoutes = (
       return c.json({ path: c.var.photoSigner.url(photoId, key) }, 201);
     })
     .post('/:id/cancel', (c) => {
-      const id = orderId(c.req.param('id'));
+      const id = positiveId(c.req.param('id'));
       cancelOrder(c.var.db, c.var.user.id, id);
       return c.json(clientOrder(c, id));
     })
     .post('/:id/reschedule', async (c) => {
-      const id = orderId(c.req.param('id'));
+      const id = positiveId(c.req.param('id'));
       const { scheduledAt } = rescheduleSchema.parse(await c.req.json());
       rescheduleOrder(c.var.db, c.var.user.id, id, scheduledAt);
       return c.json(clientOrder(c, id));
     })
     .post('/:id/repeat/stop', (c) => {
-      const id = orderId(c.req.param('id'));
+      const id = positiveId(c.req.param('id'));
       stopRepeat(c.var.db, c.var.user.id, id);
       return c.json(clientOrder(c, id));
     })
     .post('/:id/rating', async (c) => {
-      const id = orderId(c.req.param('id'));
+      const id = positiveId(c.req.param('id'));
       const body = ratingSchema.parse(await c.req.json());
       rateOrder(c.var.db, c.var.user.id, id, body.stars, body.comment || null);
       return c.json(clientOrder(c, id));

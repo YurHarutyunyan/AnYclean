@@ -4,14 +4,9 @@ import { type Context, Hono } from 'hono';
 
 import { type AppEnv, sessionUser } from '../auth';
 import { HttpError } from '../errors';
+import { positiveId } from '../ids';
 import { contentTypeOf } from '../services/photoStorage';
 import { getPhoto, type PhotoRow } from '../services/photos';
-
-export const photoId = (raw: string) => {
-  const id = Number(raw);
-  if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'not_found');
-  return id;
-};
 
 /** Streams a stored photo. Missing rows or files are a plain 404. */
 export async function photoResponse<E extends AppEnv>(c: Context<E>, row: PhotoRow | undefined) {
@@ -32,7 +27,7 @@ export async function photoResponse<E extends AppEnv>(c: Context<E>, row: PhotoR
 
 export const photoRoutes = () =>
   new Hono<AppEnv>().get('/:id', async (c) => {
-    const row = getPhoto(c.var.db, photoId(c.req.param('id')));
+    const row = getPhoto(c.var.db, positiveId(c.req.param('id')));
     if (!row) throw new HttpError(404, 'not_found');
     const signed = c.var.photoSigner.verify(row.id, row.storage_key, c.req.query('exp'), c.req.query('sig'));
     if (!signed) {

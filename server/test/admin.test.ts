@@ -133,3 +133,20 @@ describe('cleaner suggestions', () => {
     assert.deepEqual(cleanerOptions(db, otherDay).map((c) => c.name), ['Busy', 'Free']);
   });
 });
+
+describe('panel bootstrap login', () => {
+  it('retries creating the first admin after a failed attempt', async () => {
+    const fresh = openDb(':memory:');
+    const panelApp = createApp(fresh, { adminPassword: 'a-long-enough-pw' });
+    const login = () =>
+      panelApp.request('http://localhost/admin/login', {
+        method: 'POST',
+        headers: { Origin: 'http://localhost', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ username: 'admin', password: 'a-long-enough-pw' }).toString(),
+      });
+    fresh.exec('ALTER TABLE dispatchers RENAME TO dispatchers_away');
+    assert.equal((await login()).status, 500);
+    fresh.exec('ALTER TABLE dispatchers_away RENAME TO dispatchers');
+    assert.equal((await login()).status, 303);
+  });
+});

@@ -9,6 +9,7 @@ import { KIT_ITEMS } from '../../../shared/kit';
 import { CLEANER_DOCUMENTS, CLEANER_JOB_STEPS, type CleanerDocument } from '../../../shared/types';
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
+import { positiveId } from '../ids';
 import { PHOTO_TYPES } from '../services/photoStorage';
 import { advanceOwnJob, answerOwnJob, listOwnJobs, reportOwnPosition } from '../services/cleanerJobs';
 import { answerOffer, listOwnOffers } from '../services/dispatch';
@@ -27,12 +28,6 @@ import {
   setOwnKit,
   submitOwnApplication,
 } from '../services/cleanerSelf';
-
-const jobId = (raw: string) => {
-  const id = Number(raw);
-  if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'not_found');
-  return id;
-};
 
 const home = z.object({
   location: z
@@ -87,9 +82,7 @@ export const cleanerRoutes = () =>
       return c.json({ cleaner: addFreePeriods(c.var.db, c.var.user.id, body) });
     })
     .delete('/periods/:id', (c) => {
-      const id = Number(c.req.param('id'));
-      if (!Number.isInteger(id)) return c.json({ error: 'not_found' }, 404);
-      return c.json({ cleaner: removeFreePeriod(c.var.db, c.var.user.id, id) });
+      return c.json({ cleaner: removeFreePeriod(c.var.db, c.var.user.id, positiveId(c.req.param('id'))) });
     })
     // Verification photos while the application waits: `photo` (multipart), one per kind; sending again replaces it.
     // The selfie may also say how it was taken: `guided=1` with `steps` (comma-separated) after the in-app face
@@ -136,17 +129,17 @@ export const cleanerRoutes = () =>
     // Jobs offered to her automatically: accept or decline before they expire.
     .get('/offers', (c) => c.json({ offers: listOwnOffers(c.var.db, c.var.user.id) }))
     .post('/offers/:id/:answer{accept|decline}', (c) => {
-      answerOffer(c.var.db, c.var.user.id, jobId(c.req.param('id')), c.req.param('answer') === 'accept');
+      answerOffer(c.var.db, c.var.user.id, positiveId(c.req.param('id')), c.req.param('answer') === 'accept');
       return c.json({ offers: listOwnOffers(c.var.db, c.var.user.id), jobs: listOwnJobs(c.var.db, c.var.user.id) });
     })
     .get('/jobs', (c) => c.json({ jobs: listOwnJobs(c.var.db, c.var.user.id) }))
     .post('/jobs/:id/answer', async (c) => {
       const { answer } = z.object({ answer: z.enum(['confirmed', 'declined']) }).parse(await c.req.json());
-      return c.json({ job: answerOwnJob(c.var.db, c.var.user.id, jobId(c.req.param('id')), answer) });
+      return c.json({ job: answerOwnJob(c.var.db, c.var.user.id, positiveId(c.req.param('id')), answer) });
     })
     .post('/jobs/:id/status', async (c) => {
       const { to } = z.object({ to: z.enum(CLEANER_JOB_STEPS) }).parse(await c.req.json());
-      return c.json({ job: advanceOwnJob(c.var.db, c.var.user.id, jobId(c.req.param('id')), to) });
+      return c.json({ job: advanceOwnJob(c.var.db, c.var.user.id, positiveId(c.req.param('id')), to) });
     })
     .put('/duty', async (c) => {
       const { onDuty } = z.object({ onDuty: z.boolean() }).parse(await c.req.json());

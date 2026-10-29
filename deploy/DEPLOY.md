@@ -72,7 +72,7 @@ docker compose logs litestream | tail            # "snapshot written" means the 
 Open `https://api.havaqarar.am/admin` and sign in as `admin` with `ADMIN_PASSWORD`. Under Dispatchers give every
 dispatcher their own login (then you can change or stop using `admin`; changing `ADMIN_PASSWORD` later does not change
 the `admin` password). A forgotten password is reset with
-`docker compose exec api node dist/scripts/dispatch.js set-password <login> <new password>`. Add cleaners in the panel, or:
+`docker compose exec api node dist/scripts/dispatch.js set-password <login>` (it asks for the new password; a password on the command line still works but is warned about). Add cleaners in the panel, or:
 
 ```bash
 docker compose exec api node dist/scripts/dispatch.js add-cleaner "Name" +37491000000

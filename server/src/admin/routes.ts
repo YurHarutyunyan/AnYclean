@@ -11,7 +11,8 @@ import { ORDER_STATUSES, STATUS_FLOW } from '../../../shared/types';
 import { normalizePhone } from '../../../shared/validation';
 import { type AppEnv, clientAddress } from '../auth';
 import { HttpError } from '../errors';
-import { photoId, photoResponse } from '../routes/photos';
+import { positiveId } from '../ids';
+import { photoResponse } from '../routes/photos';
 import { deletePhotoFiles, getPhoto } from '../services/photos';
 import {
   addDispatcher,
@@ -99,12 +100,6 @@ const LIST_LIMIT = 300;
 
 type AdminEnv = { Variables: AppEnv['Variables'] & { dispatcher: Dispatcher; adminToken: string } };
 
-const id = (raw: string) => {
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n <= 0) throw new HttpError(404, 'not_found');
-  return n;
-};
-
 /** Runs a form action, then redirects back with ?error=<code> if it failed with an expected error. */
 async function action(back: string, fn: () => void | Promise<void>) {
   try {
@@ -191,7 +186,12 @@ export function adminRoutes(
       })
       .post('/login', async (c) => {
         const db = c.var.db;
-        await (bootstrap ??= ensureBootstrapAdmin(db, password));
+        // A failed attempt (database error) is not remembered: the next login tries again.
+        bootstrap ??= ensureBootstrapAdmin(db, password).catch((err) => {
+          bootstrap = undefined;
+          throw err;
+        });
+        await bootstrap;
         const ip = clientAddress(c, trustProxy);
         const now = Date.now();
         if (failures.size > 10_000) {
@@ -252,23 +252,23 @@ export function adminRoutes(
         return c.html(todayPage(day, daySchedule(c.var.db, day)));
       })
       // Any order's photos, for the dispatcher (behind the panel password like every page here).
-      .get('/photos/:id', (c) => photoResponse(c, getPhoto(c.var.db, photoId(c.req.param('id')))))
+      .get('/photos/:id', (c) => photoResponse(c, getPhoto(c.var.db, positiveId(c.req.param('id')))))
       // A cleaner's verification photo (selfie, ID, kit).
       .get('/cleaners/:id/documents/:kind', (c) => {
         const kind = c.req.param('kind') as CleanerDocument;
         if (!CLEANER_DOCUMENTS.includes(kind)) throw new HttpError(404, 'not_found');
-        const key = documentKey(c.var.db, id(c.req.param('id')), kind);
+        const key = documentKey(c.var.db, positiveId(c.req.param('id')), kind);
         return photoResponse(c, key ? { id: 0, order_id: 0, storage_key: key } : undefined);
       })
       .get('/orders/:id', (c) => {
-        const orderId = id(c.req.param('id'));
+        const orderId = positiveId(c.req.param('id'));
         const order = getDispatchOrder(c.var.db, orderId);
         const options = STATUS_FLOW.indexOf(order.status) <= 1 ? cleanerOptions(c.var.db, orderId) : [];
         return c.html(orderPage(order, options, offerHistory(c.var.db, orderId), flash(c)));
       })
       // Starts the automatic offers again from the nearest cleaner (after nobody took it, or a pin was added).
       .post('/orders/:id/dispatch', async (c) => {
-        const orderId = id(c.req.param('id'));
+        const orderId = positiveId(c.req.param('id'));
         return c.redirect(
           await action(`/admin/orders/${orderId}`, () => {
             if (startHasPassed(getRow(c.var.db, orderId))) throw new HttpError(409, 'start_passed');
@@ -278,17 +278,17 @@ export function adminRoutes(
         );
       })
       .post('/orders/:id/assign', async (c) => {
-        const orderId = id(c.req.param('id'));
+        const orderId = positiveId(c.req.param('id'));
         const { cleanerId } = await c.req.parseBody();
         return c.redirect(
           await action(`/admin/orders/${orderId}`, () =>
-            assignCleaner(c.var.db, orderId, id(String(cleanerId)), c.var.dispatcher.id),
+            assignCleaner(c.var.db, orderId, positiveId(String(cleanerId)), c.var.dispatcher.id),
           ),
           303,
         );
       })
       .post('/orders/:id/status', async (c) => {
-        const orderId = id(c.req.param('id'));
+        const orderId = positiveId(c.req.param('id'));
         const { status } = await c.req.parseBody();
         const to = DISPATCH_STATUSES.find((s) => s === status);
         return c.redirect(
@@ -302,7 +302,7 @@ export function adminRoutes(
         );
       })
       .post('/orders/:id/confirmation', async (c) => {
-        const orderId = id(c.req.param('id'));
+        const orderId = positiveId(c.req.param('id'));
         const { answer } = await c.req.parseBody();
         return c.redirect(
           await action(`/admin/orders/${orderId}`, () => {
@@ -313,7 +313,7 @@ export function adminRoutes(
         );
       })
       .post('/orders/:id/refunded', async (c) => {
-        const orderId = id(c.req.param('id'));
+        const orderId = positiveId(c.req.param('id'));
         const { from } = await c.req.parseBody();
         return c.redirect(
           await action(backTo(from, orderId), () => markRefunded(c.var.db, orderId, c.var.dispatcher.id)),
@@ -321,7 +321,7 @@ export function adminRoutes(
         );
       })
       .post('/orders/:id/cash', async (c) => {
-        const orderId = id(c.req.param('id'));
+        const orderId = positiveId(c.req.param('id'));
         const { from } = await c.req.parseBody();
         return c.redirect(
           await action(backTo(from, orderId), () => markCashReceived(c.var.db, orderId, c.var.dispatcher.id)),
@@ -340,9 +340,9 @@ export function adminRoutes(
         if (from > to) return c.html(earningsPage(from, to, [], cleanerSharePercent, ERRORS.invalid_period));
         return c.html(earningsPage(from, to, earnings(c.var.db, from, to, cleanerSharePercent), cleanerSharePercent));
       })
-      .get('/cleaners/:id', (c) => c.html(cleanerPage(getCleaner(c.var.db, id(c.req.param('id'))), flash(c))))
+      .get('/cleaners/:id', (c) => c.html(cleanerPage(getCleaner(c.var.db, positiveId(c.req.param('id'))), flash(c))))
       .post('/cleaners/:id', async (c) => {
-        const cleanerId = id(c.req.param('id'));
+        const cleanerId = positiveId(c.req.param('id'));
         const body = await c.req.parseBody({ all: true });
         return c.redirect(
           await action(`/admin/cleaners/${cleanerId}`, () => {
@@ -371,14 +371,14 @@ export function adminRoutes(
         c.html(cleanersPage(listCleaners(c.var.db), listApplications(c.var.db), flash(c))),
       )
       .post('/cleaners/:id/approve', async (c) => {
-        const cleanerId = id(c.req.param('id'));
+        const cleanerId = positiveId(c.req.param('id'));
         return c.redirect(
           await action('/admin/cleaners', () => approveApplication(c.var.db, cleanerId, c.var.dispatcher.id)),
           303,
         );
       })
       .post('/cleaners/:id/reject', async (c) => {
-        const cleanerId = id(c.req.param('id'));
+        const cleanerId = positiveId(c.req.param('id'));
         return c.redirect(
           await action('/admin/cleaners', async () => {
             // Her ID and selfie aren't kept for someone who doesn't work with us.
@@ -401,7 +401,7 @@ export function adminRoutes(
         );
       })
       .post('/cleaners/:id/active', async (c) => {
-        const cleanerId = id(c.req.param('id'));
+        const cleanerId = positiveId(c.req.param('id'));
         const { active } = await c.req.parseBody();
         setCleanerActive(c.var.db, cleanerId, active === '1');
         releaseStaleOffers(c.var.db);
@@ -412,7 +412,7 @@ export function adminRoutes(
         return c.html(clientsPage(phone, phone ? findClient(c.var.db, phone) : null, flash(c), c.req.query('done')));
       })
       .post('/clients/:id/password', async (c) => {
-        const userId = id(c.req.param('id'));
+        const userId = positiveId(c.req.param('id'));
         const { password, phone } = await c.req.parseBody();
         const back = `/admin/clients?phone=${encodeURIComponent(String(phone ?? ''))}`;
         try {
@@ -434,7 +434,7 @@ export function adminRoutes(
         return c.redirect(back.includes('?') ? back : `${back}?done=added`, 303);
       })
       .post('/dispatchers/:id/remove', async (c) => {
-        const dispatcherId = id(c.req.param('id'));
+        const dispatcherId = positiveId(c.req.param('id'));
         return c.redirect(
           await action('/admin/dispatchers', () => removeDispatcher(c.var.db, dispatcherId, c.var.dispatcher.id)),
           303,

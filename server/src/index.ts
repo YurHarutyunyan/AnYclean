@@ -80,6 +80,7 @@ const startup = checkStartup({
   showCodes,
   testPayments: process.env.PAYMENTS === 'test',
   publicUrl,
+  trustProxy,
 });
 // The cleaner's share of each order's total, for the panel's earnings page.
 const cleanerSharePercent = parseSharePercent(process.env.CLEANER_SHARE_PERCENT);

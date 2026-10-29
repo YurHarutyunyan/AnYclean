@@ -108,7 +108,7 @@ npm run dispatch -- cleaners
 npm run dispatch -- add-cleaner "Name" +37491000000
 npm run dispatch -- assign <orderId> <cleanerId>
 npm run dispatch -- status <orderId> on_the_way|in_progress|done|cancelled
-npm run dispatch -- set-password <login> <password>   # reset a forgotten panel password (adds the login if new)
+npm run dispatch -- set-password <login>              # reset a forgotten panel password (adds the login if new); asks for it, or reads stdin
 ```
 
 **Clients page.** `/admin/clients?phone=…` finds a client account by phone (orders, whether it has a password,
@@ -347,7 +347,8 @@ query strings, headers and bodies are never sent. At most 30 reports a minute. `
 
 `deploy/` has the Docker setup (API, Caddy for HTTPS, Litestream backups) and `deploy/DEPLOY.md` the steps.
 With `NODE_ENV=production` (set in the image) the server refuses to start unless `ADMIN_PASSWORD` has at least
-16 characters. It prints a loud warning when `SHOW_CODES=1` is used with a public `PUBLIC_URL`.
+16 characters. It prints a loud warning when `SHOW_CODES=1` is used with a public `PUBLIC_URL`, and another when `NODE_ENV=production` or a
+public `PUBLIC_URL` is used without `TRUST_PROXY=1` (behind a proxy all clients would share one rate-limit bucket).
 
 **Shutdown.** On SIGTERM or SIGINT (`docker stop`, a deploy) the server stops accepting connections, lets in-flight
 requests and a running scheduler job finish for up to 8 seconds (then cuts the connections), stops its timers, flushes

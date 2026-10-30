@@ -13,6 +13,7 @@ import { FavouriteHeart } from '@/components/FavouriteHeart';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { DetailSkeleton, ErrorNotice, ErrorState, Notice } from '@/components/states';
+import { NoWorkerDialog } from '@/components/NoWorkerDialog';
 import { OnTheWay } from '@/components/OnTheWay';
 import { CheckCard, ResultState, WorkGallery } from '@/components/ResultCard';
 import { Card, Field, IconBadge, SectionTitle } from '@/components/ui';
@@ -104,6 +105,7 @@ export default function OrderStatus() {
   return (
     <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       <Stack.Screen options={{ title: t(order.deep ? 'status.titleGeneral' : 'status.title', { id }) }} />
+      {order.status === 'searching' && order.fromReserve ? <NoWorkerDialog orderId={id} /> : null}
 
       {error ? (
         <Notice
@@ -131,7 +133,13 @@ export default function OrderStatus() {
         <Text style={styles.heroTitle} accessibilityRole="header" accessibilityLiveRegion="polite">
           {t(`status.${order.status}.title`)}
         </Text>
-        <Text style={styles.heroText}>{order.searchingManually ? t('status.searching.manualText') : t(`status.${order.status}.text`)}</Text>
+        <Text style={styles.heroText}>
+          {order.searchingManually
+            ? t('status.searching.manualText')
+            : order.status === 'searching' && order.fromReserve
+              ? t('status.searching.reserveText')
+              : t(`status.${order.status}.text`)}
+        </Text>
         {order.status === 'in_progress' ? <Elapsed since={eventTime(order, 'in_progress')} /> : null}
       </View>
 

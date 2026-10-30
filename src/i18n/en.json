@@ -602,7 +602,24 @@
     "missingSelfie": "Still needed: your selfie.",
     "missingId": "Still needed: a photo of your ID.",
     "missingBoth": "Still needed: your selfie and a photo of your ID.",
-    "submitReady": "Selfie and ID are ready. Send the application."
+    "submitReady": "Selfie and ID are ready. Send the application.",
+    "steps": {
+      "progressTitle": "Step {{n}} of {{total}}",
+      "progressDone": "Application sent. One last thing: your kit.",
+      "stepDetails": "Details and areas",
+      "stepHome": "Home pin",
+      "stepSelfie": "Selfie",
+      "stepId": "ID photo",
+      "stepSubmit": "Submit",
+      "next": "Next",
+      "nextDetails": "Add your areas",
+      "nextHome": "Set your home pin",
+      "nextSelfie": "Take your selfie",
+      "nextId": "Photograph your ID",
+      "nextSubmit": "Submit application",
+      "nextKit": "Add the kit photo",
+      "stepDoneA11y": "done"
+    }
   },
   "face": {
     "step": "Step {{n}} of {{total}}",

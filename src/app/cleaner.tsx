@@ -1,8 +1,8 @@
 // Working as a cleaner: apply with the areas she works in, add the days and hours she is free, and (once the office
 // approves) go on and off duty.
 import { Stack, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { type LayoutChangeEvent, ScrollView, type ScrollViewInstance, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { District } from '@shared/districts';
@@ -12,7 +12,7 @@ import { AreaPicker } from '@/components/AreaPicker';
 import { Button } from '@/components/Button';
 import { CleanerBalance } from '@/components/CleanerBalance';
 import { CleanerJobs } from '@/components/CleanerJobs';
-import { CleanerVerification } from '@/components/CleanerVerification';
+import { type ApplicationTarget, CleanerVerification } from '@/components/CleanerVerification';
 import { FreeTimeEditor } from '@/components/FreeTimeEditor';
 import { HomeBase } from '@/components/HomeBase';
 import { DetailSkeleton, ErrorNotice, ErrorState, Notice } from '@/components/states';
@@ -29,6 +29,7 @@ export default function CleanerScreen() {
   // undefined while loading; null when the user never applied.
   const [cleaner, setCleaner] = useState<CleanerSelf | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<unknown>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   const load = useCallback(async () => {
     try {
@@ -47,7 +48,12 @@ export default function CleanerScreen() {
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <ScrollView
+      ref={scroll}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
       <Stack.Screen options={{ title: t('cleaner.title') }} />
       {cleaner === undefined ? (
         loadError ? (
@@ -58,7 +64,11 @@ export default function CleanerScreen() {
       ) : !cleaner || cleaner.status === 'rejected' ? (
         <Apply rejected={!!cleaner} onApplied={setCleaner} />
       ) : (
-        <Working cleaner={cleaner} onChange={setCleaner} />
+        <Working
+          cleaner={cleaner}
+          onChange={setCleaner}
+          scrollTo={(y) => scroll.current?.scrollTo({ y, animated: true })}
+        />
       )}
     </ScrollView>
   );
@@ -123,7 +133,15 @@ function Apply({ rejected, onApplied }: { rejected: boolean; onApplied: (c: Clea
 }
 
 /** Pending or approved: the duty switch (approved only), her free times and her areas. */
-function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: CleanerSelf) => void }) {
+function Working({
+  cleaner,
+  onChange,
+  scrollTo,
+}: {
+  cleaner: CleanerSelf;
+  onChange: (c: CleanerSelf) => void;
+  scrollTo: (y: number) => void;
+}) {
   const { t } = useTranslation();
   const phone = useAuth((s) => s.user?.phone);
   const [districts, setDistricts] = useState(cleaner.districts);
@@ -132,6 +150,14 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
   const [dutyError, setDutyError] = useState<unknown>(null);
   const [switching, setSwitching] = useState(false);
   const approved = cleaner.status === 'approved';
+  // Where the blocks the progress card jumps to begin (set when they are laid out).
+  const [places, setPlaces] = useState<Record<ApplicationTarget, number>>({ details: 0, home: 0, documents: 0 });
+  const [verifyY, setVerifyY] = useState(0);
+  const place = (target: ApplicationTarget) => (e: LayoutChangeEvent) => {
+    const y = e.nativeEvent.layout.y;
+    setPlaces((p) => (p[target] === y ? p : { ...p, [target]: y }));
+  };
+  const jump = (target: ApplicationTarget) => scrollTo(Math.max(0, places[target] - spacing.md));
   const changed = [...districts].sort().join() !== [...cleaner.districts].sort().join();
 
   // Back from the map with a new home pin: save it right away.
@@ -187,9 +213,7 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
             <IconBadge name="bolt" tone={cleaner.onDuty ? 'solid' : 'soft'} />
             <View style={styles.flex}>
               <Text style={styles.dutyTitle}>{t(cleaner.onDuty ? 'cleaner.onDuty' : 'cleaner.offDuty')}</Text>
-              <Text style={styles.dutyHint}>
-                {t(cleaner.onDuty ? 'cleaner.onDutyHint' : 'cleaner.offDutyHint')}
-              </Text>
+              <Text style={styles.dutyHint}>{t(cleaner.onDuty ? 'cleaner.onDutyHint' : 'cleaner.offDutyHint')}</Text>
             </View>
             <Switch
               value={cleaner.onDuty}
@@ -221,11 +245,22 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
       )}
       {approved && !cleaner.active ? <Notice tone="quiet" icon="info" text={t('cleaner.paused')} /> : null}
 
-      {cleaner.status === 'pending' ? <CleanerVerification cleaner={cleaner} onChange={onChange} /> : null}
+      {cleaner.status === 'pending' ? (
+        <View style={styles.stack} onLayout={(e) => setVerifyY(e.nativeEvent.layout.y)}>
+          <CleanerVerification
+            cleaner={cleaner}
+            onChange={onChange}
+            onJump={jump}
+            onDocumentsY={(y) => setPlaces((p) => (p.documents === verifyY + y ? p : { ...p, documents: verifyY + y }))}
+          />
+        </View>
+      ) : null}
       {approved ? <CleanerJobs /> : null}
       {approved ? <CleanerBalance /> : null}
 
-      <HomeBase home={cleaner.home} error={approved && !cleaner.home ? t('cleaner.homeNeeded') : undefined} />
+      <View onLayout={place('home')}>
+        <HomeBase home={cleaner.home} error={approved && !cleaner.home ? t('cleaner.homeNeeded') : undefined} />
+      </View>
       <ErrorNotice error={homeError} />
 
       <FreeTimeEditor
@@ -239,13 +274,15 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
 
       <AboutEditor cleaner={cleaner} onChange={onChange} />
 
-      <AreaPicker
-        value={districts}
-        onChange={(next) => {
-          setSaved(false);
-          setDistricts(next);
-        }}
-      />
+      <View onLayout={place('details')}>
+        <AreaPicker
+          value={districts}
+          onChange={(next) => {
+            setSaved(false);
+            setDistricts(next);
+          }}
+        />
+      </View>
 
       <View style={styles.submit}>
         <ErrorNotice error={error} />
@@ -258,6 +295,7 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  stack: { gap: spacing.xl },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
   intro: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   introTitle: { fontSize: font.lg, fontWeight: '600', color: colors.text },

@@ -5,6 +5,7 @@ import type {
   AppConfig,
   AuthResponse,
   CleanerApplication,
+  CleanerBalance,
   CleanerDocument,
   CleanerHome,
   CleanerJob,
@@ -255,6 +256,13 @@ export const api = {
   /** One step along: on the way, started, finished. */
   advanceJob: (id: number, to: CleanerJobStep) =>
     request<{ job: CleanerJob }>('POST', `/cleaner/jobs/${id}/status`, { to }),
+  /** Her balance, what is waiting for clients, the last ledger entries and the masked payout account. */
+  cleanerBalance: () => request<CleanerBalance>('GET', '/cleaner/balance'),
+  /** Saves the IBAN; fails with `invalid_iban`. */
+  setPayoutAccount: (iban: string) => request<CleanerBalance>('PUT', '/cleaner/payout-account', { iban }),
+  /** Withdraws the whole balance. Fails with below_minimum, negative_balance, no_payout_account or payout_pending. */
+  requestPayout: () =>
+    request<CleanerBalance & { payout: { id: number; amount: number } }>('POST', '/cleaner/payouts', {}),
   setOnDuty: (onDuty: boolean) => request<{ cleaner: CleanerSelf }>('PUT', '/cleaner/duty', { onDuty }),
 
   /** The day's start times and which ones have a free cleaner for this job. */

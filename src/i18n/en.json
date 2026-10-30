@@ -314,7 +314,13 @@
     "invalid_name": "Use 2 to 40 letters, digits, spaces, dots, dashes or underscores",
     "name_taken": "This name is taken. Pick another name.",
     "phone_required": "Enter your phone number",
-    "login_required": "Enter your name or email"
+    "login_required": "Enter your name or email",
+    "below_minimum": "The balance is below the minimum payout.",
+    "negative_balance": "Your balance is negative. It clears with your next card jobs or when you hand money in.",
+    "no_payout_account": "Add your payout account first.",
+    "payout_pending": "A withdrawal request is already open.",
+    "invalid_iban": "Enter an IBAN that starts with AM and has 18 digits",
+    "too_many_requests": "Too many attempts. Try again in an hour."
   },
   "account": {
     "title": "Account",
@@ -664,7 +670,9 @@
       "pending": "Waiting for the client to confirm",
       "confirmed": "Confirmed",
       "disputed": "Disputed"
-    }
+    },
+    "collectCashFee": "Collect {{amount}} in cash. Our fee −{{fee}} ({{percent}}%) is taken from your balance",
+    "cardEarn": "Paid by card. You earn {{amount}} ({{percent}}%) after the client confirms"
   },
   "offers": {
     "title": "Job offers",
@@ -809,5 +817,42 @@
     "action": "Register / Sign in",
     "historyTitle": "Sign in to see your orders",
     "historyHint": "Your orders will appear here after you sign in."
+  },
+  "earnings": {
+    "title": "Earnings",
+    "loading": "Loading your earnings…",
+    "balance": "Your balance",
+    "pending": "Waiting for client confirmation: {{amount}}",
+    "refresh": "Refresh",
+    "empty": "Nothing here yet. Your finished jobs will show up after the client confirms them.",
+    "price": "Job price: {{amount}}",
+    "fee": "Our fee −{{percent}}%: {{amount}}",
+    "cashFee": "Cash fee −{{percent}}%: {{amount}}",
+    "share": "Your share: {{amount}}",
+    "kind": {
+      "card_credit": "Card job",
+      "cash_fee": "Cash job",
+      "payout": "Payout",
+      "payout_reversal": "Payout returned",
+      "cash_handover": "Cash handed in",
+      "adjustment": "Adjustment"
+    },
+    "account": "Payout account",
+    "iban": "IBAN",
+    "ibanHint": "Armenian account number: AM and 18 digits",
+    "ibanInvalid": "Enter an IBAN that starts with AM and has 18 digits",
+    "saveAccount": "Save account",
+    "changeAccount": "Change account",
+    "cancel": "Cancel",
+    "withdraw": "Withdraw",
+    "confirmWithdraw": "Yes, withdraw",
+    "confirm": "Withdraw {{amount}} to {{account}}?",
+    "requested": "Request sent: {{amount}}. The office will transfer it to your account.",
+    "block": {
+      "belowMinimum": "You can withdraw from {{amount}}.",
+      "negative": "Your balance is negative. It clears with your next card jobs or when you hand money in.",
+      "noAccount": "Add your payout account first.",
+      "pending": "A withdrawal request is already open."
+    }
   }
 }

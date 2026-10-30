@@ -15,6 +15,7 @@ import { Text } from '@/components/Text';
 import { WorkPhotoSection } from '@/components/WorkPhotoSection';
 import { Card, Section } from '@/components/ui';
 import { api } from '@/lib/api';
+import { FEE_PERCENT, jobEarnings } from '@/lib/earnings';
 import { successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
 import { syncTracking, type TrackingMode } from '@/lib/tracking';
@@ -201,6 +202,7 @@ function OfferCard({
 function JobDetails({ job }: { job: CleanerJob }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language as 'en' | 'hy' | 'ru';
+  const earnings = jobEarnings(job);
   const extras = [job.deep && t('order.addons.deep'), job.windows && t('order.addons.windows')].filter(Boolean);
   return (
     <>
@@ -224,7 +226,9 @@ function JobDetails({ job }: { job: CleanerJob }) {
         {extras.length ? ` · ${extras.join(', ')}` : ''}
       </Text>
       <Text style={styles.line}>
-        {job.cashToCollect ? t('jobs.collectCash', { amount: formatAMD(job.cashToCollect) }) : t('jobs.paidByCard')}
+        {earnings.cash
+          ? t('jobs.collectCashFee', { amount: formatAMD(earnings.price), fee: formatAMD(earnings.fee), percent: FEE_PERCENT })
+          : t('jobs.cardEarn', { amount: formatAMD(earnings.share), percent: 100 - FEE_PERCENT })}
       </Text>
     </>
   );

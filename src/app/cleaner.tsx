@@ -10,6 +10,7 @@ import { ABOUT_MAX, type CleanerSelf } from '@shared/types';
 import { AboutEditor } from '@/components/AboutEditor';
 import { AreaPicker } from '@/components/AreaPicker';
 import { Button } from '@/components/Button';
+import { CleanerBalance } from '@/components/CleanerBalance';
 import { CleanerJobs } from '@/components/CleanerJobs';
 import { CleanerVerification } from '@/components/CleanerVerification';
 import { FreeTimeEditor } from '@/components/FreeTimeEditor';
@@ -222,6 +223,7 @@ function Working({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: Cl
 
       {cleaner.status === 'pending' ? <CleanerVerification cleaner={cleaner} onChange={onChange} /> : null}
       {approved ? <CleanerJobs /> : null}
+      {approved ? <CleanerBalance /> : null}
 
       <HomeBase home={cleaner.home} error={approved && !cleaner.home ? t('cleaner.homeNeeded') : undefined} />
       <ErrorNotice error={homeError} />

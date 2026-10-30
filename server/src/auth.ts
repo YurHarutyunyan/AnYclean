@@ -59,19 +59,27 @@ export function sessionUser(db: DB, header: string | undefined): { user: User; t
   if (!token) return null;
   const row = db
     .prepare(
-      `SELECT users.id, users.name, users.phone, users.email, users.password_hash FROM sessions
+      `SELECT users.id, users.name, users.username, users.phone, users.email, users.password_hash FROM sessions
        JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.created_at >= ?`,
     )
     .get(hashToken(token), cutoff()) as UserRow | undefined;
   return row ? { user: toUser(row), token } : null;
 }
 
-export type UserRow = { id: number; name: string; phone: string; email: string | null; password_hash: string };
+export type UserRow = {
+  id: number;
+  name: string;
+  username?: string | null;
+  phone: string | null;
+  email: string | null;
+  password_hash: string;
+};
 
 /** What the app is told about a user row (never the password hash). */
-export const toUser = ({ id, name, phone, email, password_hash }: UserRow): User => ({
+export const toUser = ({ id, name, username, phone, email, password_hash }: UserRow): User => ({
   id,
   name,
+  username: username ?? null,
   phone,
   email,
   hasPassword: password_hash !== '',

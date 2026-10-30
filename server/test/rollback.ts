@@ -20,8 +20,22 @@ export function undoFavouritesMigration(db: DB) {
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
 }
 
-/** Takes every migration newer than the older tests' own off a database: favourites, then promo codes. */
+/** Takes the order contact phone migration off a database (one version back). */
+export function undoContactPhoneMigration(db: DB) {
+  db.exec('ALTER TABLE orders DROP COLUMN contact_phone');
+  db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
+}
+
+/** Takes the username migration off a database (one version back): only the new columns, the phone stays nullable. */
+export function undoUsernameMigration(db: DB) {
+  db.exec('DROP INDEX users_username_key; ALTER TABLE users DROP COLUMN username_key; ALTER TABLE users DROP COLUMN username');
+  db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
+}
+
+/** Takes every migration newer than the older tests' own off a database: contact phone, usernames, favourites, then promo codes. */
 export function undoLaterMigrations(db: DB) {
+  undoContactPhoneMigration(db);
+  undoUsernameMigration(db);
   undoFavouritesMigration(db);
   undoPromoMigration(db);
 }

@@ -49,6 +49,7 @@ const createSchema = z.object({
   repeatEvery: z.custom<RepeatEvery>(isRepeatEvery, { message: 'invalid_input' }).nullable().default(null),
   preferredCleanerId: z.number().int().positive().nullable().default(null),
   promoCode: z.string().trim().max(40).nullish(),
+  phone: z.string().max(40).nullish(),
 });
 
 const promoSchema = createSchema

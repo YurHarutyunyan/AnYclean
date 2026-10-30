@@ -81,6 +81,8 @@ function checkAreas(districts: District[]) {
  */
 export function applyAsCleaner(db: DB, user: User, body: CleanerApplication): CleanerSelf {
   checkAreas(body.districts);
+  // A cleaner card needs a number to call; a password sign-up that never ordered has none.
+  if (!user.phone) throw new HttpError(400, 'phone_required');
   const id = ownId(db, user.id);
   const values = {
     name: user.name,

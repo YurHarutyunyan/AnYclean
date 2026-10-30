@@ -16,16 +16,37 @@ Customers sign in with their phone number: the server sends a 6-digit code throu
 [Telegram Gateway API](https://core.telegram.org/gateway) and the app verifies it. A new number is also asked for a name.
 Codes last 5 minutes, can be resent after 60 s (at most 5 per hour and 10 per 24 hours) and lock after 5 wrong attempts.
 One client address can request at most 30 codes an hour (each one is a paid Telegram message).
-Customers without Telegram use email + password instead: "Create an account" (`POST /auth/password/register` with
-name, email, phone and password; the phone stays as the contact number the cleaner and dispatcher call; `email_taken`
-and `phone_taken`) and "Sign in with password" (`POST /auth/password/login` with email + password; `no_account`,
-`password_not_set` for an account that only has Telegram codes). A password sign-up doesn't prove the phone, so a
-number that already has an account can't be registered again, and when its owner enters a Telegram code for it, the
-password, the email and the other sessions of that account are wiped. A signed-in client sets or changes the
-password (and the email, if none yet) in Account (`POST /auth/password`, at least 8 characters, scrypt hash); their
-other sessions end. Wrong passwords are limited to 10 an hour per email and 30 an hour (with sign-ups) per client
+Customers without Telegram sign up with just a name and a password. "Create an account" is
+`POST /auth/password/register` with `{name, password}` (the app also asks to repeat the password and checks it
+matches). The NAME is the login: 2-40 characters, letters of any script, digits, space, dot, dash and underscore
+(spaces trimmed and collapsed, NFC); it is unique case-insensitively and Unicode-aware (`users.username` as written,
+`users.username_key` NFC lower-cased with a unique index); a taken one answers `409 name_taken`, a bad one
+`400 invalid_name`. The account has no phone and no email. "Sign in with password" is `POST /auth/password/login` with
+`{login, password}`: a login with an `@` is an email, otherwise a name (the old `{email, password}` body still works).
+Errors: `no_account`, `wrong_password`, `password_not_set` (Telegram-only account). Older app builds still register with
+`{name, email, phone, password}` (`email_taken`, `phone_taken`; their name is only a display name, no login name).
+Accounts that came through the Telegram code have no login name until they choose one (`POST /auth/username`
+`{name}`, also for changing it; Profile > password section). Existing password users keep their email logins.
+
+**Phone when ordering.** `users.phone` and `email` are nullable (migration rebuilds the `users` table with foreign keys
+off, checked with `foreign_key_check`). The phone is asked on the order form and sent inside `POST /orders` as `phone`
+(chosen over a separate `PUT /me/phone` so a failed order never leaves a half-saved account and the 409 refuses the
+order itself). It is required unless the account already has a phone (`400 phone_required`; `400 invalid_phone`). It
+is a contact number only, not verified. If it belongs to another account the answer is `409 phone_taken` and no order is
+created (the owner signs in with the Telegram code for that number). An account with no phone, or a password sign-up
+(`phone_verified = 0`), takes the number as its phone; an account that signed in with a Telegram code keeps its own
+phone (that is how it signs in) and the given number is kept only on the order (`orders.contact_phone`). Panel, SMS
+and cleaner views show `COALESCE(orders.contact_phone, users.phone)` and cope with none ("no phone"); applying as a
+cleaner needs a phone (`phone_required`). A password-only account taken over by a Telegram code also loses its login
+name, so the name is free again. The panel Clients page finds an account by phone, email or login name.
+The Telegram-code takeover of unverified password accounts stays as before. Wrong passwords are limited as below; the
+per-login limit counts the email or name typed (an unknown name counts the same as a known one). Passwords are
+at least 8 and at most 128 characters.
+A signed-in client sets or changes the
+password (and the email, if none yet; an account with a login name needs no email) in Account (`POST /auth/password`, at least 8 characters, scrypt hash); their
+other sessions end. Wrong passwords are limited to 10 an hour per login (email or name) and 30 an hour (with sign-ups) per client
 address, in memory. Guesses are counted before the slow password check (and given back on success), so a burst sent
-at once cannot beat the limit, and an email with no account counts the same as one with an account. Per-address
+at once cannot beat the limit, and a login with no account counts the same as one with an account. Per-address
 limits (codes, passwords, resets and the panel login) count an IPv6 address by its /64 prefix as one client, since a
 home connection owns the whole /64; IPv4-mapped addresses count as plain IPv4. Calls to Telegram, Resend and Expo give
 up after 10-15 s (a Telegram failure answers `502 code_send_failed`), so a stuck provider cannot hold a phone's sign-in.
@@ -36,7 +57,7 @@ per email, 5 wrong tries) to an email that has a password; the answer is the sam
 limits are silent too, so nobody can find out who has an account. `POST /auth/password/reset` with the code sets a new
 password, ends every session and signs in. Mail goes through Resend's HTTP API: set `RESEND_API_KEY` and `EMAIL_FROM`
 (an address on a domain verified in Resend); without them the code is printed in the log (and shown in the app in test
-mode). Accounts with only Telegram codes can't reset: they sign in with a code.
+mode). Accounts with only Telegram codes, or made by name without an email, can't reset: they sign in with a Telegram code (the app says so on the Forgot password screen).
 Sessions end 180 days after sign-in. The database stores only a SHA-256 hash of each session token.
 A client can have at most 5 open orders (not done or cancelled) and 30 photos per order.
 

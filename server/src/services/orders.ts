@@ -43,6 +43,7 @@ import {
   type WeekSchedule,
 } from '../../../shared/types';
 import type { DB } from '../db';
+import { claimContactPhone } from './contactPhone';
 import { redeemPromo, releasePromo } from './promo';
 import { HttpError } from '../errors';
 import { returnToDispatch } from './dispatch';
@@ -59,6 +60,8 @@ const CLOSED = "('done', 'cancelled')";
 export type OrderRow = {
   id: number;
   client_id: number;
+  /** The phone given with the order (else the account's). */
+  contact_phone: string | null;
   address: string;
   scheduled_at: string | null;
   apartment_size: ApartmentSize;
@@ -314,6 +317,8 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
   });
 
   return db.transaction(() => {
+    // The phone is saved to the account first: another account's number refuses the order (phone_taken).
+    const contact = claimContactPhone(db, clientId, input.phone);
     const { open } = db
       .prepare(`SELECT COUNT(*) AS open FROM orders WHERE client_id = ? AND status NOT IN ${CLOSED}`)
       .get(clientId) as { open: number };
@@ -325,6 +330,7 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
     const preferred = input.preferredCleanerId ?? null;
     if (preferred !== null) assertFavourite(db, clientId, preferred);
     const id = insertOrder(db, clientId, input, price);
+    db.prepare('UPDATE orders SET contact_phone = ? WHERE id = ?').run(contact, id);
     if (preferred !== null) db.prepare('UPDATE orders SET preferred_cleaner_id = ? WHERE id = ?').run(preferred, id);
     if (input.promoCode) redeemPromo(db, clientId, id, input.promoCode, price.total, now);
     if (repeatId !== null) db.prepare('UPDATE orders SET repeat_id = ? WHERE id = ?').run(repeatId, id);
@@ -350,7 +356,7 @@ export function listClientOrders(
 
 export type DispatchListOrder = OrderSummary & {
   clientName: string;
-  clientPhone: string;
+  clientPhone: string | null;
   cleanerId: number | null;
   cleanerName: string | null;
   confirmation: Confirmation | null;
@@ -414,7 +420,7 @@ export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] 
     const digits = q.replace(/\D/g, '');
     if (digits.length >= 3) {
       const national = `%${digits.startsWith('0') ? `374${digits.slice(1)}` : digits}%`;
-      terms.push("REPLACE(users.phone, '+', '') LIKE ?", "REPLACE(COALESCE(cleaners.phone, ''), '+', '') LIKE ?");
+      terms.push("REPLACE(COALESCE(orders.contact_phone, users.phone, ''), '+', '') LIKE ?", "REPLACE(COALESCE(cleaners.phone, ''), '+', '') LIKE ?");
       values.push(national, national);
     }
     add(`(${terms.join(' OR ')})`, ...values);
@@ -422,7 +428,7 @@ export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] 
   const order = f.status === 'open' ? `ORDER BY ${JOB_TIME}` : 'ORDER BY orders.id DESC';
   const rows = db
     .prepare(
-      `SELECT orders.*, users.name AS client_name, users.phone AS client_phone, cleaners.name AS cleaner_name,
+      `SELECT orders.*, users.name AS client_name, COALESCE(orders.contact_phone, users.phone) AS client_phone, cleaners.name AS cleaner_name,
          EXISTS (SELECT 1 FROM order_events WHERE order_id = orders.id AND kind = 'cleaner_declined') AS cleaner_declined
        FROM orders
        JOIN users ON users.id = orders.client_id
@@ -430,7 +436,7 @@ export function searchOrders(db: DB, f: OrderFilters = {}): DispatchListOrder[] 
        ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ${order}
        ${f.limit ? `LIMIT ${Math.floor(f.limit)}` : ''}`,
     )
-    .all(...params) as (OrderRow & { client_name: string; client_phone: string; cleaner_name: string | null; cleaner_declined: number })[];
+    .all(...params) as (OrderRow & { client_name: string; client_phone: string | null; cleaner_name: string | null; cleaner_declined: number })[];
   return rows.map((r) => ({
     ...toSummary(r),
     clientName: r.client_name,
@@ -487,7 +493,7 @@ export function getClientOrder(
 
 export type DispatchOrder = Omit<OrderDetail, 'events'> & {
   clientName: string;
-  clientPhone: string;
+  clientPhone: string | null;
   confirmation: Confirmation | null;
   reminderSentAt: string | null;
   /** `by`: the dispatcher who made the change in the panel. */
@@ -524,12 +530,12 @@ export function getDispatchOrder(db: DB, id: number): DispatchOrder {
   const r = getRow(db, id);
   const client = db.prepare('SELECT name, phone FROM users WHERE id = ?').get(r.client_id) as {
     name: string;
-    phone: string;
+    phone: string | null;
   };
   return {
     ...toDetail(db, r, panelPhotoPath, panelWorkPath),
     clientName: client.name,
-    clientPhone: client.phone,
+    clientPhone: r.contact_phone ?? client.phone,
     confirmation: r.cleaner_confirmation,
     reminderSentAt: r.reminder_sent_at,
     events: db

@@ -439,7 +439,41 @@ CREATE TABLE favourite_cleaners (
 CREATE INDEX favourite_cleaners_cleaner ON favourite_cleaners(cleaner_id);
 ALTER TABLE orders ADD COLUMN preferred_cleaner_id INTEGER REFERENCES cleaners(id);
 `,
+  // Sign-up with just a name and a password: users.phone and email may now be empty (the phone is asked when
+  // ordering), and the name can be a login (`username` as written, `username_key` lower-cased and unique). SQLite
+  // can't drop NOT NULL, so the table is rebuilt (migrate runs this step with foreign keys off).
+  rebuildUsers,
+  // The phone given with an order. Kept on the order because a Telegram-verified account keeps its own phone (that
+  // is how it signs in) and may leave a different number for a cleaner to call.
+  `ALTER TABLE orders ADD COLUMN contact_phone TEXT;`,
 ];
+
+/** Rebuilds `users` with a nullable phone and the username columns (see the migration list). */
+function rebuildUsers(db: DB) {
+  db.exec(`
+CREATE TABLE users_new (
+  id INTEGER PRIMARY KEY,
+  phone TEXT UNIQUE,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  phone_verified INTEGER NOT NULL DEFAULT 1,
+  email TEXT COLLATE NOCASE,
+  username TEXT,
+  username_key TEXT
+);
+INSERT INTO users_new (id, phone, name, password_hash, created_at, phone_verified, email)
+  SELECT id, phone, name, password_hash, created_at, phone_verified, email FROM users;
+DROP TABLE users;
+ALTER TABLE users_new RENAME TO users;
+CREATE UNIQUE INDEX users_email ON users(email) WHERE email IS NOT NULL;
+CREATE UNIQUE INDEX users_username_key ON users(username_key) WHERE username_key IS NOT NULL;
+`);
+  const broken = db.pragma('foreign_key_check') as unknown[];
+  if (broken.length > 0) throw new Error('users rebuild broke foreign keys');
+}
+// Steps that rebuild a table other tables point to: they run with foreign keys off (SQLite's documented way).
+const WITHOUT_FOREIGN_KEYS = new Set<unknown>([rebuildUsers]);
 
 /** What the sessions table stores instead of the bearer token. */
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -449,11 +483,18 @@ export function migrate(db: DB, target = MIGRATIONS.length) {
   const current = db.pragma('user_version', { simple: true }) as number;
   for (let v = current; v < target; v++) {
     const step = MIGRATIONS[v];
-    db.transaction(() => {
-      if (typeof step === 'string') db.exec(step);
-      else step(db);
-      db.pragma(`user_version = ${v + 1}`);
-    })();
+    // The pragma does nothing inside a transaction, so it is switched around it.
+    const rebuild = WITHOUT_FOREIGN_KEYS.has(step);
+    if (rebuild) db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        if (typeof step === 'string') db.exec(step);
+        else step(db);
+        db.pragma(`user_version = ${v + 1}`);
+      })();
+    } finally {
+      if (rebuild) db.pragma('foreign_keys = ON');
+    }
   }
 }
 

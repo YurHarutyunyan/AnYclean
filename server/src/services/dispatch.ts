@@ -8,6 +8,7 @@ import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { JOB_COLUMNS, type JobRow, toJob } from './cleanerJobs';
 import { addEvent, assignCleaner, getRow, type OrderRow, jobWindow, listCleaners, withdrawOffers } from './orders';
+import { alertOrderNeedsDispatcher } from './ownerAlerts';
 import { notifyCleaner, notifyOrder } from './push';
 import { RANKING, RELIABILITY, rankCandidates, touchReliability } from './reliability';
 import { cleanerIsFree, openJobs, startingPoint } from './slots';
@@ -160,6 +161,7 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
     const chosen = preferred ?? pickCandidate(db, r, place, start, end, asked, held, now);
     if (!chosen) {
       db.prepare('UPDATE orders SET dispatch_ended = ? WHERE id = ?').run(new Date(now).toISOString(), orderId);
+      alertOrderNeedsDispatcher(db, orderId, 'no_cleaner');
       return null;
     }
     const radius = ringOf(chosen.km);
@@ -228,6 +230,7 @@ export function releaseJob(db: DB, orderId: number, now = Date.now()) {
 export function restartDispatch(db: DB, orderId: number, now = Date.now()) {
   // The client hears that she isn't coming and that a new search has started (the cleaner knows: it's her answer).
   notifyOrder(db, orderId, 'cleaner_cancelled');
+  alertOrderNeedsDispatcher(db, orderId, 'cleaner_cancelled');
   const r = getRow(db, orderId);
   if (r.payment_method !== 'card' || r.payment_status === 'paid') offerNext(db, orderId, now);
 }

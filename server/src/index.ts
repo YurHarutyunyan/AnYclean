@@ -6,6 +6,7 @@ import { DISPATCH_INTERVAL_MS, expireOffers } from './services/dispatch';
 import { scheduler, SCHEDULER_INTERVAL_MS } from './scheduler';
 import { crashAndExit, type ErrorReporter, sentryReporter } from './services/errorReporting';
 import { testProvider } from './services/payments';
+import { telegramAlertTransport } from './services/ownerAlerts';
 import { checkReceipts, expoTransport } from './services/push';
 import type { PhotoStorage } from './services/photoStorage';
 import { consoleNotifier } from './services/reminders';
@@ -42,6 +43,10 @@ const webOrigins = (process.env.APP_WEB_ORIGINS ?? '')
 
 // Push notifications through the Expo push service. The access token is needed only when "enhanced push
 // security" is on for the project in the Expo dashboard.
+// Alerts to the owner by Telegram (docs/owner-alerts.md); both settings are needed, otherwise alerts are only logged.
+const alertToken = process.env.ALERT_TELEGRAM_BOT_TOKEN || undefined;
+const alertChat = process.env.ALERT_TELEGRAM_CHAT_ID || undefined;
+const ownerAlerts = alertToken && alertChat ? telegramAlertTransport(alertToken, alertChat) : null;
 const push = expoTransport({ accessToken: process.env.EXPO_ACCESS_TOKEN || undefined });
 
 // Driving times for the "on the way" arrival estimate from Yandex; without a key the straight-line estimate is used.
@@ -105,6 +110,7 @@ const app = createApp(db, {
   publicUrl,
   webOrigins,
   push,
+  ownerAlerts,
   routing,
   photos,
   photoSecret: process.env.PHOTO_URL_SECRET || undefined,

@@ -20,6 +20,7 @@ import { HttpError } from '../errors';
 import { releaseStaleOffers } from './dispatch';
 import { favouriteCount } from './favourites';
 import { getCleaner } from './orders';
+import { alertApplicationSubmitted } from './ownerAlerts';
 import { notifyApplicant } from './push';
 
 /** Free periods kept per cleaner from today on, so one account can't fill the table. */
@@ -306,6 +307,7 @@ export function submitOwnApplication(db: DB, userId: number): CleanerSelf {
        WHERE id = ? AND submitted_at IS NULL`,
     ).run(id);
   })();
+  alertApplicationSubmitted(db, id);
   return self(db, id);
 }
 

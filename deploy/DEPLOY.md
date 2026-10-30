@@ -47,6 +47,7 @@ In `.env` fill in at least:
 | `ADMIN_PASSWORD` | switches the panel on and is the first login (`admin`), 16+ characters: run `openssl rand -hex 16` and paste the result |
 | `TELEGRAM_GATEWAY_TOKEN` | the token from gateway.telegram.org (without it nobody can sign in) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | from resend.com: an API key, and a sender such as `Maven <no-reply@your-domain>` on a domain you verified there (without them nobody can reset a forgotten password) |
+| `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID` | optional: a Telegram bot from @BotFather and your chat id, so you hear at once about a new cleaner application, an order needing a dispatcher, a dispute or a payout request (`docs/owner-alerts.md`) |
 | `YANDEX_ROUTING_API_KEY` | optional: the Distance Matrix key from the Yandex developer console, for the driving-time arrival estimate (`docs/yandex-routing.md`; without it clients see a straight-line estimate) |
 | `SUPPORT_EMAIL`, `SUPPORT_PHONE`, `SUPPORT_HOURS` | the contact details on `https://api.havaqarar.am/support` (the Support URL for the app stores); set at least an email or a phone, the server warns at startup if neither is set |
 | `LITESTREAM_*` | the bucket, endpoint and keys from step 1 |

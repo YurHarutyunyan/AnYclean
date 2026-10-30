@@ -25,6 +25,7 @@ import { slotRoutes } from './routes/slots';
 import { smsRoutes } from './routes/sms';
 import type { ErrorReporter } from './services/errorReporting';
 import type { PaymentProvider } from './services/payments';
+import { type AlertTransport, setOwnerAlerts } from './services/ownerAlerts';
 import { type PushTransport, setPushTransport } from './services/push';
 import { type RoutingTransport, setRoutingTransport } from './services/routing';
 import { localPhotoStorage, type PhotoStorage } from './services/photoStorage';
@@ -49,6 +50,7 @@ export function createApp(
     publicUrl,
     webOrigins = [],
     push = null,
+    ownerAlerts = null,
     routing = null,
     photos =defaultPhotoStorage(),
     photoSecret,
@@ -76,6 +78,8 @@ export function createApp(
     webOrigins?: readonly string[];
     /** Where push notifications go (the Expo push service in production, a fake in tests); null means none. */
     push?: PushTransport | null;
+    /** Where alerts for the owner go (Telegram in production, a fake in tests); null: only logged. */
+    ownerAlerts?: AlertTransport | null;
     /** Where driving times for the arrival estimate come from (Yandex in production, a fake in tests); null means the straight-line estimate only. */
     routing?: RoutingTransport | null;
     /** Where customer photos are kept (server disk or an S3-compatible bucket). */
@@ -87,6 +91,7 @@ export function createApp(
   } = {},
 ) {
   setPushTransport(db, push);
+  setOwnerAlerts(db, ownerAlerts, publicUrl);
   setRoutingTransport(db, routing);
   const app = new Hono<AppEnv>();
   // The SMS webhook secret and photo signatures (they open private photos) travel in the query string; keep them out of the log.

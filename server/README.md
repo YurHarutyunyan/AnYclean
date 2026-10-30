@@ -545,6 +545,22 @@ once from the ticket or from the delivery receipt checked every 15 minutes.
 
 Data lives in `data/havaqarar.db` and photos in `uploads/` (both git-ignored; `DB_FILE` and `UPLOAD_DIR` move them).
 
+## Owner alerts
+
+`services/ownerAlerts.ts` sends the owner a plain Telegram message (Bot API `sendMessage`, 10 s timeout, injectable
+transport like push and email: `createApp(db, { ownerAlerts })`) for: a submitted cleaner application, an order that
+needs a dispatcher (the search ran out of cleaners, or the cleaner cancelled), an opened dispute and a payout request.
+Messages hold a first name, a district and the last 3 numerals of a phone only, with a link built from `PUBLIC_URL`.
+Set up in `docs/owner-alerts.md`.
+
+| Variable | Meaning |
+| --- | --- |
+| `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID` | The bot and the chat. Both optional; without them an alert is one log line. |
+
+A failed send is logged without the token and never fails the request; over 20 messages a minute the rest is held back
+after one "too many alerts" message. The panel's applications list shows how long each has waited (since she
+submitted), oldest first, and marks those waiting more than 24 hours.
+
 ## Photos
 
 Photos are private. Each row of `order_photos` keeps a storage key (`<32 hex>.jpg`); the files are in a

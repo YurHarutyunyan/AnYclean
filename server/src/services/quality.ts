@@ -12,6 +12,7 @@ import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { reverseSettlement, settleOrder } from './ledger';
 import { addEvent, getRow, rateOrder } from './orders';
+import { alertDisputeOpened } from './ownerAlerts';
 import { notifyCleaner, notifyOrder } from './push';
 
 /** A rating that comes with the answer (the old rating card, combined with the confirmation). */
@@ -69,6 +70,7 @@ export function disputeOrder(db: DB, clientId: number, id: number, text: string,
     for (const key of photoKeys) insert.run(id, key);
     addEvent(db, id, 'done', { kind: 'disputed' });
   })();
+  alertDisputeOpened(db, id);
   if (cleanerId !== null) notifyCleaner(db, cleanerId, id, 'job_disputed');
 }
 

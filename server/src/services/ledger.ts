@@ -5,6 +5,7 @@
 import { MIN_PAYOUT, serviceFee } from '../../../shared/pricing';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
+import { alertPayoutRequested } from './ownerAlerts';
 import { notifyPayout } from './push';
 
 export const LEDGER_KINDS = ['card_credit', 'cash_fee', 'payout', 'payout_reversal', 'cash_handover', 'adjustment'] as const;
@@ -162,7 +163,7 @@ export function ownBalance(db: DB, cleanerId: number) {
  * finds the balance gone (and one open payout is also enforced by a unique index).
  */
 export function requestPayout(db: DB, cleanerId: number): { id: number; amount: number } {
-  return db.transaction(() => {
+  const request = db.transaction(() => {
     if (db.prepare("SELECT 1 FROM payouts WHERE cleaner_id = ? AND status = 'requested'").get(cleanerId)) {
       throw new HttpError(409, 'payout_pending');
     }
@@ -177,6 +178,8 @@ export function requestPayout(db: DB, cleanerId: number): { id: number; amount: 
     post(db, cleanerId, 'payout', -balance, `Payout #${id}`, { payoutId: id });
     return { id, amount: balance };
   })();
+  alertPayoutRequested(db, cleanerId, request.amount);
+  return request;
 }
 
 export type PayoutRow = {

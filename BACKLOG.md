@@ -181,7 +181,7 @@ until then Android uses the app icon.
 | F2 | Separate dispatcher logins instead of one shared password | security | done |
 | F3 | Search and filters (date, district, status, cleaner), today's schedule per cleaner | developer | done |
 | F4 | Cleaner earnings per period (for paying cleaners) | developer | done |
-| F5 | Cash collected by cleaners: record and reconcile | developer | done |
+| F5 | Cash collected by cleaners: record and reconcile (now: the cleaner keeps the cash, the fee is a minus on her balance and she pays in a negative balance, H15) | developer | done |
 
 **F1–F5 notes.** Panel pages: Orders (search and filters), Today, Refunds, Cash, Earnings, Cleaners, Dispatchers.
 Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` + `dispatcher_sessions` +
@@ -190,7 +190,7 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 1. Sign in as `admin` with `ADMIN_PASSWORD`, add a login per dispatcher under Dispatchers. Changing `ADMIN_PASSWORD`
    afterwards does not change the `admin` password (change it on the Dispatchers page, or remove `admin` once
    another login exists). A forgotten password: `dispatch.js set-password <login> <password>` (see DEPLOY.md).
-2. Set `CLEANER_SHARE_PERCENT` in `deploy/.env` if the cleaners' share is not 50%.
+2. (Replaced by H15: `CLEANER_SHARE_PERCENT` is gone, our fee is 15%.)
 3. "Mark refunded" only records the refund; the money is sent back in the payment provider's cabinet (A3).
 
 ## G. Security leftovers from the audit
@@ -219,7 +219,8 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | H7 | Her jobs in the app: confirm / can't come, On my way → Start → Finish with a timer, cash to collect | developer | done |
 | H8 | Pushes to cleaners (new job, moved, cancelled, taken off) and to applicants (approved, rejected) | developer | done |
 | H9 | Panel: Clients page (look up by phone, set a new password for someone who forgot it) | developer | done |
-| H10 | Pay cleaners by the timer (actual hours) instead of the order total; extra-hours approval by the client | developer | todo (owner: pay rule) |
+| H10 | Pay cleaners by the timer (actual hours) instead of the order total; extra-hours approval by the client. The pay rule is now: our fee 15% of the price, payout by request (H15); only the timer variant is open; the real bank split needs the payment provider (A3) | developer | todo (owner: timer rule) |
+| H15 | Service fee 15% on each confirmed order, cleaner ledger (card credit, cash fee), balance and payout requests (cleaner API, panel Payouts page, manual adjustments, cash handover), stats split into fees and shares | developer | done |
 | H11 | Automatic dispatch: offer a new order to the nearest free cleaner (home pin), one at a time, 3 → 25 km | developer | done |
 | H12 | Cleaner's home pin ("where you start from"), needed to apply | developer | done |
 | H13 | Order form: "Use my current location"; the map also finds the town (saved on the order) | developer | done |

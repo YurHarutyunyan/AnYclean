@@ -1,6 +1,7 @@
 // Numbers for the dispatcher panel's Stats page: orders created in a window of Yerevan days, counted from the
 // orders and order_events tables. Orders are counted by when they were created.
 import { addDays, yerevanDateKey } from '../../../shared/booking';
+import { SERVICE_FEE } from '../../../shared/pricing';
 import type { DB } from '../db';
 import { dayStartISO } from './orders';
 
@@ -33,6 +34,9 @@ export type Stats = {
   disputes: { opened: number; upheld: number };
   payments: { cash: number; card: number };
   revenue: number;
+  /** Of the revenue: our service fees, and what is left for the cleaners. */
+  platformFees: number;
+  cleanerShares: number;
   refunds: { due: number; done: number };
   cleaners: { active: number; onDuty: number };
   topCleaners: TopCleaner[];
@@ -102,6 +106,15 @@ export function computeStats(db: DB, now: Date, days: number): Stats {
     db.prepare(`SELECT COALESCE(SUM(total), 0) AS n FROM orders WHERE ${inWindow} AND status = 'done'`).get(...win) as Count
   ).n;
 
+  const fees = (
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(COALESCE(fee_amount, (total * ${Math.round(SERVICE_FEE * 100)} + 50) / 100)), 0) AS n
+         FROM orders WHERE ${inWindow} AND status = 'done'`,
+      )
+      .get(...win) as Count
+  ).n;
+
   const cleanerCounts = db
     .prepare('SELECT COUNT(*) AS active, COALESCE(SUM(on_duty), 0) AS onDuty FROM cleaners WHERE active = 1')
     .get() as { active: number; onDuty: number };
@@ -133,6 +146,8 @@ export function computeStats(db: DB, now: Date, days: number): Stats {
     disputes,
     payments: { cash: count("payment_method = 'cash'"), card: count("payment_method = 'card'") },
     revenue,
+    platformFees: fees,
+    cleanerShares: revenue - fees,
     refunds: { due: count("payment_status = 'refund_due'"), done: count("payment_status = 'refunded'") },
     cleaners: cleanerCounts,
     topCleaners,

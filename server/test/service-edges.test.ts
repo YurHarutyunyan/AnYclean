@@ -11,7 +11,6 @@ import {
   addCleaner,
   assignCleaner,
   createOrder,
-  markCashReceived,
   markRefunded,
   setCleanerActive,
   setConfirmation,
@@ -19,8 +18,11 @@ import {
   updateCleaner,
   type WeekSchedule,
 } from '../src/services/orders';
+import { cashOwed, recentHandovers, recordCashHandover } from '../src/services/ledger';
+import { confirmOrder } from '../src/services/quality';
+import { serviceFee } from '../../shared/pricing';
 import { checkReceipts, RECEIPT_BATCH, RECEIPT_DELAY_MS, type PushTransport } from '../src/services/push';
-import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../src/services/reports';
+import { daySchedule, earnings, recentCashReceipts, refunds } from '../src/services/reports';
 import { handleReply, reminderText, sendReminders, type CleanerNotifier } from '../src/services/reminders';
 import {
   assertSlotAvailable,
@@ -107,13 +109,13 @@ describe('earnings: Yerevan day boundaries', () => {
     done(order('2026-11-01T00:00:00'), m);
     done(order('2026-10-01T00:00:00'), m); // 20:00Z on 30 Sep
 
-    assert.equal(earnings(db, '2026-10-01', '2026-10-31', 50)[0].jobs, 2);
-    assert.equal(earnings(db, '2026-11-01', '2026-11-30', 50)[0].jobs, 1);
-    assert.equal(earnings(db, '2026-10-31', '2026-10-31', 50)[0].jobs, 1);
-    assert.deepEqual(earnings(db, '2026-09-01', '2026-09-30', 50), []);
+    assert.equal(earnings(db, '2026-10-01', '2026-10-31')[0].jobs, 2);
+    assert.equal(earnings(db, '2026-11-01', '2026-11-30')[0].jobs, 1);
+    assert.equal(earnings(db, '2026-10-31', '2026-10-31')[0].jobs, 1);
+    assert.deepEqual(earnings(db, '2026-09-01', '2026-09-30'), []);
   });
 
-  it('rounds each cleaner\'s share to whole dram and ignores jobs that are not done', () => {
+  it('splits the fee from each cleaner\'s net in whole dram and ignores jobs that are not done', () => {
     const m = cleaner('Mariam', [], {}, '+37491000002');
     const l = cleaner('Lusine', [], {}, '+37491000003');
     done(order('2026-10-12T10:00:00'), m);
@@ -123,23 +125,22 @@ describe('earnings: Yerevan day boundaries', () => {
     assignCleaner(db, open, l);
     order('2026-10-16T10:00:00'); // searching
 
-    const rows = earnings(db, '2026-10-01', '2026-10-31', 33.33);
+    const rows = earnings(db, '2026-10-01', '2026-10-31');
     const total = (n: number) => n * PRICE;
     assert.deepEqual(
-      rows.map((r) => [r.name, r.jobs, r.total, r.share]),
+      rows.map((r) => [r.name, r.jobs, r.total, r.fee, r.share]),
       [
-        ['Lusine', 1, total(1), Math.round((total(1) * 33.33) / 100)],
-        ['Mariam', 2, total(2), Math.round((total(2) * 33.33) / 100)],
+        ['Lusine', 1, total(1), serviceFee(total(1)), total(1) - serviceFee(total(1))],
+        ['Mariam', 2, total(2), 2 * serviceFee(total(1)), total(2) - 2 * serviceFee(total(1))],
       ],
     );
-    assert.deepEqual(earnings(db, '2026-10-01', '2026-10-31', 0).map((r) => r.share), [0, 0]);
   });
 
   it('uses the creation time for "as soon as possible" jobs', () => {
     const m = cleaner();
     done(order(null), m); // created 1 Oct 09:00
-    assert.equal(earnings(db, '2026-10-01', '2026-10-01', 50)[0].jobs, 1);
-    assert.deepEqual(earnings(db, '2026-10-02', '2026-10-31', 50), []);
+    assert.equal(earnings(db, '2026-10-01', '2026-10-01')[0].jobs, 1);
+    assert.deepEqual(earnings(db, '2026-10-02', '2026-10-31'), []);
   });
 });
 
@@ -224,42 +225,34 @@ describe('refunds and cash receipts', () => {
     assert.throws(() => markRefunded(db, cash, 1), (e) => e instanceof HttpError && e.code === 'not_refund_due');
   });
 
-  it('lists cash handed over newest first with who took it, within the limit', () => {
+  it('lists the old per-order cash receipts newest first with who took them, within the limit', () => {
     const m = cleaner();
     const ids = [order('2026-11-02T10:00:00'), order('2026-11-03T10:00:00'), order('2026-11-04T10:00:00')];
-    ids.forEach((id) => done(id, m));
     ids.forEach((id, i) => {
-      markCashReceived(db, id, 1);
-      db.prepare('UPDATE orders SET cash_received_at = ? WHERE id = ?').run(`2026-11-10T0${i}:00:00.000Z`, id);
+      done(id, m);
+      db.prepare('UPDATE orders SET cash_received_by = 1, cash_received_at = ? WHERE id = ?').run(`2026-11-10T0${i}:00:00.000Z`, id);
     });
     const receipts = recentCashReceipts(db, 2);
     assert.deepEqual(receipts.map((r) => r.id), [ids[2], ids[1]]);
     assert.equal(receipts[0].receivedBy, 'lilit');
     assert.equal(receipts[0].cleanerName, 'Mariam');
-    assert.deepEqual(cashHeld(db), []);
   });
 
-  it('refuses cash for card orders, orders not done, and a second receipt', () => {
-    const m = cleaner();
-    const card = order('2026-11-02T10:00:00', { paymentMethod: 'card' });
-    db.prepare("UPDATE orders SET payment_status = 'paid', payment_id = 'p' WHERE id = ?").run(card);
-    done(card, m);
-    const open = order('2026-11-03T10:00:00');
-    assignCleaner(db, open, m);
-    const cash = done(order('2026-11-04T10:00:00'), m);
-    const code = (id: number) => () => markCashReceived(db, id, 1);
-    for (const id of [card, open]) assert.throws(code(id), (e) => e instanceof HttpError && e.code === 'cash_not_due');
-    markCashReceived(db, cash, 1);
-    assert.throws(code(cash), (e) => e instanceof HttpError && e.code === 'cash_not_due');
-  });
-
-  it('shows the most money held first', () => {
+  it('lists the cleaners who owe us, the biggest debt first, and handovers newest first', () => {
     const small = cleaner('Small', [], {}, '+37491000004');
     const big = cleaner('Big', [], {}, '+37491000005');
-    done(order('2026-11-02T10:00:00'), small);
-    done(order('2026-11-03T10:00:00'), big);
-    done(order('2026-11-04T10:00:00'), big);
-    assert.deepEqual(cashHeld(db).map((c) => [c.name, c.total]), [['Big', 2 * PRICE], ['Small', PRICE]]);
+    const ids = [[order('2026-11-02T10:00:00'), small], [order('2026-11-03T10:00:00'), big], [order('2026-11-04T10:00:00'), big]] as const;
+    for (const [id, c] of ids) {
+      done(id, c);
+      db.prepare("UPDATE orders SET client_confirmation = 'pending' WHERE id = ?").run(id);
+      confirmOrder(db, (db.prepare('SELECT client_id FROM orders WHERE id = ?').get(id) as { client_id: number }).client_id, id);
+    }
+    const fee = serviceFee((db.prepare('SELECT total FROM orders WHERE id = ?').get(ids[0][0]) as { total: number }).total);
+    assert.deepEqual(cashOwed(db).map((c) => [c.name, c.owed]), [['Big', 2 * fee], ['Small', fee]]);
+    recordCashHandover(db, small, fee, 1);
+    recordCashHandover(db, big, 100, 1);
+    assert.deepEqual(cashOwed(db).map((c) => [c.name, c.owed]), [['Big', 2 * fee - 100]]);
+    assert.deepEqual(recentHandovers(db).map((h) => [h.cleanerName, h.amount, h.by]), [['Big', 100, 'lilit'], ['Small', fee, 'lilit']]);
   });
 });
 

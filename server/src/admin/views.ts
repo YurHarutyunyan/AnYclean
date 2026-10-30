@@ -5,7 +5,7 @@ import type { HtmlEscapedString } from 'hono/utils/html';
 import { addDays } from '../../../shared/booking';
 import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
 import type { PhotoGuide } from '../../../shared/guided';
-import { formatAMD } from '../../../shared/pricing';
+import { formatAMD, MIN_PAYOUT, SERVICE_FEE, serviceFee } from '../../../shared/pricing';
 import type { PromoOrder, PromoRow } from '../services/promo';
 import { STATS_WINDOWS, type Stats } from '../services/stats';
 import { FREE_CANCEL_HOURS } from '../../../shared/policy';
@@ -35,9 +35,9 @@ import type {
   OrderFilters,
   WeekSchedule,
 } from '../services/orders';
+import { type Handover, type LedgerEntry, maskIban, type Owing, type PayoutRow } from '../services/ledger';
 import type { DisputeRow } from '../services/quality';
 import type {
-  CashHeld,
   CashReceipt,
   CleanerDay,
   CleanerEarnings,
@@ -90,7 +90,7 @@ const dayTitle = (dateKey: string) => dayFormat.format(new Date(`${dateKey}T12:0
  * A one-click money action, asking first; `from` says which page to come back to.
  * The question goes into inline JavaScript, so it is built only from numbers (never names).
  */
-const moneyButton = (orderId: number, path: 'refunded' | 'cash', label: string, question: string, from: string) =>
+const moneyButton = (orderId: number, path: 'refunded', label: string, question: string, from: string) =>
   html`<form class="inline" method="post" action="/admin/orders/${orderId}/${path}" onsubmit="return confirm('${question}')">
     <input type="hidden" name="from" value="${from}" /><button class="secondary">${label}</button>
   </form>`;
@@ -98,26 +98,20 @@ const moneyButton = (orderId: number, path: 'refunded' | 'cash', label: string, 
 const refundButton = (orderId: number, total: number, from = '') =>
   moneyButton(orderId, 'refunded', 'Mark refunded', `Refunded ${formatAMD(total)} for order #${orderId}?`, from);
 
-const cashButton = (orderId: number, total: number, from = '') =>
-  moneyButton(
-    orderId,
-    'cash',
-    'Cash received from cleaner',
-    `Received ${formatAMD(total)} cash for order #${orderId} from the cleaner?`,
-    from,
-  );
-
 const paymentBlock = (o: DispatchOrder) => {
   if (o.paymentMethod === 'cash') {
     if (o.status !== 'done' || !o.cleaner) return 'Cash to the cleaner';
-    return o.cashReceivedAt
-      ? html`Cash to the cleaner
-          <div class="ok">
-            Received from ${o.cleaner.name} ${when(o.cashReceivedAt)}${o.cashReceivedBy ? ` by ${o.cashReceivedBy}` : ''}
-          </div>`
-      : html`Cash to the cleaner
-          <div class="busy">${o.cleaner.name} still holds ${formatAMD(o.total)}</div>
-          <div style="margin-top:6px">${cashButton(o.id, o.total)}</div>`;
+    // Orders from before the fee model: the cleaner handed the whole cash over (kept readable).
+    if (o.cashReceivedAt) {
+      return html`Cash to the cleaner
+        <div class="ok">
+          Received from ${o.cleaner.name} ${when(o.cashReceivedAt)}${o.cashReceivedBy ? ` by ${o.cashReceivedBy}` : ''}
+        </div>`;
+    }
+    return html`Cash to the cleaner
+      <div class="muted">
+        She keeps the cash; our ${formatAMD(serviceFee(o.total))} fee is taken off her balance when the client confirms.
+      </div>`;
   }
   if (o.paymentStatus === 'refund_due') {
     return html`<b class="busy">Paid by card: refund needed</b>
@@ -268,6 +262,7 @@ header form button { padding:0; border:0; background:none; color:var(--accent); 
 
 /** The nav's count of open disputes: the route fills it in after rendering (see withDisputeBadge in routes.ts). */
 export const DISPUTES_BADGE = '<!--disputes-badge-->';
+export const PAYOUTS_BADGE = '<!--payouts-badge-->';
 
 export function layout(title: string, body: Html, flash?: string, { nav = true } = {}): Html {
   return html`<!doctype html>
@@ -287,6 +282,7 @@ export function layout(title: string, body: Html, flash?: string, { nav = true }
                   <a href="/admin/today">Today</a>
                   <a href="/admin/disputes">Disputes${raw(DISPUTES_BADGE)}</a>
                   <a href="/admin/refunds">Refunds</a>
+                  <a href="/admin/payouts">Payouts${raw(PAYOUTS_BADGE)}</a>
                   <a href="/admin/cash">Cash</a>
                   <a href="/admin/earnings">Earnings</a>
                   <a href="/admin/stats">Stats</a>
@@ -982,7 +978,7 @@ export function cleanersPage(
   );
 }
 
-export function cleanerPage(c: CleanerProfile, reliability: Reliability, flash?: string): Html {
+export function cleanerPage(c: CleanerProfile, reliability: Reliability, money: CleanerMoney, flash?: string): Html {
   const hourOptions = (selected: number | undefined) =>
     Array.from(
       { length: 25 },
@@ -1005,6 +1001,7 @@ export function cleanerPage(c: CleanerProfile, reliability: Reliability, flash?:
           : ''
       }
       ${c.userId !== null ? html`<p class="muted">Uses the app: she sets her free time and areas there (area changes here show there too).</p>` : ''}
+      ${moneyCard(c.id, money)}
       <p class="muted">${reliabilityBreakdown(c, reliability)}</p>
       ${c.home ? html`<p>Home: ${c.home.address || 'pin only'} · ${mapLink(c.home.location)}</p>` : ''}
       <form method="post" action="/admin/cleaners/${c.id}">
@@ -1185,42 +1182,63 @@ export function refundsPage(r: { due: RefundRow[]; done: RefundRow[] }, flash?: 
   );
 }
 
-export function cashPage(held: CashHeld[], recent: CashReceipt[], flash?: string): Html {
-  const total = held.reduce((sum, c) => sum + c.total, 0);
+/** A signed dram amount for the ledger: +1 000 ֏ in green, -1 000 ֏ in red. */
+const signed = (n: number) =>
+  n < 0 ? html`<span class="busy">-${formatAMD(-n)}</span>` : html`<span class="ok">+${formatAMD(n)}</span>`;
+
+export function cashPage(owing: Owing[], handovers: Handover[], legacy: CashReceipt[], flash?: string): Html {
+  const total = owing.reduce((sum, c) => sum + c.owed, 0);
   return layout(
     'Cash',
-    html`<h1>Cash held by cleaners</h1>
-      <p class="muted">Done cash orders whose money the cleaner hasn't handed over yet. Press the button when you get it.</p>
+    html`<h1>Cash owed by cleaners</h1>
+      <p class="muted">
+        A cleaner keeps the cash she is paid; our ${Math.round(SERVICE_FEE * 100)}% fee is taken off her balance. When her
+        balance is negative she owes us that much: record what she pays in. Fees are also covered by her card orders
+        (a payout is only possible with a positive balance).
+      </p>
       ${
-        held.length === 0
-          ? html`<p class="ok">Nobody is holding cash.</p>`
+        owing.length === 0
+          ? html`<p class="ok">Nobody owes us.</p>`
           : html`<p><b>${formatAMD(total)}</b> in total.</p>
-              ${held.map(
+              ${owing.map(
                 (c) =>
                   html`<div class="card">
                     <h2 style="margin-top:0; display:flex; justify-content:space-between; gap:10px">
                       <span
-                        >${c.name}
+                        ><a href="/admin/cleaners/${c.id}">${c.name}</a>
                         <span class="muted" style="font-weight:400">· <a href="tel:${c.phone}">${c.phone}</a></span></span
                       >
-                      <span>${formatAMD(c.total)}</span>
+                      <span class="busy">-${formatAMD(c.owed)}</span>
                     </h2>
-                    ${c.jobs.map(
-                      (j) =>
-                        html`<div class="option">
-                          <div>
-                            <a href="/admin/orders/${j.id}">#${j.id}</a> ${when(j.scheduledAt ?? j.createdAt)}
-                            <span class="muted">· ${j.address}</span>
-                          </div>
-                          <div class="stack"><b>${formatAMD(j.total)}</b> ${cashButton(j.id, j.total, 'cash')}</div>
-                        </div>`,
-                    )}
+                    ${handoverForm(c.id, c.owed, 'cash')}
                   </div>`,
               )}`
       }
       ${
-        recent.length
-          ? html`<h2>Last received</h2>
+        handovers.length
+          ? html`<h2>Last handovers</h2>
+              <table>
+                <tr>
+                  <th>Cleaner</th>
+                  <th>Received</th>
+                  <th class="num">Amount</th>
+                </tr>
+                ${handovers.map(
+                  (r) =>
+                    html`<tr>
+                      <td>${r.cleanerName}</td>
+                      <td>
+                        ${when(r.at)}${r.by ? html` <span class="muted">by ${r.by}</span>` : ''}${r.note ? html` <span class="muted">· ${r.note}</span>` : ''}
+                      </td>
+                      <td class="num">${formatAMD(r.amount)}</td>
+                    </tr>`,
+                )}
+              </table>`
+          : ''
+      }
+      ${
+        legacy.length
+          ? html`<h2>Earlier records (the old rule: the cleaner handed over each order's cash)</h2>
               <table>
                 <tr>
                   <th>#</th>
@@ -1228,7 +1246,7 @@ export function cashPage(held: CashHeld[], recent: CashReceipt[], flash?: string
                   <th>Received</th>
                   <th class="num">Amount</th>
                 </tr>
-                ${recent.map(
+                ${legacy.map(
                   (r) =>
                     html`<tr>
                       <td><a href="/admin/orders/${r.id}">${r.id}</a></td>
@@ -1237,6 +1255,125 @@ export function cashPage(held: CashHeld[], recent: CashReceipt[], flash?: string
                         ${when(r.receivedAt)}${r.receivedBy ? html` <span class="muted">by ${r.receivedBy}</span>` : ''}
                       </td>
                       <td class="num">${formatAMD(r.total)}</td>
+                    </tr>`,
+                )}
+              </table>`
+          : ''
+      }`,
+    flash,
+  );
+}
+
+/** "Record cash handover": what a cleaner pays in; `from` brings the dispatcher back to the cash page. */
+const handoverForm = (cleanerId: number, amount: number | '', from = '') =>
+  html`<form class="stack" method="post" action="/admin/cleaners/${cleanerId}/handover">
+    <input type="hidden" name="from" value="${from}" />
+    <input name="amount" type="number" min="1" step="1" value="${amount}" placeholder="Amount, ֏" required style="width:140px" />
+    <input name="note" placeholder="Note (optional)" maxlength="300" />
+    <button class="secondary">Record cash handover</button>
+  </form>`;
+
+/** The ledger card on the cleaner's page: balance, pending, entries and the two manual forms. */
+export type CleanerMoney = { balance: number; pending: number; entries: LedgerEntry[] };
+
+const KIND_LABELS: Record<LedgerEntry['kind'], string> = {
+  card_credit: 'Card order',
+  cash_fee: 'Cash order fee',
+  payout: 'Payout',
+  payout_reversal: 'Payout rejected',
+  cash_handover: 'Cash handover',
+  adjustment: 'Adjustment',
+};
+
+function moneyCard(cleanerId: number, m: CleanerMoney): Html {
+  return html`<div class="card">
+    <h2 style="margin-top:0">Money</h2>
+    <p>
+      Balance: <b class="${m.balance < 0 ? 'busy' : ''}">${m.balance < 0 ? '-' : ''}${formatAMD(Math.abs(m.balance))}</b>
+      ${m.balance < 0 ? html`<span class="busy">(she owes us)</span>` : ''}
+      <span class="muted">· waiting for the client's confirmation: ${m.pending < 0 ? '-' : ''}${formatAMD(Math.abs(m.pending))}</span>
+    </p>
+    ${
+      m.entries.length
+        ? html`<table>
+            <tr><th>When</th><th>What</th><th class="num">Amount</th></tr>
+            ${m.entries.map(
+              (e) =>
+                html`<tr>
+                  <td>${when(e.at)}</td>
+                  <td>
+                    ${KIND_LABELS[e.kind]}${e.orderId ? html` <a href="/admin/orders/${e.orderId}">#${e.orderId}</a>` : ''}
+                    ${e.price !== null && e.fee !== null ? html`<span class="muted">· price ${formatAMD(e.price)}, fee ${formatAMD(e.fee)}, her share ${formatAMD(e.share ?? 0)}</span>` : ''}
+                    ${e.note ? html`<span class="muted">· ${e.note}</span>` : ''}${e.by ? html` <span class="muted">· ${e.by}</span>` : ''}
+                  </td>
+                  <td class="num">${signed(e.amount)}</td>
+                </tr>`,
+            )}
+          </table>`
+        : html`<p class="muted">No entries yet.</p>`
+    }
+    <h3>Add manual adjustment</h3>
+    <form class="stack" method="post" action="/admin/cleaners/${cleanerId}/adjustment">
+      <input name="amount" type="number" step="1" placeholder="Amount, + or -" required style="width:140px" />
+      <input name="note" placeholder="Why (required)" maxlength="300" required />
+      <button class="secondary">Add adjustment</button>
+    </form>
+    <h3>Cash handover</h3>
+    ${handoverForm(cleanerId, m.balance < 0 ? -m.balance : '')}
+  </div>`;
+}
+
+/** Payout requests: pay (with the transfer's reference) or reject (with a reason). The full IBAN is shown here only. */
+export function payoutsPage({ open, done }: { open: PayoutRow[]; done: PayoutRow[] }, flash?: string): Html {
+  const resolveForm = (p: PayoutRow, outcome: 'paid' | 'rejected') =>
+    html`<form class="stack" method="post" action="/admin/payouts/${p.id}/${outcome}">
+      <input name="text" placeholder="${outcome === 'paid' ? 'Bank reference' : 'Reason'}" maxlength="300" required />
+      <button class="secondary">${outcome === 'paid' ? 'Mark paid' : 'Reject'}</button>
+    </form>`;
+  return layout(
+    'Payouts',
+    html`<h1>Payouts</h1>
+      <p class="muted">
+        Cleaners ask to withdraw their balance (at least ${formatAMD(MIN_PAYOUT)}). Send the transfer from the bank, then
+        mark it paid with the reference. Rejecting puts the money back on her balance.
+      </p>
+      ${
+        open.length === 0
+          ? html`<p class="ok">No requests waiting.</p>`
+          : open.map(
+              (p) =>
+                html`<div class="card">
+                  <h2 style="margin-top:0; display:flex; justify-content:space-between; gap:10px">
+                    <span
+                      ><a href="/admin/cleaners/${p.cleanerId}">${p.cleanerName}</a>
+                      <span class="muted" style="font-weight:400">· <a href="tel:${p.cleanerPhone}">${p.cleanerPhone}</a></span></span
+                    >
+                    <span>${formatAMD(p.amount)}</span>
+                  </h2>
+                  <p>
+                    Requested ${when(p.requestedAt)} · account <code>${p.iban}</code>
+                    <span class="muted">(${maskIban(p.iban)})</span>
+                  </p>
+                  <div class="stack">${resolveForm(p, 'paid')} ${resolveForm(p, 'rejected')}</div>
+                </div>`,
+            )
+      }
+      ${
+        done.length
+          ? html`<h2>Recent</h2>
+              <table>
+                <tr><th>Cleaner</th><th>Requested</th><th>Result</th><th class="num">Amount</th></tr>
+                ${done.map(
+                  (p) =>
+                    html`<tr>
+                      <td><a href="/admin/cleaners/${p.cleanerId}">${p.cleanerName}</a></td>
+                      <td>${when(p.requestedAt)}</td>
+                      <td>
+                        ${p.status === 'paid' ? html`<span class="ok">Paid</span>` : html`<span class="busy">Rejected</span>`}
+                        ${p.resolvedAt ? when(p.resolvedAt) : ''}${p.resolvedBy ? html` <span class="muted">by ${p.resolvedBy}</span>` : ''}
+                        <span class="muted">· ${p.status === 'paid' ? p.reference : p.rejectReason}</span>
+                      </td>
+                      <td class="num">${formatAMD(p.amount)}</td>
                     </tr>`,
                 )}
               </table>`
@@ -1278,10 +1415,9 @@ export function earningsPage(
   from: string,
   to: string,
   rows: CleanerEarnings[],
-  sharePercent: number,
   flash?: string,
 ): Html {
-  const sum = (k: 'jobs' | 'total' | 'share') => rows.reduce((s, r) => s + r[k], 0);
+  const sum = (k: 'jobs' | 'total' | 'fee' | 'share') => rows.reduce((s, r) => s + r[k], 0);
   const sumPart = (p: 'waiting' | 'disputed', k: 'jobs' | 'share') => rows.reduce((s, r) => s + r[p][k], 0);
   const part = (p: EarningsPart) => (p.jobs ? html`${p.jobs} · ${formatAMD(p.share)}` : html`<span class="muted">–</span>`);
   return layout(
@@ -1294,8 +1430,8 @@ export function earningsPage(
       </form>
       <p class="muted">
         Done jobs by the day of the job, ${dayTitle(from)} to ${dayTitle(to)}. Only jobs the client confirmed count;
-        jobs still waiting for the client (up to ${CONFIRMATION_HOURS} h) and disputed ones are shown apart. The
-        cleaner's share is ${sharePercent}% of the order total.
+        jobs still waiting for the client (up to ${CONFIRMATION_HOURS} h) and disputed ones are shown apart. Gross is the
+        orders' total; our fee is ${Math.round(SERVICE_FEE * 100)}% of it and the rest is the cleaner's net.
       </p>
       ${
         rows.length === 0
@@ -1304,8 +1440,9 @@ export function earningsPage(
               <tr>
                 <th>Cleaner</th>
                 <th class="num">Confirmed jobs</th>
-                <th class="num">Orders total</th>
-                <th class="num">Cleaner's share (${sharePercent}%)</th>
+                <th class="num">Gross</th>
+                <th class="num">Our fee (${Math.round(SERVICE_FEE * 100)}%)</th>
+                <th class="num">Cleaner's net</th>
                 <th class="num">Waiting for the client (jobs · share)</th>
                 <th class="num">Disputed (jobs · share)</th>
               </tr>
@@ -1315,6 +1452,7 @@ export function earningsPage(
                     <td><a href="/admin?cleaner=${r.id}&status=done&from=${from}&to=${to}">${r.name}</a></td>
                     <td class="num">${r.jobs}</td>
                     <td class="num">${formatAMD(r.total)}</td>
+                    <td class="num">${formatAMD(r.fee)}</td>
                     <td class="num">${formatAMD(r.share)}</td>
                     <td class="num">${part(r.waiting)}</td>
                     <td class="num">${part(r.disputed)}</td>
@@ -1324,6 +1462,7 @@ export function earningsPage(
                 <td>All cleaners</td>
                 <td class="num">${sum('jobs')}</td>
                 <td class="num">${formatAMD(sum('total'))}</td>
+                <td class="num">${formatAMD(sum('fee'))}</td>
                 <td class="num">${formatAMD(sum('share'))}</td>
                 <td class="num">${sumPart('waiting', 'jobs')} · ${formatAMD(sumPart('waiting', 'share'))}</td>
                 <td class="num">${sumPart('disputed', 'jobs')} · ${formatAMD(sumPart('disputed', 'share'))}</td>
@@ -1474,6 +1613,8 @@ export function statsPage(s: Stats): Html {
         ${row('Completed', s.completed)}
         ${row('Cancelled', html`${s.cancelled}${s.cancelRate === null ? '' : html` (${s.cancelRate}%)`}`)}
         ${row('Revenue of completed orders', formatAMD(s.revenue))}
+        ${row('  of which platform fees', formatAMD(s.platformFees))}
+        ${row('  of which cleaner shares', formatAMD(s.cleanerShares))}
         ${row('Paid in cash / by card', html`${s.payments.cash} / ${s.payments.card}`)}
         ${row('Refunds due / done', html`${s.refunds.due} / ${s.refunds.done}`)}
         ${row('Average client rating', s.averageRating === null ? '–' : html`${s.averageRating} (${s.ratings} rated)`)}

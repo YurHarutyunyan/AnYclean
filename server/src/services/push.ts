@@ -113,7 +113,7 @@ export function expoTransport({
 // ---- Texts ----
 
 /** `date` and `time` are the order's start in Yerevan (DD.MM.YYYY and HH:MM), empty for "as soon as possible". */
-type TextArgs = { id: number; cleaner: string | null; refund: boolean; date: string; time: string };
+type TextArgs = { id: number; cleaner: string | null; refund: boolean; date: string; time: string; amount?: number };
 type Text = { title: string; body: (a: TextArgs) => string };
 
 const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
@@ -302,6 +302,8 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
   },
 };
 
+const dram = (n?: number) => `${(n ?? 0).toLocaleString('en-US').replace(/,/g, ' ')} ֏`;
+
 /** What a cleaner using the app hears: about her jobs, and the decision on her application. */
 export type StaffEvent =
   | 'job_offer'
@@ -313,7 +315,9 @@ export type StaffEvent =
   | 'job_confirmed'
   | 'job_disputed'
   | 'application_approved'
-  | 'application_rejected';
+  | 'application_rejected'
+  | 'payout_paid'
+  | 'payout_rejected';
 
 const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
   hy: {
@@ -345,6 +349,8 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: () => 'Ձեր հայտը հաստատված է։ Ավելացրեք ձեր ազատ ժամերը, և մենք աշխատանք կուղարկենք։',
     },
     application_rejected: { title: 'Ձեր հայտի մասին', body: () => 'Այս անգամ չենք կարող ընդունել ձեր հայտը։' },
+    payout_paid: { title: 'Վճարումը կատարված է', body: (a) => `${dram(a.amount)} գումարը փոխանցվել է ձեր հաշվեհամարին։` },
+    payout_rejected: { title: 'Վճարման հայտը մերժված է', body: (a) => `${dram(a.amount)} գումարը վերադարձվել է ձեր մնացորդին։ Զանգահարեք մեզ։` },
   },
   ru: {
     job_offer_preferred: {
@@ -375,6 +381,8 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: () => 'Ваша заявка одобрена. Добавьте своё свободное время, и мы будем присылать вам работу.',
     },
     application_rejected: { title: 'О вашей заявке', body: () => 'К сожалению, сейчас мы не можем принять вашу заявку.' },
+    payout_paid: { title: 'Выплата отправлена', body: (a) => `${dram(a.amount)} переведено на ваш счёт.` },
+    payout_rejected: { title: 'Выплата отклонена', body: (a) => `${dram(a.amount)} вернулись на ваш баланс. Позвоните нам.` },
   },
   en: {
     job_offer_preferred: {
@@ -405,6 +413,8 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: () => 'Your application is approved. Add your free time and we will send you jobs.',
     },
     application_rejected: { title: 'About your application', body: () => "We can't take your application this time." },
+    payout_paid: { title: 'Payout sent', body: (a) => `${dram(a.amount)} was transferred to your account.` },
+    payout_rejected: { title: 'Payout rejected', body: (a) => `${dram(a.amount)} is back in your balance. Please call us.` },
   },
 };
 
@@ -581,6 +591,21 @@ export function notifyApplicant(db: DB, cleanerId: number, event: 'application_a
       | undefined;
     if (!row?.user_id) return;
     const args = { id: 0, cleaner: null, refund: false, date: '', time: '' };
+    sendToUser(db, row.user_id, staffText(event, args), { url: '/cleaner' });
+  } catch (err) {
+    console.error('Push failed', err);
+  }
+}
+
+/** Tells a cleaner who uses the app that her payout request was paid or rejected. Never throws. */
+export function notifyPayout(db: DB, cleanerId: number, event: 'payout_paid' | 'payout_rejected', amount: number) {
+  if (!transports.get(db)) return;
+  try {
+    const row = db.prepare('SELECT user_id FROM cleaners WHERE id = ?').get(cleanerId) as
+      | { user_id: number | null }
+      | undefined;
+    if (!row?.user_id) return;
+    const args = { id: 0, cleaner: null, refund: false, date: '', time: '', amount };
     sendToUser(db, row.user_id, staffText(event, args), { url: '/cleaner' });
   } catch (err) {
     console.error('Push failed', err);

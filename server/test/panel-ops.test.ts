@@ -18,8 +18,8 @@ import {
   searchOrders,
   setStatus,
 } from '../src/services/orders';
-import { cashHeld, daySchedule, earnings } from '../src/services/reports';
-import { parseSharePercent } from '../src/startup';
+import { balanceOf, cashOwed, settleOrder } from '../src/services/ledger';
+import { daySchedule, earnings } from '../src/services/reports';
 import { BASE, panel, signedIn, signIn } from './panel';
 
 let db: DB;
@@ -351,7 +351,7 @@ describe('panel: search and filters', () => {
 
 describe('panel: earnings', () => {
   it("counts each cleaner's done jobs in the period with totals and the share", async () => {
-    app = createApp(db, { adminPassword: 'pw', cleanerSharePercent: 40 });
+    app = createApp(db, { adminPassword: 'pw' });
     const clientId = addClient();
     const mariam = addCleaner(db, 'Mariam', '+37491000002');
     const lusine = addCleaner(db, 'Lusine', '+37491000003');
@@ -365,69 +365,44 @@ describe('panel: earnings', () => {
     db.prepare("UPDATE orders SET scheduled_at = '2026-10-10T06:00:00.000Z' WHERE id = ?").run(assigned);
 
     const total = (db.prepare('SELECT total FROM orders WHERE id = ?').get(m1) as { total: number }).total;
-    const rows = earnings(db, '2026-10-01', '2026-10-31', 40);
-    const none = { jobs: 0, total: 0, share: 0 };
+    const fee = (t: number) => Math.round(t * 0.15);
+    const rows = earnings(db, '2026-10-01', '2026-10-31');
+    const none = { jobs: 0, total: 0, fee: 0, share: 0 };
     assert.deepEqual(rows, [
-      { id: lusine, name: 'Lusine', jobs: 1, total, share: Math.round(total * 0.4), waiting: none, disputed: none },
-      { id: mariam, name: 'Mariam', jobs: 2, total: 2 * total, share: Math.round(2 * total * 0.4), waiting: none, disputed: none },
+      { id: lusine, name: 'Lusine', jobs: 1, total, fee: fee(total), share: total - fee(total), waiting: none, disputed: none },
+      { id: mariam, name: 'Mariam', jobs: 2, total: 2 * total, fee: 2 * fee(total), share: 2 * total - 2 * fee(total), waiting: none, disputed: none },
     ]);
 
     const client = await signedIn(app);
     const page = await (await client.get('/admin/earnings?from=2026-10-01&to=2026-10-31')).text();
-    assert.match(page, /Cleaner&#39;s share \(40%\)|Cleaner's share \(40%\)/);
+    assert.match(page, /Our fee \(15%\)/);
     assert.match(page, /Mariam/);
     assert.match(await (await client.get('/admin/earnings?from=2026-10-31&to=2026-10-01')).text(), /start date/);
   });
 
-  it('reads CLEANER_SHARE_PERCENT, 50 by default', () => {
-    assert.equal(parseSharePercent(undefined), 50);
-    assert.equal(parseSharePercent(''), 50);
-    assert.equal(parseSharePercent('35.5'), 35.5);
-    assert.equal(parseSharePercent('120'), null);
-    assert.equal(parseSharePercent('half'), null);
-  });
 });
 
 describe('panel: cash', () => {
-  it('reports cash each cleaner holds and records who received it and when', async () => {
+  it('shows who owes the fee on cash orders and records a handover in the ledger', async () => {
     const clientId = addClient();
     const mariam = addCleaner(db, 'Mariam', '+37491000002');
-    const lusine = addCleaner(db, 'Lusine', '+37491000003');
     const m1 = doneOrder(clientId, mariam);
-    const m2 = doneOrder(clientId, mariam);
-    const l1 = doneOrder(clientId, lusine);
-    doneOrder(clientId, lusine, undefined, 'card'); // card money never passes through the cleaner
-    const notDone = order(clientId);
-    assignCleaner(db, notDone, mariam);
-
+    settleOrder(db, m1);
     const total = (db.prepare('SELECT total FROM orders WHERE id = ?').get(m1) as { total: number }).total;
-    assert.deepEqual(
-      cashHeld(db).map((c) => [c.name, c.jobs.map((j) => j.id), c.total]),
-      [
-        ['Mariam', [m1, m2], 2 * total],
-        ['Lusine', [l1], total],
-      ],
-    );
+    assert.deepEqual(cashOwed(db).map((c) => [c.name, c.owed]), [['Mariam', Math.round(total * 0.15)]]);
 
     const client = await signedIn(app);
     assert.match(await (await client.get('/admin/cash')).text(), /Mariam/);
-    const res = await client.post(`/admin/orders/${m1}/cash`, { from: 'cash' });
+    const res = await client.post(`/admin/cleaners/${mariam}/handover`, { amount: String(Math.round(total * 0.15)), from: 'cash' });
     assert.equal(res.headers.get('Location'), '/admin/cash');
-    const o = getDispatchOrder(db, m1);
-    assert.equal(o.cashReceivedBy, 'admin');
-    assert.ok(o.cashReceivedAt);
-    assert.deepEqual(cashHeld(db).find((c) => c.name === 'Mariam')?.jobs.map((j) => j.id), [m2]);
-    assert.match(await (await client.get(`/admin/orders/${m1}`)).text(), /Received from Mariam/);
-
-    // Twice, or for an order that isn't done, is refused.
-    assert.equal(
-      (await client.post(`/admin/orders/${m1}/cash`)).headers.get('Location'),
-      `/admin/orders/${m1}?error=cash_not_due`,
-    );
-    assert.equal(
-      (await client.post(`/admin/orders/${notDone}/cash`)).headers.get('Location'),
-      `/admin/orders/${notDone}?error=cash_not_due`,
-    );
+    assert.deepEqual(cashOwed(db), []);
+    assert.equal(balanceOf(db, mariam), 0);
+    assert.match(await (await client.get('/admin/cash')).text(), /Last handovers/);
+    // The order page explains the fee instead of asking for the cash.
+    assert.match(await (await client.get(`/admin/orders/${m1}`)).text(), /She keeps the cash/);
+    // Bad amounts are refused.
+    const bad = await client.post(`/admin/cleaners/${mariam}/handover`, { amount: '-5' });
+    assert.equal(bad.headers.get('Location'), `/admin/cleaners/${mariam}?error=invalid_input`);
   });
 });
 

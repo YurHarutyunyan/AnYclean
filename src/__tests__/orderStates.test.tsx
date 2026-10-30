@@ -45,11 +45,11 @@ const order = (over: Partial<OrderDetail> = {}): OrderDetail =>
     apartmentSize: '2',
     deep: false,
     windows: false,
-    basePrice: 20000,
+    basePrice: 20700,
     deepPrice: 0,
     windowsPrice: 0,
     weekendSurcharge: 0,
-    total: 20000,
+    total: 20700,
     address: 'Abovyan 1',
     notes: '',
     photos: [],
@@ -169,10 +169,10 @@ describe('order screen: states', () => {
   it('shows the price lines, notes and a note about photos that failed to upload', async () => {
     mockParams = { id: '7', photos: 'failed' };
     const screen = await show(
-      order({ deep: true, deepPrice: 12000, weekendSurcharge: 3200, total: 35200, notes: 'Dog at home' }),
+      order({ deep: true, deepPrice: 12300, weekendSurcharge: 3700, total: 36700, notes: 'Dog at home' }),
     );
-    expect(screen.text()).toContain('35 200 ֏');
-    expect(screen.text()).toContain('12 000 ֏');
+    expect(screen.text()).toContain('36 700 ֏');
+    expect(screen.text()).toContain('12 300 ֏');
     expect(screen.text()).toContain('status.weekend');
     expect(screen.text()).toContain('Dog at home');
     expect(screen.text()).toContain('photos.uploadFailed');

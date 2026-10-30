@@ -3,7 +3,7 @@
 import type { Href } from 'expo-router';
 
 import type { IconName } from '@/components/Icon';
-import { type AddonId, addonPrice, APARTMENT_SIZES, BASE_PRICES } from '@shared/pricing';
+import { type AddonId, addonPrice, APARTMENT_SIZES, BASE_PRICES, snapPrice } from '@shared/pricing';
 
 /** Numbered lines under `order.addonInfo.<add-on>` that say what the add-on includes (for `deep`: what a general
  * cleaning adds to a regular one). */
@@ -49,7 +49,7 @@ export const SERVICES: Service[] = [
     included: ['dust', 'floors', 'kitchen', 'bathroom', 'glass', 'mirrors', 'beds', 'trash'],
     deep: true,
     addons: ['windows'],
-    fromPrice: Math.min(...APARTMENT_SIZES.map((size) => BASE_PRICES[size] + addonPrice('deep', size))),
+    fromPrice: Math.min(...APARTMENT_SIZES.map((size) => snapPrice(BASE_PRICES[size] + addonPrice('deep', size)))),
     href: '/order/new?service=general',
   },
 ];

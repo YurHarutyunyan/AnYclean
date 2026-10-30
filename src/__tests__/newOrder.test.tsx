@@ -8,6 +8,7 @@ import { enablePush } from '@/lib/push';
 import { useOrderDraft } from '@/store/orderDraft';
 import { usePickedPlace } from '@/store/pickedPlace';
 import { flush, render } from '@/test/render';
+import { BASE_PRICES, calculatePrice, formatAMD, isAllowedPrice } from '@shared/pricing';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -75,24 +76,41 @@ const fillBasics = async (screen: Awaited<ReturnType<typeof render>>) => {
   await screen.type('map.street', 'Abovyan 12');
 };
 
+// The total the form shows for a size and add-ons (the tests run on a weekday), as formatted text.
+const shown = (size: '1' | '2', addons = { deep: false, windows: false }) =>
+  formatAMD(calculatePrice({ size, addons, scheduledAt: null }).total).replace(/ /g, '\\s');
+
 describe('new order: price and validation', () => {
   it('shows the size prices and, once a size is picked, the fixed total', async () => {
     const screen = await render(<NewOrder />);
-    expect(screen.has('order.sizesLong.2, 20 000 ֏')).toBe(true);
-    expect(screen.has('order.sizesLong.4plus, 30 000 ֏')).toBe(true);
-    expect(screen.text()).not.toMatch(/order\.durationValue\s+20 000/);
+    expect(screen.has('order.sizesLong.2, ' + formatAMD(BASE_PRICES['2']))).toBe(true);
+    expect(screen.has('order.sizesLong.4plus, ' + formatAMD(BASE_PRICES['4plus']))).toBe(true);
+    expect(screen.text()).not.toMatch(new RegExp('order\\.durationValue\\s+' + shown('2')));
 
     await screen.pressText('order.sizes.2');
-    expect(screen.text()).toMatch(/order\.durationValue\s+20 000 ֏/);
+    expect(screen.text()).toMatch(new RegExp('order\\.durationValue\\s+' + shown('2')));
+  });
+
+  it('shows only prices that end in a round hundred with 2, 3, 7 or 8 hundreds', async () => {
+    const screen = await render(<NewOrder />);
+    // "order.sizes.2 20 700" and "+4 700 ֏": the amounts after a size label or with the dram sign.
+    const found = screen.text().match(/(?<=order\.sizes\.\w+ )\d[\d ]*\d|\d[\d ]*\d(?= ֏)/g) ?? [];
+    const prices = found.map((m) => Number(m.replace(/\D/g, '')));
+    expect(prices.length).toBeGreaterThan(5);
+    for (const n of prices) expect(isAllowedPrice(n)).toBe(true);
+    await screen.pressText('order.sizes.1');
+    await screen.toggle('order.addons.windows', true);
+    const total = calculatePrice({ size: '1', addons: { deep: false, windows: true }, scheduledAt: null }).total;
+    expect(isAllowedPrice(total)).toBe(true);
   });
 
   it('adds windows to the total, and takes them off again', async () => {
     const screen = await render(<NewOrder />);
     await screen.pressText('order.sizes.1');
     await screen.toggle('order.addons.windows', true);
-    expect(screen.text()).toMatch(/durationValue\s+20 000 ֏/); // 15 000 + 5 000
+    expect(screen.text()).toMatch(new RegExp('durationValue\\s+' + shown('1', { deep: false, windows: true })));
     await screen.toggle('order.addons.windows', false);
-    expect(screen.text()).toMatch(/durationValue\s+15 000 ֏/);
+    expect(screen.text()).toMatch(new RegExp('durationValue\\s+' + shown('1')));
   });
 
   it('opens and closes the list of what window washing includes behind its info button', async () => {
@@ -322,9 +340,9 @@ describe('new order: cleaning and general cleaning', () => {
     expect(screen.text()).toContain('order.addons.deep');
     expect(screen.has('order.addons.deep')).toBe(false); // a fixed row, not a switch
     await screen.pressText('order.sizes.1');
-    expect(screen.text()).toMatch(/durationValue\s+24 000 ֏/); // 15 000 + 60%
+    expect(screen.text()).toMatch(new RegExp('durationValue\\s+' + shown('1', { deep: true, windows: false })));
     await screen.toggle('order.addons.windows', true);
-    expect(screen.text()).toMatch(/durationValue\s+29 000 ֏/);
+    expect(screen.text()).toMatch(new RegExp('durationValue\\s+' + shown('1', { deep: true, windows: true })));
     await fillBasics(screen);
     await screen.press(submit);
     expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({ deep: true, windows: true });
@@ -375,7 +393,7 @@ describe('new order: as a guest', () => {
   it('shows the form and prices, asks the server for nothing that needs an account, and sends nobody to sign in yet', async () => {
     const screen = await render(<NewOrder />);
     await screen.pressText('order.sizes.2');
-    expect(screen.has('order.sizesLong.2, 20 000 ֏')).toBe(true);
+    expect(screen.has('order.sizesLong.2, ' + formatAMD(BASE_PRICES['2']))).toBe(true);
     expect(mocked.favourites).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();
   });
@@ -390,7 +408,7 @@ describe('new order: as a guest', () => {
 
     mockUser = { id: 1, name: 'Ani' };
     const again = await render(<NewOrder />);
-    expect(again.has('order.sizesLong.2, 20 000 ֏')).toBe(true);
+    expect(again.has('order.sizesLong.2, ' + formatAMD(BASE_PRICES['2']))).toBe(true);
     expect(mocked.favourites).toHaveBeenCalled();
     await again.press(submit);
     expect(mocked.createOrder).toHaveBeenCalledWith(expect.objectContaining({ address: 'Abovyan 12', apartmentSize: '2' }), expect.any(String));

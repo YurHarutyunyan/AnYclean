@@ -12,8 +12,9 @@ counted by App Store Connect; if it rejects a list as too long, drop the last wo
 
 Facts the texts rely on, from the code:
 
-- Prices are fixed by apartment size (`shared/pricing.ts`): studio 12 000, 1 room 15 000, 2 rooms 20 000,
-  3 rooms 25 000, 4+ rooms 30 000 ֏; deep cleaning +60%, windows +5 000 ֏, Saturday and Sunday +10%.
+- Prices are fixed by apartment size (`shared/pricing.ts`): studio 10 200, 1 room 15 800, 2 rooms 20 700,
+  3 rooms 25 800, 4+ rooms 30 200 ֏; deep cleaning about +60%, windows +4 700 ֏, Saturday and Sunday about +10%.
+  Every price is a round hundred whose hundreds figure is 2, 3, 7 or 8 (placeholders).
   **These are placeholders** [confirm]. If they change, fix the "from" price below and recapture the
   screenshots (they show the prices).
 - Sign-in: phone number and a 6-digit code sent **through Telegram**, or phone number and a password
@@ -76,12 +77,12 @@ Google Play phone), `hy-1…5.png` and `en-1…5.png`. How to redo them: start `
 
 ԳԻՆԸ
 Ֆիքսված գին՝ ըստ բնակարանի չափի, ոչ թե ժամավճար։
-• Ստուդիա՝ 12 000 ֏
-• 1 սենյակ՝ 15 000 ֏
-• 2 սենյակ՝ 20 000 ֏
-• 3 սենյակ՝ 25 000 ֏
-• 4 և ավելի սենյակ՝ 30 000 ֏
-Խորը մաքրում՝ +60%, պատուհանների լվացում՝ +5 000 ֏, շաբաթ և կիրակի՝ +10%։ [confirm]
+• Ստուդիա՝ 10 200 ֏
+• 1 սենյակ՝ 15 800 ֏
+• 2 սենյակ՝ 20 700 ֏
+• 3 սենյակ՝ 25 800 ֏
+• 4 և ավելի սենյակ՝ 30 200 ֏
+Խորը մաքրում՝ +60%, պատուհանների լվացում՝ +4 700 ֏, շաբաթ և կիրակի՝ +10%։ [confirm]
 
 ԻՆՉ Է ՆԵՐԱՌՎԱԾ
 • Փոշու մաքրում բոլոր մակերեսներից և կահույքից

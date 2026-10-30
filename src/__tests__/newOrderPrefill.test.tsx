@@ -2,6 +2,7 @@
 import NewOrder from '@/app/order/new';
 import { api } from '@/lib/api';
 import { render } from '@/test/render';
+import { calculatePrice, formatAMD } from '@shared/pricing';
 import type { OrderDetail } from '@shared/types';
 import { act } from 'react';
 
@@ -73,7 +74,8 @@ describe('book again', () => {
     mocked.getOrder.mockResolvedValue(previous);
     const deepScreen = await render(<NewOrder />);
     expect(deepScreen.text()).toContain('order.addons.deep'); // the fixed General cleaning row
-    expect(deepScreen.text()).toMatch(/durationValue\s+40 000 ֏/); // 3 rooms (25 000) + 60%
+    const general = calculatePrice({ size: '3', addons: { deep: true, windows: false }, scheduledAt: null });
+    expect(deepScreen.text()).toContain(formatAMD(general.total)); // 3 rooms + about 60%
     expect(deepScreen.has('order.addons.deep')).toBe(false); // no toggle for it
 
     mocked.getOrder.mockResolvedValue({ ...previous, deep: false });

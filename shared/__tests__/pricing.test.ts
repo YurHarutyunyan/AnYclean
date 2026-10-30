@@ -1,4 +1,15 @@
-import { calculatePrice, estimatedHours, formatAMD, isWeekendInYerevan } from '../pricing';
+import {
+  addonPrice,
+  APARTMENT_SIZES,
+  BASE_PRICES,
+  calculatePrice,
+  estimatedHours,
+  formatAMD,
+  isAllowedPrice,
+  isWeekendInYerevan,
+  snapPrice,
+  WINDOWS_PRICE,
+} from '../pricing';
 import { isValidPhone, normalizePhone } from '../validation';
 
 // 2026-10-21 is a Wednesday, 2026-10-24 a Saturday.
@@ -14,31 +25,85 @@ describe('estimatedHours', () => {
   });
 });
 
+describe('snapPrice', () => {
+  it('puts every amount on the nearest allowed round hundred', () => {
+    const allowed: number[] = [];
+    for (let c = 100; c <= 101_000; c += 100) if (isAllowedPrice(c)) allowed.push(c);
+    for (let n = 1; n <= 100_000; n++) {
+      const got = snapPrice(n);
+      expect(isAllowedPrice(got)).toBe(true);
+      const nearest = Math.min(...allowed.filter((c) => Math.abs(c - n) <= 500).map((c) => Math.abs(c - n)));
+      expect(Math.abs(got - n)).toBe(nearest);
+    }
+  });
+
+  it('sends a tie to the lower price and keeps allowed prices as they are', () => {
+    expect(snapPrice(500)).toBe(300);
+    expect(snapPrice(1000)).toBe(800);
+    expect(snapPrice(4700)).toBe(4700);
+    expect(snapPrice(10_200)).toBe(10_200);
+    expect(snapPrice(5000)).toBe(4800);
+  });
+
+  it('gives 0 for zero, negatives and NaN', () => {
+    expect([snapPrice(0), snapPrice(-5), snapPrice(NaN)]).toEqual([0, 0, 0]);
+  });
+
+  it('knows which prices are allowed', () => {
+    for (const ok of [200, 300, 700, 800, 4700, 10_200, 15_800]) expect(isAllowedPrice(ok)).toBe(true);
+    for (const bad of [0, 100, 400, 500, 600, 900, 1000, 4698, 10_250, -200]) expect(isAllowedPrice(bad)).toBe(false);
+  });
+});
+
 describe('calculatePrice', () => {
   it('uses the fixed price for the apartment size on weekdays', () => {
     expect(calculatePrice({ size: '2', addons: NONE, scheduledAt: WEDNESDAY_10AM })).toEqual({
-      base: 20000,
+      base: 20_700,
       deep: 0,
       windows: 0,
       weekendSurcharge: 0,
-      total: 20000,
+      total: 20_700,
+      rounding: 0,
       hours: 3,
     });
   });
 
-  it('adds deep cleaning as 60% of the base and windows as a flat price', () => {
+  it('adds deep cleaning as about 60% of the base and windows as a flat price', () => {
     const price = calculatePrice({ size: '1', addons: { deep: true, windows: true }, scheduledAt: WEDNESDAY_10AM });
-    expect([price.deep, price.windows, price.total]).toEqual([9000, 5000, 29000]);
+    expect(price.deep).toBe(snapPrice(BASE_PRICES['1'] * 0.6));
+    expect(price.windows).toBe(WINDOWS_PRICE);
+    expect(price.total).toBe(snapPrice(price.base + price.deep + price.windows));
   });
 
-  it('adds a 10% weekend surcharge on everything, rounded to 100 AMD', () => {
+  it('adds a weekend surcharge of about 10% on everything', () => {
     const price = calculatePrice({ size: 'studio', addons: { deep: true, windows: false }, scheduledAt: SATURDAY_10AM });
-    // 12 000 + 7 200 = 19 200 → +1 920 → 1 900
-    expect([price.weekendSurcharge, price.total]).toEqual([1900, 21100]);
+    const subtotal = BASE_PRICES.studio + addonPrice('deep', 'studio');
+    // The snapping difference of the total is folded into the surcharge, so it can sit a step off the 10%.
+    expect(Math.abs(price.weekendSurcharge - snapPrice(subtotal * 0.1))).toBeLessThanOrEqual(500);
+    expect(price.total).toBe(snapPrice(subtotal + snapPrice(subtotal * 0.1)));
   });
 
   it('prices "as soon as possible" by the current time', () => {
-    expect(calculatePrice({ size: '2', addons: NONE, scheduledAt: null, now: new Date(SATURDAY_10AM) }).total).toBe(22000);
+    const soon = calculatePrice({ size: '2', addons: NONE, scheduledAt: null, now: new Date(SATURDAY_10AM) });
+    expect(soon.weekendSurcharge).toBeGreaterThan(0);
+    expect(soon.total).toBe(snapPrice(BASE_PRICES['2'] + snapPrice(BASE_PRICES['2'] * 0.1)));
+  });
+
+  it('prices every size, add-on set and weekday or weekend in allowed amounts that add up', () => {
+    for (const size of APARTMENT_SIZES) {
+      for (const deep of [false, true]) {
+        for (const windows of [false, true]) {
+          for (const at of [WEDNESDAY_10AM, SATURDAY_10AM]) {
+            const p = calculatePrice({ size, addons: { deep, windows }, scheduledAt: at });
+            const lines = [p.base, p.deep, p.windows, p.weekendSurcharge].filter((n) => n > 0);
+            for (const n of [...lines, p.total]) expect(isAllowedPrice(n)).toBe(true);
+            expect(p.base + p.deep + p.windows + p.weekendSurcharge + p.rounding).toBe(p.total);
+            // Folded into a line when that keeps the line allowed; the leftover is a few hundred at most.
+            expect(Math.abs(p.rounding)).toBeLessThanOrEqual(400);
+          }
+        }
+      }
+    }
   });
 });
 

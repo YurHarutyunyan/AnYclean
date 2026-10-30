@@ -1,11 +1,12 @@
+import { snapPrice } from '../../../shared/pricing';
 import { isDateKey, yerevanDateKey } from '../../../shared/booking';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 
 export const PROMO_CODE_PATTERN = /^[A-Z0-9]{3,20}$/;
 export const MAX_PERCENT = 50;
-/** A discount never takes the order below this (a card payment needs something to charge). */
-export const MIN_PAYABLE = 1000;
+/** A discount never takes the order below this (a card payment needs something to charge) (an allowed price). */
+export const MIN_PAYABLE = 1200;
 
 export type PromoKind = 'percent' | 'fixed';
 
@@ -135,9 +136,11 @@ export function quotePromo(db: DB, clientId: number, rawCode: string, total: num
     if (earlier > 0) throw new HttpError(409, 'promo_not_applicable');
   }
   const wanted = promo.kind === 'percent' ? Math.round((total * promo.value) / 100) : promo.value;
-  const discount = Math.min(wanted, total - MIN_PAYABLE);
+  // The discounted total is snapped too, so the discount can differ from the wanted amount by a few AMD.
+  const discounted = Math.max(snapPrice(total - wanted), Math.min(MIN_PAYABLE, total));
+  const discount = total - discounted;
   if (discount <= 0) throw new HttpError(409, 'promo_not_applicable');
-  return { promo, discount, total: total - discount, originalTotal: total };
+  return { promo, discount, total: discounted, originalTotal: total };
 }
 
 /**

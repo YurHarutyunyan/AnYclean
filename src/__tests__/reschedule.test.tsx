@@ -6,6 +6,7 @@ import Reschedule from '@/app/order/reschedule';
 import { ApiError, api } from '@/lib/api';
 import { successFeedback } from '@/lib/haptics';
 import { flush, render } from '@/test/render';
+import { calculatePrice, formatAMD } from '@shared/pricing';
 import type { OrderDetail } from '@shared/types';
 
 // A stable `t`, like the real one: the screen reloads the order when it changes.
@@ -48,7 +49,7 @@ const order = (over: Partial<OrderDetail> = {}): OrderDetail =>
     deep: false,
     windows: false,
     district: 'kentron',
-    total: 20000,
+    total: 20_700,
     weekendSurcharge: 0,
     scheduledAt: '2026-10-30T10:00:00+04:00',
     cleaner: null,
@@ -111,7 +112,8 @@ describe('reschedule', () => {
     await act(async () => picker.onDateChange('2026-10-31'));
     await act(async () => picker.onTimeChange('12:00'));
     expect(screen.text()).toContain('reschedule.newPrice');
-    expect(screen.text()).toContain('22 000 ֏'); // 20 000 + 10%
+    const weekend = calculatePrice({ size: '2', addons: { deep: false, windows: false }, scheduledAt: '2026-10-31T12:00:00+04:00' });
+    expect(screen.text()).toContain(formatAMD(weekend.total)); // 20 700 + about 10%
     expect(screen.text()).toContain('order.weekendNote');
   });
 

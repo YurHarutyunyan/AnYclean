@@ -367,6 +367,12 @@ Dispatchers manage codes at `/admin/promo`: code (3-20 letters or numbers, case-
 "first order only" (the client has no other order that is not cancelled), on/off and a note. The page lists uses per
 code and, for a chosen code, the orders that used it.
 
+- Prices (`shared/pricing.ts`, AMD, placeholders to confirm): a fixed price per size (studio 10 200, 1 room 15 800, 2 rooms
+  20 700, 3 rooms 25 800, 4+ rooms 30 200), windows 4 700, general cleaning (`deep`) about 60% of the base, weekend about
+  10% of the subtotal. Every price, including the total, is a round hundred whose hundreds figure is 2, 3, 7 or 8
+  (`snapPrice`: nearest, ties down). The total is snapped; the difference goes into the last non-zero line when that stays
+  allowed, otherwise the stored lines do not add up exactly and `total = lines + rounding` (`Price.rounding`, not stored).
+  Payment, cash to collect, earnings and refunds all use the stored `total`.
 - `POST /orders/promo` `{ promoCode, apartmentSize, deep, windows, scheduledAt }` checks a code against the price
   computed now and answers `{ code, discount, originalTotal, total }` without using it. Limited to 20 checks per user
   and 60 per address per hour (`too_many_promo_checks`, 429). Errors: `promo_unknown` (404), `promo_expired` (inactive,
@@ -376,8 +382,8 @@ code and, for a chosen code, the orders that used it.
   only while below the limit, so concurrent orders cannot overuse a code) and stores `promo_code`, `discount` and
   `original_total` on the order. `orders.total` is the discounted price, so card payments, the cash the cleaner
   collects, earnings, cash held, stats and refunds all use it with no further change. The discount is paid by the
-  platform and is kept apart (`orders.discount`) for a future cleaner pay rule. A discount never takes an order below
-  1 000 AMD. A repeated create with the same `Idempotency-Key` returns the first order and takes no second use.
+  platform and is kept apart (`orders.discount`) for a future cleaner pay rule. The discounted total is snapped to an allowed price like every total (so the saving can differ from the
+  exact percentage by up to a few hundred AMD), and a discount never takes an order below 1 200 AMD. A repeated create with the same `Idempotency-Key` returns the first order and takes no second use.
 - A cancelled order gives its use back only if no cleaner was assigned yet (`promo_used` goes to 0). Repeat bookings
   do not carry the code.
 

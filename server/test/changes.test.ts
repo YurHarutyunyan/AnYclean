@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
+import { calculatePrice } from '../../shared/pricing';
 import type { RepeatEvery } from '../../shared/policy';
 import { createApp } from '../src/app';
 import { createSession } from '../src/auth';
@@ -137,10 +138,13 @@ describe('rescheduling', () => {
 
   it('reprices for the new day (weekend surcharge on or off)', () => {
     const id = order(at(TUE, 10));
-    assert.equal(row(id).total, 20_000);
+    const noAddons = { deep: false, windows: false };
+    const price = (scheduledAt: string) => calculatePrice({ size: '2', addons: noAddons, scheduledAt, now: NOW });
+    assert.equal(row(id).total, price(at(TUE, 10)).total);
     rescheduleOrder(db, CLIENT, id, at(SAT, 10), NOW);
-    assert.equal(row(id).weekend_surcharge, 2_000);
-    assert.equal(row(id).total, 22_000);
+    assert.equal(row(id).weekend_surcharge, price(at(SAT, 10)).weekendSurcharge);
+    assert.equal(row(id).total, price(at(SAT, 10)).total);
+    assert.ok(row(id).weekend_surcharge > 0);
   });
 
   it('uses the booking capacity rules, without the order competing with itself', () => {
@@ -265,8 +269,9 @@ describe('rescheduling', () => {
     db.prepare("UPDATE orders SET payment_id = 'p1', payment_status = 'paid' WHERE id = ?").run(id);
     throwsCode(() => rescheduleOrder(db, CLIENT, id, at(SAT, 10), NOW), 'card_price_change');
     // Same price (another weekday) is fine.
+    const paid = row(id).total;
     rescheduleOrder(db, CLIENT, id, at(MON, 15), NOW);
-    assert.equal(row(id).total, 20_000);
+    assert.equal(row(id).total, paid);
   });
 });
 

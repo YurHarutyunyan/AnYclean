@@ -5,6 +5,7 @@ import { beforeEach, describe, it } from 'node:test';
 
 import type { PaymentMethod } from '../../shared/types';
 import { openDb, type DB } from '../src/db';
+import { BASE_PRICES } from '../../shared/pricing';
 import { HttpError } from '../src/errors';
 import {
   addCleaner,
@@ -28,6 +29,9 @@ import {
   freeSlots,
   slotAvailable,
 } from '../src/services/slots';
+
+/** What the test orders (size 2, weekdays) cost. */
+const PRICE = BASE_PRICES['2'];
 
 let db: DB;
 // All times in Yerevan (UTC+4).
@@ -120,7 +124,7 @@ describe('earnings: Yerevan day boundaries', () => {
     order('2026-10-16T10:00:00'); // searching
 
     const rows = earnings(db, '2026-10-01', '2026-10-31', 33.33);
-    const total = (n: number) => n * 20_000;
+    const total = (n: number) => n * PRICE;
     assert.deepEqual(
       rows.map((r) => [r.name, r.jobs, r.total, r.share]),
       [
@@ -255,7 +259,7 @@ describe('refunds and cash receipts', () => {
     done(order('2026-11-02T10:00:00'), small);
     done(order('2026-11-03T10:00:00'), big);
     done(order('2026-11-04T10:00:00'), big);
-    assert.deepEqual(cashHeld(db).map((c) => [c.name, c.total]), [['Big', 40_000], ['Small', 20_000]]);
+    assert.deepEqual(cashHeld(db).map((c) => [c.name, c.total]), [['Big', 2 * PRICE], ['Small', PRICE]]);
   });
 });
 

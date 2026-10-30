@@ -4,6 +4,7 @@ import { beforeEach, describe, it } from 'node:test';
 
 import Database from 'better-sqlite3';
 
+import { calculatePrice } from '../../shared/pricing';
 import { createApp } from '../src/app';
 import {
   CODES_PER_IP_PER_HOUR,
@@ -344,10 +345,16 @@ describe('orders', () => {
     );
     assert.equal(res.status, 201);
     assert.equal(res.json.status, 'searching');
+    const price = calculatePrice({
+      size: '2',
+      addons: { deep: false, windows: true },
+      scheduledAt: nextWednesdayAt10(),
+    });
     assert.deepEqual(
       [res.json.basePrice, res.json.windowsPrice, res.json.total, res.json.hours, res.json.paymentMethod],
-      [20000, 5000, 25000, 4, 'cash'],
+      [price.base, price.windows, price.total, 4, 'cash'],
     );
+    assert.deepEqual([price.base, price.windows, price.total], [20_700, 4_700, 25_300]);
     assert.deepEqual(
       res.json.events.map((e: { status: string }) => e.status),
       ['searching'],

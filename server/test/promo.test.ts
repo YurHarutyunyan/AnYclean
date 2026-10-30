@@ -3,11 +3,13 @@ import { beforeEach, describe, it } from 'node:test';
 
 import Database from 'better-sqlite3';
 
+import { yerevanDateKey } from '../../shared/booking';
+import { isAllowedPrice, snapPrice } from '../../shared/pricing';
 import { createApp } from '../src/app';
 import { hashToken, migrate, openDb, type DB } from '../src/db';
 import { assignCleaner, addCleaner } from '../src/services/orders';
 import { testProvider, type TestProvider } from '../src/services/payments';
-import { createPromo, listPromos, type NewPromo } from '../src/services/promo';
+import { createPromo, listPromos, MIN_PAYABLE, type NewPromo } from '../src/services/promo';
 import { cashHeld, earnings } from '../src/services/reports';
 import { signedIn } from './panel';
 
@@ -77,15 +79,18 @@ describe('validating a promo code', () => {
     const plain = (await call('POST', '/orders', order)).json.total as number;
     const { status, json } = await check(' welcome ');
     assert.equal(status, 200);
-    assert.deepEqual(json, { code: 'WELCOME', discount: Math.round(plain / 10), originalTotal: plain, total: plain - Math.round(plain / 10) });
+    const total = snapPrice(plain - Math.round(plain / 10));
+    assert.deepEqual(json, { code: 'WELCOME', discount: plain - total, originalTotal: plain, total });
+    assert.ok(isAllowedPrice(total));
   });
 
   it('takes a fixed amount off, but never below the minimum payable', async () => {
     promo({ code: 'FIVE', kind: 'fixed', value: 5000 });
     promo({ code: 'HUGE', kind: 'fixed', value: 10_000_000 });
     const full = (await check('FIVE')).json.originalTotal as number;
-    assert.equal((await check('FIVE')).json.total, full - 5000);
-    assert.equal((await check('HUGE')).json.total, 1000);
+    assert.equal((await check('FIVE')).json.total, snapPrice(full - 5000));
+    assert.equal((await check('HUGE')).json.total, MIN_PAYABLE);
+    assert.ok(isAllowedPrice(MIN_PAYABLE));
   });
 
   it('answers each failure with its own code', async () => {
@@ -176,7 +181,7 @@ describe('ordering with a promo code', () => {
     assignCleaner(db, id, addCleaner(db, 'Anna', '+37491000009'));
     db.prepare("UPDATE orders SET status = 'done', client_confirmation = 'confirmed' WHERE id = ?").run(id);
     assert.equal(cashHeld(db)[0].total, created.json.total);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = yerevanDateKey(new Date()); // not the UTC date: after 20:00 UTC Yerevan is already tomorrow
     const [anna] = earnings(db, today, today, 50);
     assert.equal(anna.total, created.json.total);
   });

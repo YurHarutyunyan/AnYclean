@@ -127,10 +127,13 @@ moves orders through the statuses, and manages cleaners. It is on only when `ADM
   isn't paid can't be assigned or marked done (`card_unpaid`, 409; the panel says so).
 - **Refunds.** Cancelled card orders that were paid (`refund_due`). After sending the money back through the payment
   provider, "Mark refunded" sets the payment to `refunded` (who and when are kept); the app tells the client.
-- **Cash.** Done cash orders whose money the cleaner still holds, per cleaner; "Cash received from cleaner" records
-  who received it and when.
-- **Earnings.** Per cleaner for a period (by the job's date): done jobs, their order totals and the cleaner's share,
-  `CLEANER_SHARE_PERCENT` of the total (default 50). Only jobs the client confirmed count (see "Quality loop");
+- **Cash.** Cleaners with a negative balance (they owe us the fee on cash orders, see "Earnings, fee and payouts"),
+  with a "Record cash handover" form; the last handovers, and the earlier per-order receipts of the old rule (the
+  cleaner handed over each order's cash; `orders.cash_received_*` stay readable, nothing writes them any more).
+- **Payouts.** The nav link shows how many requests wait. Each shows the cleaner, the amount and the account (masked
+  and in full: dispatchers only); "Mark paid" needs the bank reference, "Reject" a reason.
+- **Earnings.** Per cleaner for a period (by the job's date): done jobs, gross (order totals), our fee (15%) and the
+  cleaner's net. Only jobs the client confirmed count (see "Quality loop");
   jobs waiting for the client and disputed ones have their own columns.
 - **Disputes.** The nav link shows how many reports wait. The order page has a "Result" card: the client's text and photos
   beside the cleaner's before/after photos, and the buttons "Cleaner was right", "Partial" and "Client was right" with a
@@ -152,7 +155,7 @@ the last N Yerevan days, today included, counted from the orders created in that
 cancelled (and the cancel rate), orders per day for the last 14 days, minutes from created to first assigned (median and
 90th percentile, from `order_events`), assigned by auto-dispatch (`offer_accepted` event) or by hand, orders whose
 automatic search ended (`dispatch_ended`), the average rating, disputes opened and upheld, the cash/card split,
-revenue of completed orders, refunds due and done, active and on-duty cleaners, and the top 5 cleaners by completed jobs
+revenue of completed orders (split into platform fees and cleaner shares), refunds due and done, active and on-duty cleaners, and the top 5 cleaners by completed jobs
 with their reliability score. The SQL is `computeStats(db, now, days)` in `src/services/stats.ts`; it adds no migration.
 
 **Clients page.** `/admin/clients?phone=…` finds a client account by phone (orders, whether it has a password,
@@ -338,6 +341,41 @@ The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`
   order is created as cash, noted in its history.
   `POST /orders/:id/repeat/stop` stops the repeat (orders already created stay). Deleting the account deletes repeats.
 - Cleaners are not texted when a client moves or cancels a job: the dispatcher sees it in the order history.
+
+## Earnings, fee and payouts
+
+Decisions taken (the owner asked for a 15% fee, card money landing in our account and cleaners withdrawing it; the
+real bank split needs the payment provider, A3, so for now the dispatcher sends payouts from the bank by hand):
+
+- **Fee.** `SERVICE_FEE = 0.15` in `shared/pricing.ts` (with `serviceFee(total)` and `MIN_PAYOUT = 5000`). When an
+  order is confirmed (the client confirms, the 24 h timeout, or the dispatcher decides for the cleaner), `settleOrder`
+  stores `orders.fee_amount = round(total * 0.15)` (whole dram, not snapped) and `cleaner_amount = total - fee_amount`,
+  sets `settled_at` and posts the ledger entry, once (settling again does nothing). `total` is the stored, possibly
+  promo-discounted price. `CLEANER_SHARE_PERCENT` is gone.
+- **Ledger.** `cleaner_ledger` (cleaner, optional order or payout, `kind`, signed `amount`, note, dispatcher): card order
+  `card_credit` `+cleaner_amount` (the money is in our account); cash order `cash_fee` `-fee_amount` (she keeps the
+  cash); `payout` (debit), `payout_reversal` (a rejected payout), `cash_handover` (+, she pays in), `adjustment` (manual,
+  or the reversal of an order). One entry per (order, kind) and per (payout, kind) is a unique index. Balance = sum of
+  her entries; negative means she owes us. `pending` = what her done orders still waiting for the client (or disputed)
+  will add, shown apart.
+- **Reversals.** Earnings, stats and refunds keep using `total`. A refund before settlement posts nothing (a report the
+  client wins is never settled). If a settled order is refunded or decided for the client, one `adjustment` undoes its
+  entry, so the refund comes off her balance.
+- **Old orders.** The migration marks orders confirmed before it as settled with fee and amounts but posts no entries
+  (the safer choice: history is not rewritten and no cleaner starts with a surprise balance); orders still pending then
+  settle normally.
+- **Cleaner API.** `GET /cleaner/balance` -> `{ balance, pending, minPayout, canWithdraw, payoutAccount (masked),
+  entries (last 50: orderId, payoutId, kind, amount, note, at, price/fee/share for order kinds) }`.
+  `PUT /cleaner/payout-account { iban }` (`AM` and 18 digits, spaces and case ignored, else `invalid_iban`).
+  `POST /cleaner/payouts` withdraws the whole positive balance in one transaction (a `payouts` row with status
+  `requested` and the `payout` debit together, one open request per cleaner by a unique index); 409 `payout_pending`,
+  `no_payout_account`, `negative_balance`, `below_minimum` (5 000 AMD), 429 after 10 calls an hour. 404 for
+  accounts that are not cleaners. The account (`cleaners.payout_iban`) belongs to the cleaner row, so cleaners added in
+  the panel (no app account) work everywhere except for these endpoints.
+- **Panel.** Payouts page (mark paid with reference / reject with reason, `payout_not_open` if already answered), the
+  cleaner page's Money card (balance, red with a minus when negative, entries, "Add manual adjustment" with a required
+  note, "Record cash handover"); entries keep the dispatcher's name. The cleaner gets a push (hy/ru/en) when a payout is
+  paid or rejected.
 
 ## Quality loop
 

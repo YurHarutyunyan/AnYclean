@@ -1,6 +1,7 @@
-// Read-only views of the orders for the dispatcher panel: a day's schedule, refunds, earnings and cash.
+// Read-only views of the orders for the dispatcher panel: a day's schedule, refunds, earnings and the cash handovers.
 import { addDays } from '../../../shared/booking';
 import type { District, Location } from '../../../shared/districts';
+import { SERVICE_FEE } from '../../../shared/pricing';
 import type { OrderStatus } from '../../../shared/types';
 import type { DB } from '../db';
 import { dayStartISO, JOB_TIME } from './orders';
@@ -124,7 +125,7 @@ export function refunds(db: DB, recent = 20): { due: RefundRow[]; done: RefundRo
   };
 }
 
-export type EarningsPart = { jobs: number; total: number; share: number };
+export type EarningsPart = { jobs: number; total: number; fee: number; share: number };
 export type CleanerEarnings = EarningsPart & {
   id: number;
   name: string;
@@ -135,15 +136,17 @@ export type CleanerEarnings = EarningsPart & {
 };
 
 /**
- * Done jobs per cleaner whose job time falls in the Yerevan days `from`..`to` (inclusive), their order totals,
- * and the cleaner's share at `sharePercent` (rounded to whole dram, per part). Only jobs the client confirmed (or the
- * dispatcher settled for the cleaner) count; jobs waiting for the client and disputed ones are listed apart, and
- * jobs the client won are left out.
+ * Done jobs per cleaner whose job time falls in the Yerevan days `from`..`to` (inclusive): gross (the orders' totals),
+ * our service fee and the cleaner's net share. Settled orders use their stored amounts; the others are figured the
+ * same way from the total. Only jobs the client confirmed (or the dispatcher settled for the cleaner) count; jobs
+ * waiting for the client and disputed ones are listed apart, and jobs the client won are left out.
  */
-export function earnings(db: DB, from: string, to: string, sharePercent: number): CleanerEarnings[] {
+export function earnings(db: DB, from: string, to: string): CleanerEarnings[] {
+  const percent = Math.round(SERVICE_FEE * 100);
   const rows = db
     .prepare(
-      `SELECT cleaners.id, cleaners.name, orders.client_confirmation AS state, COUNT(*) AS jobs, SUM(orders.total) AS total
+      `SELECT cleaners.id, cleaners.name, orders.client_confirmation AS state, COUNT(*) AS jobs, SUM(orders.total) AS total,
+         SUM(COALESCE(orders.fee_amount, (orders.total * ${percent} + 50) / 100)) AS fee
        FROM orders JOIN cleaners ON cleaners.id = orders.cleaner_id
        WHERE orders.status = 'done' AND orders.client_confirmation IN ('confirmed', 'pending', 'disputed')
          AND ${JOB_TIME} >= ? AND ${JOB_TIME} < ?
@@ -155,11 +158,13 @@ export function earnings(db: DB, from: string, to: string, sharePercent: number)
     state: 'confirmed' | 'pending' | 'disputed';
     jobs: number;
     total: number;
+    fee: number;
   }[];
-  const part = (r?: { jobs: number; total: number }): EarningsPart => ({
+  const part = (r?: { jobs: number; total: number; fee: number }): EarningsPart => ({
     jobs: r?.jobs ?? 0,
     total: r?.total ?? 0,
-    share: Math.round(((r?.total ?? 0) * sharePercent) / 100),
+    fee: r?.fee ?? 0,
+    share: (r?.total ?? 0) - (r?.fee ?? 0),
   });
   const byCleaner = new Map<number, CleanerEarnings>();
   for (const r of rows) {
@@ -173,29 +178,6 @@ export function earnings(db: DB, from: string, to: string, sharePercent: number)
 }
 
 export type CashJob = { id: number; scheduledAt: string | null; createdAt: string; address: string; total: number };
-export type CashHeld = { id: number; name: string; phone: string; jobs: CashJob[]; total: number };
-
-/** Done cash orders whose money the cleaner hasn't handed over yet, per cleaner (most money first). */
-export function cashHeld(db: DB): CashHeld[] {
-  const rows = db
-    .prepare(
-      `SELECT orders.id, orders.scheduled_at AS scheduledAt, orders.created_at AS createdAt, orders.address,
-         orders.total, cleaners.id AS cleanerId, cleaners.name, cleaners.phone
-       FROM orders JOIN cleaners ON cleaners.id = orders.cleaner_id
-       WHERE orders.status = 'done' AND orders.payment_method = 'cash' AND orders.cash_received_at IS NULL
-       ORDER BY ${JOB_TIME}, orders.id`,
-    )
-    .all() as (CashJob & { cleanerId: number; name: string; phone: string })[];
-  const byCleaner = new Map<number, CashHeld>();
-  for (const { cleanerId, name, phone, ...job } of rows) {
-    const held = byCleaner.get(cleanerId) ?? { id: cleanerId, name, phone, jobs: [], total: 0 };
-    held.jobs.push(job);
-    held.total += job.total;
-    byCleaner.set(cleanerId, held);
-  }
-  return [...byCleaner.values()].sort((a, b) => b.total - a.total);
-}
-
 export type CashReceipt = CashJob & { cleanerName: string; receivedAt: string; receivedBy: string | null };
 
 /** The last cash handed over, newest first. */

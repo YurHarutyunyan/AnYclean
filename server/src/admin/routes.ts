@@ -36,7 +36,6 @@ import {
   getRow,
   listApplications,
   listCleaners,
-  markCashReceived,
   markRefunded,
   type OrderFilters,
   searchOrders,
@@ -56,13 +55,28 @@ import { countOpenDisputes, openDisputes, resolveDispute } from '../services/qua
 import { reliabilityOf } from '../services/reliability';
 import { createPromo, listPromos, type PromoKind, promoOrders, setPromoActive } from '../services/promo';
 import { computeStats, DEFAULT_STATS_DAYS, STATS_WINDOWS } from '../services/stats';
-import { cashHeld, daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
+import { daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
+import {
+  addAdjustment,
+  balanceOf,
+  cashOwed,
+  countOpenPayouts,
+  ledgerEntries,
+  listPayouts,
+  markPayoutPaid,
+  pendingOf,
+  recentHandovers,
+  recordCashHandover,
+  rejectPayout,
+} from '../services/ledger';
 import {
   cashPage,
+  payoutsPage,
   cleanerPage,
   cleanersPage,
   clientsPage,
   DISPUTES_BADGE,
+  PAYOUTS_BADGE,
   disputesPage,
   dispatchersPage,
   earningsPage,
@@ -89,7 +103,7 @@ const ERRORS: Record<string, string> = {
   verification_incomplete: 'She has not sent all verification photos yet (selfie, ID front and kit).',
   not_disputed: 'This order has no open report from the client (it may already be settled).',
   not_refund_due:'This order has no refund waiting (it may already be marked refunded).',
-  cash_not_due: 'There is no cash to receive for this order (it may already be marked received).',
+  payout_not_open: 'That payout request was already paid or rejected (the page may be out of date).',
   invalid_period: 'Pick a start date on or before the end date.',
   invalid_username: 'A login name is 2–32 letters, digits, dots, dashes or underscores.',
   username_taken: 'That login name is already used (or was used by a removed dispatcher). Pick another.',
@@ -154,14 +168,12 @@ export function adminRoutes(
   {
     trustProxy = false,
     publicUrl,
-    cleanerSharePercent = 50,
   }: {
     /** Behind a reverse proxy: trust X-Forwarded-For (login limits) and X-Forwarded-Proto (Secure cookie). */
     trustProxy?: boolean;
     /** This server's public address; posts from its origin are accepted, and https there means a Secure cookie. */
     publicUrl?: string;
     /** The cleaner's share of an order's total, for the earnings page. */
-    cleanerSharePercent?: number;
   } = {},
 ) {
   const publicOrigin = originOf(publicUrl);
@@ -237,11 +249,16 @@ export function adminRoutes(
         c.set('dispatcher', dispatcher);
         c.set('adminToken', token);
         await next();
-        // The nav's count of disputes waiting for a decision, filled in once the page is rendered.
+        // The nav's counts of disputes and payouts waiting for a decision, filled in once the page is rendered.
         if (c.res.headers.get('Content-Type')?.startsWith('text/html')) {
-          const open = countOpenDisputes(c.var.db);
+          const badge = (open: number) => (open ? `<span class="badge">${open}</span>` : '');
           const page = await c.res.text();
-          c.res = new Response(page.replace(DISPUTES_BADGE, open ? `<span class="badge">${open}</span>` : ''), c.res);
+          c.res = new Response(
+            page
+              .replace(DISPUTES_BADGE, badge(countOpenDisputes(c.var.db)))
+              .replace(PAYOUTS_BADGE, badge(countOpenPayouts(c.var.db))),
+            c.res,
+          );
         }
       })
       .post('/logout', (c) => {
@@ -337,14 +354,6 @@ export function adminRoutes(
           303,
         );
       })
-      .post('/orders/:id/cash', async (c) => {
-        const orderId = positiveId(c.req.param('id'));
-        const { from } = await c.req.parseBody();
-        return c.redirect(
-          await action(backTo(from, orderId), () => markCashReceived(c.var.db, orderId, c.var.dispatcher.id)),
-          303,
-        );
-      })
       // Settles the client's report: who was right, a note for the client, an optional adjustment kept as text.
       .post('/orders/:id/resolve', async (c) => {
         const orderId = positiveId(c.req.param('id'));
@@ -367,7 +376,42 @@ export function adminRoutes(
       })
       .get('/disputes', (c) => c.html(disputesPage(openDisputes(c.var.db), flash(c))))
       .get('/refunds', (c) => c.html(refundsPage(refunds(c.var.db), flash(c))))
-      .get('/cash', (c) => c.html(cashPage(cashHeld(c.var.db), recentCashReceipts(c.var.db), flash(c))))
+      .get('/cash', (c) =>
+        c.html(cashPage(cashOwed(c.var.db), recentHandovers(c.var.db), recentCashReceipts(c.var.db), flash(c))),
+      )
+      .get('/payouts', (c) => c.html(payoutsPage(listPayouts(c.var.db), flash(c))))
+      // The transfer's reference (paid) or the reason (rejected) is required; the cleaner gets a push either way.
+      .post('/payouts/:id/:outcome{paid|rejected}', async (c) => {
+        const id = positiveId(c.req.param('id'));
+        const { text } = await c.req.parseBody();
+        const paid = c.req.param('outcome') === 'paid';
+        return c.redirect(
+          await action('/admin/payouts', () => {
+            const said = typeof text === 'string' ? text : '';
+            if (paid) markPayoutPaid(c.var.db, id, c.var.dispatcher.id, said);
+            else rejectPayout(c.var.db, id, c.var.dispatcher.id, said);
+          }),
+          303,
+        );
+      })
+      // A manual correction (plus or minus, with a note) and the cash a cleaner pays in; both are in her ledger
+      // with the dispatcher's name.
+      .post('/cleaners/:id/:entry{adjustment|handover}', async (c) => {
+        const cleanerId = positiveId(c.req.param('id'));
+        getCleaner(c.var.db, cleanerId);
+        const { amount, note, from } = await c.req.parseBody();
+        const adjust = c.req.param('entry') === 'adjustment';
+        const back = from === 'cash' ? '/admin/cash' : `/admin/cleaners/${cleanerId}`;
+        return c.redirect(
+          await action(back, () => {
+            const n = Number(typeof amount === 'string' ? amount.replace(/\s/g, '') : NaN);
+            const text = typeof note === 'string' ? note : '';
+            if (adjust) addAdjustment(c.var.db, cleanerId, n, text, c.var.dispatcher.id);
+            else recordCashHandover(c.var.db, cleanerId, n, c.var.dispatcher.id, text);
+          }),
+          303,
+        );
+      })
       .get('/promo', (c) => {
         const promos = listPromos(c.var.db);
         const promo = promos.find((p) => p.id === Number(c.req.query('id')));
@@ -410,12 +454,17 @@ export function adminRoutes(
         const qTo = c.req.query('to');
         const from = qFrom && isDateKey(qFrom) ? qFrom : `${today.slice(0, 8)}01`;
         const to = qTo && isDateKey(qTo) ? qTo : today;
-        if (from > to) return c.html(earningsPage(from, to, [], cleanerSharePercent, ERRORS.invalid_period));
-        return c.html(earningsPage(from, to, earnings(c.var.db, from, to, cleanerSharePercent), cleanerSharePercent));
+        if (from > to) return c.html(earningsPage(from, to, [], ERRORS.invalid_period));
+        return c.html(earningsPage(from, to, earnings(c.var.db, from, to)));
       })
       .get('/cleaners/:id', (c) => {
         const cleaner = getCleaner(c.var.db, positiveId(c.req.param('id')));
-        return c.html(cleanerPage(cleaner, reliabilityOf(c.var.db, cleaner.id), flash(c)));
+        const money = {
+          balance: balanceOf(c.var.db, cleaner.id),
+          pending: pendingOf(c.var.db, cleaner.id),
+          entries: ledgerEntries(c.var.db, cleaner.id, 50),
+        };
+        return c.html(cleanerPage(cleaner, reliabilityOf(c.var.db, cleaner.id), money, flash(c)));
       })
       .post('/cleaners/:id', async (c) => {
         const cleanerId = positiveId(c.req.param('id'));

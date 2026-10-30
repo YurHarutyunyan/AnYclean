@@ -446,6 +446,49 @@ ALTER TABLE orders ADD COLUMN preferred_cleaner_id INTEGER REFERENCES cleaners(i
   // The phone given with an order. Kept on the order because a Telegram-verified account keeps its own phone (that
   // is how it signs in) and may leave a different number for a cleaner to call.
   `ALTER TABLE orders ADD COLUMN contact_phone TEXT;`,
+  // Service fee and the cleaner ledger. A confirmed order is settled once: fee_amount (15% of total, whole dram) and
+  // cleaner_amount are stored and ledger entries posted. Orders confirmed before this step are marked settled with
+  // their amounts but get no entries (history is not rewritten, no cleaner starts with a surprise balance).
+  // payouts: a cleaner's withdrawal request; payout_iban is where it goes (kept on cleaners: panel-added cleaners have
+  // no app account). cleaner_ledger.amount is signed; created_by is the dispatcher behind a manual entry.
+  `
+ALTER TABLE orders ADD COLUMN fee_amount INTEGER;
+ALTER TABLE orders ADD COLUMN cleaner_amount INTEGER;
+ALTER TABLE orders ADD COLUMN settled_at TEXT;
+ALTER TABLE cleaners ADD COLUMN payout_iban TEXT;
+CREATE TABLE payouts (
+  id INTEGER PRIMARY KEY,
+  cleaner_id INTEGER NOT NULL REFERENCES cleaners(id),
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  iban TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'paid', 'rejected')),
+  requested_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  resolved_at TEXT,
+  resolved_by INTEGER REFERENCES dispatchers(id),
+  reference TEXT,
+  reject_reason TEXT
+);
+CREATE UNIQUE INDEX payouts_one_open ON payouts(cleaner_id) WHERE status = 'requested';
+CREATE INDEX payouts_status ON payouts(status, requested_at);
+CREATE TABLE cleaner_ledger (
+  id INTEGER PRIMARY KEY,
+  cleaner_id INTEGER NOT NULL REFERENCES cleaners(id),
+  order_id INTEGER REFERENCES orders(id),
+  payout_id INTEGER REFERENCES payouts(id),
+  kind TEXT NOT NULL CHECK (kind IN ('card_credit', 'cash_fee', 'payout', 'payout_reversal', 'cash_handover', 'adjustment')),
+  amount INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES dispatchers(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX cleaner_ledger_cleaner ON cleaner_ledger(cleaner_id, id);
+CREATE UNIQUE INDEX cleaner_ledger_once_per_order ON cleaner_ledger(order_id, kind) WHERE order_id IS NOT NULL;
+CREATE UNIQUE INDEX cleaner_ledger_once_per_payout ON cleaner_ledger(payout_id, kind) WHERE payout_id IS NOT NULL;
+UPDATE orders SET fee_amount = (total * 15 + 50) / 100,
+  cleaner_amount = total - (total * 15 + 50) / 100,
+  settled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE status = 'done' AND client_confirmation = 'confirmed' AND cleaner_id IS NOT NULL;
+`,
 ];
 
 /** Rebuilds `users` with a nullable phone and the username columns (see the migration list). */

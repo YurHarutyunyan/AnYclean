@@ -45,7 +45,6 @@ In `.env` fill in at least:
 | `ACME_EMAIL` | your email |
 | `PUBLIC_URL` | `https://api.havaqarar.am` |
 | `ADMIN_PASSWORD` | switches the panel on and is the first login (`admin`), 16+ characters: run `openssl rand -hex 16` and paste the result |
-| `CLEANER_SHARE_PERCENT` | the cleaners' share of each order total on the earnings page (default 50) |
 | `TELEGRAM_GATEWAY_TOKEN` | the token from gateway.telegram.org (without it nobody can sign in) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | from resend.com: an API key, and a sender such as `Maven <no-reply@your-domain>` on a domain you verified there (without them nobody can reset a forgotten password) |
 | `YANDEX_ROUTING_API_KEY` | optional: the Distance Matrix key from the Yandex developer console, for the driving-time arrival estimate (`docs/yandex-routing.md`; without it clients see a straight-line estimate) |

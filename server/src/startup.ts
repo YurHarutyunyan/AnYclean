@@ -53,13 +53,6 @@ export function checkStartup({
   return { errors, warnings };
 }
 
-/** CLEANER_SHARE_PERCENT: a number from 0 to 100 (default 50); null when it isn't one. */
-export function parseSharePercent(raw: string | undefined): number | null {
-  if (raw === undefined || raw.trim() === '') return 50;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
-}
-
 function isLocal(url: string): boolean {
   try {
     const host = new URL(url).hostname;

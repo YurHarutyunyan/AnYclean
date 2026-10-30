@@ -88,7 +88,7 @@ export const listPromos = (db: DB) => db.prepare('SELECT * FROM promo_codes ORDE
 
 export type PromoOrder = {
   id: number;
-  clientPhone: string;
+  clientPhone: string | null;
   status: string;
   total: number;
   discount: number;
@@ -100,7 +100,7 @@ export function promoOrders(db: DB, promoId: number): PromoOrder[] {
   return (
     db
       .prepare(
-        `SELECT orders.id, users.phone AS clientPhone, orders.status, orders.total, orders.discount,
+        `SELECT orders.id, COALESCE(orders.contact_phone, users.phone) AS clientPhone, orders.status, orders.total, orders.discount,
            orders.promo_used AS used
          FROM orders JOIN users ON users.id = orders.client_id
          WHERE orders.promo_code_id = ? ORDER BY orders.id DESC`,

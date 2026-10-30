@@ -32,9 +32,17 @@ export function isFinal(status: OrderStatus): boolean {
 
 /**
  * `phone` is the contact number (the cleaner and dispatcher call it). `email` + `hasPassword`: the account can also
- * sign in with email + password (null while no email is set).
+ * sign in with email + password (null while no email is set). `phone` is null until a password sign-up gives one
+ * when ordering. `username` is the login name of an account made by name (null for the others until chosen).
  */
-export type User = { id: number; name: string; phone: string; email: string | null; hasPassword: boolean };
+export type User = {
+  id: number;
+  name: string;
+  username: string | null;
+  phone: string | null;
+  email: string | null;
+  hasPassword: boolean;
+};
 export type AuthResponse = { token: string; user: User };
 
 export type Cleaner = { id: number; name: string; phone: string; rating: number };
@@ -347,6 +355,8 @@ export type CreateOrderBody = {
   preferredCleanerId?: number | null;
   /** A promo code to apply; the server checks it again and the order's total is the discounted one. */
   promoCode?: string | null;
+  /** The contact number for this order (Armenian). Required unless the account already has a phone. */
+  phone?: string | null;
 };
 
 /** A client can keep this many favourite cleaners. */

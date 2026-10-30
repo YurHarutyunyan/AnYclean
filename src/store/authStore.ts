@@ -19,12 +19,14 @@ type AuthState = {
   bootstrap: () => Promise<void>;
   /** Signs in with the code sent to the phone; `name` is needed only for a new account. */
   verify: (phone: string, code: string, name?: string) => Promise<void>;
-  /** Signs in with email + password. */
-  signInWithPassword: (email: string, password: string) => Promise<void>;
-  /** Creates an account with an email and a password and signs in. */
-  register: (name: string, email: string, phone: string, password: string) => Promise<void>;
+  /** Signs in with a name or an email, and the password. */
+  signInWithPassword: (login: string, password: string) => Promise<void>;
+  /** Creates an account with a name (the login) and a password and signs in. */
+  register: (name: string, password: string) => Promise<void>;
   /** Sets a new password with the code emailed to `email`, and signs in. */
   resetPassword: (email: string, code: string, password: string) => Promise<void>;
+  /** Chooses the login name. Throws `name_taken` if somebody has it. */
+  setUsername: (name: string) => Promise<void>;
   /** Sets or changes the password (and the email, if the account has none); other devices are signed out. */
   setPassword: (password: string, email?: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -118,9 +120,15 @@ export const useAuth = create<AuthState>()((set, get) => {
 
     verify: async (phone, code, name) => start(await api.verifyCode({ phone, code, name: name || undefined })),
 
-    signInWithPassword: async (email, password) => start(await api.passwordLogin({ email, password })),
+    signInWithPassword: async (login, password) => start(await api.passwordLogin({ login, password })),
 
-    register: async (name, email, phone, password) => start(await api.register({ name, email, phone, password })),
+    register: async (name, password) => start(await api.register({ name, password })),
+
+    setUsername: async (name) => {
+      const { user } = await api.setUsername(name);
+      set({ user });
+      await remember(user);
+    },
 
     resetPassword: async (email, code, password) => start(await api.resetPassword({ email, code, password })),
 

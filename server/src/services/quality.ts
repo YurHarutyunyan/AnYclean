@@ -106,7 +106,7 @@ export type DisputeRow = {
   id: number;
   address: string;
   clientName: string;
-  clientPhone: string;
+  clientPhone: string | null;
   cleanerName: string | null;
   text: string;
   disputedAt: string;
@@ -118,7 +118,7 @@ export function openDisputes(db: DB): DisputeRow[] {
   return db
     .prepare(
       `SELECT orders.id, orders.address, orders.total, orders.dispute_text AS text, orders.dispute_at AS disputedAt,
-         users.name AS clientName, users.phone AS clientPhone, cleaners.name AS cleanerName
+         users.name AS clientName, COALESCE(orders.contact_phone, users.phone) AS clientPhone, cleaners.name AS cleanerName
        FROM orders JOIN users ON users.id = orders.client_id
        LEFT JOIN cleaners ON cleaners.id = orders.cleaner_id
        WHERE orders.client_confirmation = 'disputed' ORDER BY orders.dispute_at, orders.id`,

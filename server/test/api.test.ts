@@ -89,7 +89,7 @@ describe('email + password sign-in', () => {
   it('registers with name, email, phone and password, then signs in with email + password', async () => {
     const up = await signUp(anna);
     assert.equal(up.status, 201);
-    assert.deepEqual(up.json.user, { id: 1, name: 'Anna', phone: '+37491123456', email: 'anna@example.com', hasPassword: true });
+    assert.deepEqual(up.json.user, { id: 1, name: 'Anna', username: null, phone: '+37491123456', email: 'anna@example.com', hasPassword: true });
     const again = await login({ email: ' ANNA@example.com ', password: 'secret-pass' });
     assert.equal(again.status, 200);
     assert.equal((await call('GET', '/auth/me', undefined, again.json.token)).json.user.name, 'Anna');
@@ -197,7 +197,7 @@ describe('auth', () => {
   it('signs up with a code, then signs in again without a name', async () => {
     const token = await register('+374 91 12-34-56');
     const me = await call('GET', '/auth/me', undefined, token);
-    assert.deepEqual(me.json.user, { id: 1, name: 'Anna', phone: '+37491123456', email: null, hasPassword: false });
+    assert.deepEqual(me.json.user, { id: 1, name: 'Anna', username: null, phone: '+37491123456', email: null, hasPassword: false });
 
     // The code is used up after signing in.
     const reused = await call('POST', '/auth/verify', { phone: '091123456', code: sent.get('+37491123456') });

@@ -15,7 +15,7 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams,
 }));
-let mockUser: object | null = { id: 1, name: 'Ani' };
+let mockUser: object | null = { id: 1, name: 'Ani', phone: '+37491123456' };
 jest.mock('@/store/authStore', () => {
   const useAuth = (select: (s: { user: object | null }) => unknown) => select({ user: mockUser });
   useAuth.getState = () => ({ user: mockUser });

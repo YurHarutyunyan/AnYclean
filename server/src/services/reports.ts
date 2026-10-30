@@ -17,7 +17,7 @@ export type ScheduleJob = {
   location: Location | null;
   notes: string;
   clientName: string;
-  clientPhone: string;
+  clientPhone: string | null;
   total: number;
   paymentMethod: string;
 };
@@ -36,7 +36,7 @@ type JobRow = {
   longitude: number | null;
   notes: string;
   client_name: string;
-  client_phone: string;
+  client_phone: string | null;
   total: number;
   payment_method: string;
   cleaner_id: number | null;
@@ -65,7 +65,7 @@ const toJob = (r: JobRow): ScheduleJob => ({
 export function daySchedule(db: DB, dateKey: string): { cleaners: CleanerDay[]; unassigned: ScheduleJob[] } {
   const rows = db
     .prepare(
-      `SELECT orders.*, users.name AS client_name, users.phone AS client_phone FROM orders
+      `SELECT orders.*, users.name AS client_name, COALESCE(orders.contact_phone, users.phone) AS client_phone FROM orders
        JOIN users ON users.id = orders.client_id
        WHERE ${JOB_TIME} >= ? AND ${JOB_TIME} < ? AND orders.status != 'cancelled'
        ORDER BY ${JOB_TIME}, orders.id`,
@@ -95,7 +95,7 @@ export type RefundRow = {
   id: number;
   address: string;
   clientName: string;
-  clientPhone: string;
+  clientPhone: string | null;
   total: number;
   paymentId: string | null;
   cancelledAt: string | null;
@@ -109,7 +109,7 @@ export function refunds(db: DB, recent = 20): { due: RefundRow[]; done: RefundRo
     db
       .prepare(
         `SELECT orders.id, orders.address, orders.total, orders.payment_id AS paymentId,
-           orders.refunded_at AS refundedAt, users.name AS clientName, users.phone AS clientPhone,
+           orders.refunded_at AS refundedAt, users.name AS clientName, COALESCE(orders.contact_phone, users.phone) AS clientPhone,
            dispatchers.username AS refundedBy,
            (SELECT MAX(at) FROM order_events WHERE order_id = orders.id AND status = 'cancelled') AS cancelledAt
          FROM orders

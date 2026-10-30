@@ -17,7 +17,7 @@ import {
 import { Text } from '@/components/Text';
 import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
 import type { CreateOrderBody, FavouriteCleaner, PaymentMethod } from '@shared/types';
-import { MIN_ADDRESS_LENGTH } from '@shared/validation';
+import { isValidPhone, MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
 import { PreferredCleaner } from '@/components/PreferredCleaner';
@@ -65,6 +65,9 @@ export default function NewOrder() {
   const [general, setGeneral] = useState(saved?.general ?? service === 'general');
   const [windows, setWindows] = useState(saved?.windows ?? false);
   const [notes, setNotes] = useState(saved?.notes ?? '');
+  // The contact number the cleaner and dispatcher call: the draft's, else the account's, until the client edits it.
+  const [phoneEdit, setPhoneEdit] = useState<string | null>(saved?.phone ?? null);
+  const phone = phoneEdit ?? user?.phone ?? '';
   // The client's favourites and which one is asked first (null: any cleaner). "Book again" preselects the earlier one.
   const [favourites, setFavourites] = useState<FavouriteCleaner[]>([]);
   const [preferred, setPreferred] = useState<number | null>(saved?.preferred ?? null);
@@ -188,16 +191,18 @@ export default function NewOrder() {
     ? t('order.needSize')
     : address.trim().length < MIN_ADDRESS_LENGTH
       ? t('order.needAddress')
-      : !asap && !time
-        ? t('order.needTime')
-        : null;
+      : !isValidPhone(phone)
+        ? t('order.needPhone')
+        : !asap && !time
+          ? t('order.needTime')
+          : null;
 
   const submit = async () => {
     if (missing || !size || submitting) return;
     // Anyone can fill in the form and see prices; the account is asked for only now. The form is kept for after.
     if (!user) {
       useOrderDraft.getState().save({
-        address, details, payment, asap, date, time, repeat, size, general, windows, notes, preferred, place,
+        address, details, payment, asap, date, time, repeat, size, general, windows, notes, phone, preferred, place,
       });
       router.push('/login');
       return;
@@ -215,6 +220,7 @@ export default function NewOrder() {
         deep: addons.deep,
         windows: addons.windows,
         notes: notes.trim(),
+        phone: phone.trim(),
         paymentMethod,
         repeatEvery: asap ? null : repeat,
         ...(preferredCleaner ? { preferredCleanerId: preferredCleaner.id } : {}),
@@ -308,6 +314,20 @@ export default function NewOrder() {
           placeholder={t('map.detailsPlaceholder')}
           value={details}
           onChangeText={setDetails}
+        />
+      </Section>
+
+      <Section title={t('order.phoneTitle')}>
+        <Field
+          label={t('auth.phone')}
+          placeholder={t('auth.phonePlaceholder')}
+          value={phone}
+          onChangeText={setPhoneEdit}
+          error={phone.trim() && !isValidPhone(phone) ? t('errors.invalid_phone') : undefined}
+          hint={t('order.phoneHint')}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
         />
       </Section>
 

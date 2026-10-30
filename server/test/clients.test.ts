@@ -32,7 +32,7 @@ describe('clients in the panel', () => {
     const page = await (await get('/admin/clients?phone=091%2012%2034%2056')).text();
     assert.match(page, /Anna/);
     assert.match(page, /Signed up with a password/);
-    assert.match(await (await get('/admin/clients?phone=099000000')).text(), /No account with this number/);
+    assert.match(await (await get('/admin/clients?phone=099000000')).text(), /No account with this phone, name or email/);
 
     const { id } = findClient(db, '091123456')!;
     const short = await post(`/admin/clients/${id}/password`, { password: 'short', phone: '091123456' });

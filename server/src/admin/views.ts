@@ -634,8 +634,8 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
             }
             <dt>Client</dt>
             <dd>
-              ${o.clientName} · <a href="tel:${o.clientPhone}">${o.clientPhone}</a> ·
-              <a href="/admin/clients?phone=${encodeURIComponent(o.clientPhone)}">account</a>
+              ${o.clientName} · ${o.clientPhone ? html`<a href="tel:${o.clientPhone}">${o.clientPhone}</a>` : html`<span class="muted">no phone</span>`} ·
+              <a href="/admin/clients?phone=${encodeURIComponent(o.clientPhone ?? o.clientName)}">account</a>
             </dd>
             <dt>Cleaner</dt>
             <dd>
@@ -1336,31 +1336,31 @@ export function earningsPage(
 
 const DONE_MESSAGES: Record<string, string> = { added: 'Dispatcher added.', password: 'Password changed.' };
 
-/** Look up a client by phone; set a new password for one who forgot theirs and can't get a Telegram code. */
+/** Look up a client by phone, name or email; set a new password for one who forgot theirs and can't get a Telegram code. */
 export function clientsPage(phone: string, client: ClientAccount | null, flash?: string, done?: string): Html {
   return layout(
     'Clients',
     html`<h1>Clients</h1>
       ${done === 'client_password' ? html`<p class="ok">New password set. Tell it to the client; they were signed out everywhere.</p>` : ''}
       <form method="get" action="/admin/clients" class="card" style="display:flex; gap:8px; flex-wrap:wrap">
-        <input name="phone" value="${phone}" placeholder="Phone, e.g. 091 234567" required />
+        <input name="phone" value="${phone}" placeholder="Phone, name or email" required />
         <button>Find</button>
       </form>
       ${
         !phone
           ? ''
           : !client
-            ? html`<p class="muted">No account with this number.</p>`
+            ? html`<p class="muted">No account with this phone, name or email.</p>`
             : html`<div class="card">
                 <h2 style="margin-top:0">${client.name}</h2>
                 <p>
-                  <a href="tel:${client.phone}">${client.phone}</a>${client.email ? html` · ${client.email}` : ''} · since ${appliedFormat.format(new Date(client.createdAt))}
-                  · <a href="/admin/orders?status=all&q=${encodeURIComponent(client.phone)}">${client.orders} orders</a>
+                  ${client.username ? html`login <b>${client.username}</b> · ` : ''}${client.phone ? html`<a href="tel:${client.phone}">${client.phone}</a>` : html`<span class="muted">no phone</span>`}${client.email ? html` · ${client.email}` : ''} · since ${appliedFormat.format(new Date(client.createdAt))}
+                  · ${client.phone ? html`<a href="/admin/orders?status=all&q=${encodeURIComponent(client.phone)}">${client.orders} orders</a>` : html`${client.orders} orders`}
                   (${client.openOrders} open)
                 </p>
                 <p class="muted">
-                  ${client.phoneVerified ? 'Phone proved with a Telegram code.' : 'Signed up with a password: the phone was never proved.'}
-                  ${client.hasPassword ? 'Has a password (signs in with email + password).' : 'No password: signs in with Telegram codes.'}
+                  ${client.phoneVerified ? 'Phone proved with a Telegram code.' : 'Signed up with a password: the phone, if any, was never proved.'}
+                  ${client.hasPassword ? 'Has a password (signs in with name or email + password).' : 'No password: signs in with Telegram codes.'}
                 </p>
                 <form method="post" action="/admin/clients/${client.id}/password" style="display:flex; gap:8px; flex-wrap:wrap">
                   <input type="hidden" name="phone" value="${phone}" />

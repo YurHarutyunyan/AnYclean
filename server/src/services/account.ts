@@ -42,7 +42,7 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
       .get(userId, ...ACTIVE_STATUSES) as { n: number };
     if (n > 0) throw new HttpError(409, 'active_order');
 
-    const user = db.prepare('SELECT phone FROM users WHERE id = ?').get(userId) as { phone: string } | undefined;
+    const user = db.prepare('SELECT phone FROM users WHERE id = ?').get(userId) as { phone: string | null } | undefined;
     if (!user) throw new HttpError(404, 'not_found');
 
     // A cleaner on the road or at work can't just vanish; her jobs still to come go back to dispatch below.
@@ -77,7 +77,7 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
          rating_comment = NULL, dispute_text = NULL, payment_return_url = NULL, payment_url = NULL
        WHERE client_id = ?`,
     ).run(deletedUserId(db), userId);
-    db.prepare('DELETE FROM verification_codes WHERE phone = ?').run(user.phone);
+    if (user.phone) db.prepare('DELETE FROM verification_codes WHERE phone = ?').run(user.phone);
     // Her verification photos (ID, selfie, kit) go with the account. An application not taken up goes too; an
     // approved cleaner stays on the books, unlinked and switched off: without the app her free times are gone,
     // and with no weekly hours she would count as free at any time. The dispatcher can switch her on again.

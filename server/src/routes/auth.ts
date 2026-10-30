@@ -2,7 +2,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import type { AuthResponse } from '../../../shared/types';
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, normalizeEmail, normalizePhone } from '../../../shared/validation';
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  normalizeEmail,
+  normalizePhone,
+  normalizeUsername,
+} from '../../../shared/validation';
 import {
   type AppEnv,
   clientAddress,
@@ -55,16 +61,33 @@ const password = z.string().transform((value, ctx) => {
   return value;
 });
 
-const passwordLoginSchema = z.object({ email, password: z.string().max(MAX_PASSWORD_LENGTH) });
+// `login` is a name or an email (an `@` means email); `email` is the shape older app builds send.
+const passwordLoginSchema = z
+  .object({
+    login: z.string().trim().min(1).max(254).optional(),
+    email: email.optional(),
+    password: z.string().max(MAX_PASSWORD_LENGTH),
+  })
+  .refine((b) => b.login !== undefined || b.email !== undefined, { message: 'invalid_input' });
+// New shape: just name (the login) and password. Older builds also send email and phone (then `name` is only a
+// display name and the account has no login name).
 const registerSchema = z.object({
-  email,
-  phone,
+  email: email.optional(),
+  phone: phone.optional(),
   password,
   name: z
     .string()
     .trim()
     .max(80)
     .refine((v) => v.length > 0, { message: 'name_required' }),
+});
+const usernameSchema = z.string().transform((value, ctx) => {
+  const normalized = normalizeUsername(value);
+  if (!normalized) {
+    ctx.addIssue({ code: 'custom', message: 'invalid_name' });
+    return z.NEVER;
+  }
+  return normalized;
 });
 
 /** Each code costs a Telegram message, so one address can't spray codes to many phones. Generous for mobile NAT. */
@@ -76,21 +99,32 @@ export const RESETS_PER_IP_PER_HOUR = 20;
 /** Wrong passwords for one email, so a password can't be guessed from many addresses either. */
 export const PASSWORD_TRIES_PER_EMAIL_PER_HOUR = 10;
 
-const USER_COLUMNS = 'id, name, phone, email, password_hash';
+const USER_COLUMNS = 'id, name, username, phone, email, password_hash';
 
 /** Ends every session of the user except `keep` (push tokens go with their sessions). */
 function endOtherSessions(db: DB, userId: number, keep?: string) {
   db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash IS NOT ?').run(userId, keep ?? null);
 }
 
+/** The account a sign-in names: an email (any `@`) or a login name; null when it can't be either. */
+function loginTarget(login: string): { column: 'email' | 'username_key'; value: string } | null {
+  if (login.includes('@')) {
+    const value = normalizeEmail(login);
+    return value ? { column: 'email', value } : null;
+  }
+  const value = normalizeUsername(login)?.key;
+  return value ? { column: 'username_key', value } : null;
+}
+
 /**
  * Sign-in and sign-up are the same flow: ask for a code, then verify it.
  * A new phone also needs a name; without one, verify answers `name_required` and keeps the code valid.
- * Email + password is for people without Telegram: `/password/register` (name, email, phone, password) makes the
- * account, `/password/login` signs in with email + password. The phone stays as the contact number but isn't proved
- * by a password sign-up: so a phone that already has an account can't be registered again (`phone_taken`), and a
- * code entered for a password-only account wipes that password, its email and its sessions (whoever has the phone
- * owns the account). A signed-in user sets a password with
+ * Name + password is for people without Telegram: `/password/register` (name, password; the name is the unique
+ * login, `name_taken`) makes the account with no phone and no email, `/password/login` signs in with a name or an
+ * email + password. The phone is given when ordering and isn't proved by a password sign-up: so a phone that already
+ * has an account can't be used again (`phone_taken`), and a code entered for a password-only account wipes that
+ * password, its email, its login name and its sessions (whoever has the phone owns the account). Older builds
+ * register with name, email, phone and password, and log in with `email`. A signed-in user sets a password with
  * `POST /password`; a forgotten one is replaced the same way after signing in with a code.
  * `showCode` (test mode only) returns the code in the response so it can be shown in the app.
  * `trustProxy`: the server is behind a reverse proxy, so the client address is the last X-Forwarded-For entry.
@@ -133,6 +167,7 @@ export function authRoutes(
           id: Number(lastInsertRowid),
           name: body.name,
           phone: body.phone,
+          username: null,
           email: null,
           password_hash: '',
           phone_verified: 1,
@@ -140,7 +175,7 @@ export function authRoutes(
       } else if (!user.phone_verified) {
         // The phone's owner takes over an account someone made with a password: that password, the email (so it
         // can't be used to reset the password again) and the sessions go.
-        db.prepare("UPDATE users SET phone_verified = 1, password_hash = '', email = NULL WHERE id = ?").run(user.id);
+        db.prepare("UPDATE users SET phone_verified = 1, password_hash = '', email = NULL, username = NULL, username_key = NULL WHERE id = ?").run(user.id);
         endOtherSessions(db, user.id);
         user.password_hash = '';
         user.email = null;
@@ -153,26 +188,31 @@ export function authRoutes(
       const body = passwordLoginSchema.parse(await c.req.json());
       const db = c.var.db;
       const ip = clientAddress(c, trustProxy);
-      if (passwordTriesByIp.full(ip) || passwordTriesByEmail.full(body.email)) {
+      const target = body.login !== undefined ? loginTarget(body.login) : { column: 'email' as const, value: body.email! };
+      // The limit is per login (an email or a name), counted the same whether or not an account has it.
+      const who = target ? `${target.column}:${target.value}` : `bad:${body.login}`;
+      if (passwordTriesByIp.full(ip) || passwordTriesByEmail.full(who)) {
         throw new HttpError(429, 'too_many_password_tries');
       }
-      const user = db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email = ?`).get(body.email) as
-        | UserRow
-        | undefined;
+      const user = target
+        ? (db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE ${target.column} = ?`).get(target.value) as
+            | UserRow
+            | undefined)
+        : undefined;
       if (!user) {
-        // Guessing emails counts too, so it can't be used to look for accounts without limit.
+        // Guessing logins counts too, so it can't be used to look for accounts without limit.
         passwordTriesByIp.add(ip);
-        passwordTriesByEmail.add(body.email);
+        passwordTriesByEmail.add(who);
         throw new HttpError(404, 'no_account');
       }
       if (!user.password_hash) throw new HttpError(409, 'password_not_set');
       // Counted before the (slow) check, so a burst of guesses sent at once can't all pass the limit; a right
       // password gives the try back.
       passwordTriesByIp.add(ip);
-      passwordTriesByEmail.add(body.email);
+      passwordTriesByEmail.add(who);
       if (!(await verifyPassword(body.password, user.password_hash))) throw new HttpError(401, 'wrong_password');
       passwordTriesByIp.remove(ip);
-      passwordTriesByEmail.remove(body.email);
+      passwordTriesByEmail.remove(who);
       const res: AuthResponse = { token: createSession(db, user.id), user: toUser(user) };
       return c.json(res);
     })
@@ -181,27 +221,38 @@ export function authRoutes(
       const db = c.var.db;
       const ip = clientAddress(c, trustProxy);
       if (passwordTriesByIp.full(ip)) throw new HttpError(429, 'too_many_password_tries');
-      if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(body.email)) throw new HttpError(409, 'email_taken');
-      if (db.prepare('SELECT 1 FROM users WHERE phone = ?').get(body.phone)) throw new HttpError(409, 'phone_taken');
+      const old = body.email !== undefined || body.phone !== undefined;
+      if (old && (body.email === undefined || body.phone === undefined)) throw new HttpError(400, 'invalid_input');
+      const login = old ? null : normalizeUsername(body.name);
+      if (!old && !login) throw new HttpError(400, 'invalid_name');
+      if (login && db.prepare('SELECT 1 FROM users WHERE username_key = ?').get(login.key)) {
+        throw new HttpError(409, 'name_taken');
+      }
+      if (old) {
+        if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(body.email)) throw new HttpError(409, 'email_taken');
+        if (db.prepare('SELECT 1 FROM users WHERE phone = ?').get(body.phone)) throw new HttpError(409, 'phone_taken');
+      }
       const hash = await hashPassword(body.password);
       passwordTriesByIp.add(ip);
-      // Two sign-ups racing for one email or phone: the second finds the row made while it was hashing.
+      // Two sign-ups racing for one name, email or phone: the second finds the row made while it was hashing.
       let inserted: { changes: number; lastInsertRowid: number | bigint };
       try {
         inserted = db
           .prepare(
-            'INSERT OR IGNORE INTO users (phone, email, name, password_hash, phone_verified) VALUES (?, ?, ?, ?, 0)',
+            `INSERT OR IGNORE INTO users (phone, email, name, username, username_key, password_hash, phone_verified)
+             VALUES (?, ?, ?, ?, ?, ?, 0)`,
           )
-          .run(body.phone, body.email, body.name, hash);
+          .run(body.phone ?? null, body.email ?? null, login?.name ?? body.name, login?.name ?? null, login?.key ?? null, hash);
       } catch {
-        throw new HttpError(409, 'email_taken');
+        throw new HttpError(409, login ? 'name_taken' : 'email_taken');
       }
-      if (!inserted.changes) throw new HttpError(409, 'phone_taken');
+      if (!inserted.changes) throw new HttpError(409, login ? 'name_taken' : 'phone_taken');
       const user = {
         id: Number(inserted.lastInsertRowid),
-        name: body.name,
-        phone: body.phone,
-        email: body.email,
+        name: login?.name ?? body.name,
+        username: login?.name ?? null,
+        phone: body.phone ?? null,
+        email: body.email ?? null,
         password_hash: hash,
       };
       const res: AuthResponse = { token: createSession(db, user.id), user: toUser(user) };
@@ -240,13 +291,31 @@ export function authRoutes(
       const body = z.object({ password, email: email.optional() }).parse(await c.req.json());
       const db = c.var.db;
       const newEmail = body.email ?? c.var.user.email;
-      if (!newEmail) throw new HttpError(400, 'email_required');
-      const taken = db.prepare('SELECT id FROM users WHERE email = ?').get(newEmail) as { id: number } | undefined;
+      // A login to sign in with is needed: an email or a login name.
+      if (!newEmail && !c.var.user.username) throw new HttpError(400, 'email_required');
+      const taken = newEmail
+        ? (db.prepare('SELECT id FROM users WHERE email = ?').get(newEmail) as { id: number } | undefined)
+        : undefined;
       if (taken && taken.id !== c.var.user.id) throw new HttpError(409, 'email_taken');
       const hash = await hashPassword(body.password);
       db.prepare('UPDATE users SET password_hash = ?, email = ? WHERE id = ?').run(hash, newEmail, c.var.user.id);
       endOtherSessions(db, c.var.user.id, hashToken(c.var.token));
       return c.json({ user: { ...c.var.user, email: newEmail, hasPassword: true } });
+    })
+    // Chooses (or changes) the login name, for an account that came through the Telegram code or an older sign-up.
+    .post('/username', requireUser, async (c) => {
+      const body = z.object({ name: usernameSchema }).parse(await c.req.json());
+      const db = c.var.db;
+      try {
+        db.prepare('UPDATE users SET username = ?, username_key = ? WHERE id = ?').run(
+          body.name.name,
+          body.name.key,
+          c.var.user.id,
+        );
+      } catch {
+        throw new HttpError(409, 'name_taken');
+      }
+      return c.json({ user: { ...c.var.user, username: body.name.name } });
     })
     .post('/logout', requireUser, (c) => {
       endSession(c.var.db, c.var.token);

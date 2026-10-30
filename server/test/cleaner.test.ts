@@ -269,7 +269,7 @@ describe('cleaners in the app', () => {
     it('refuses an hour range of today that is already over', () => {
       const user = db.prepare("INSERT INTO users (phone, name, password_hash) VALUES ('+37491000000', 'A', '')").run();
       const userId = Number(user.lastInsertRowid);
-      applyAsCleaner(db, { id: userId, name: 'A', phone: '+37491000000', email: null, hasPassword: false }, application);
+      applyAsCleaner(db, { id: userId, name: 'A', phone: '+37491000000', username: null, email: null, hasPassword: false }, application);
       const today = yerevanDateKey();
       const evening = new Date(at(today, 20));
       const day = (rs: { from: number; to: number }[]) => ({ days: [{ date: today, ranges: rs }] });
@@ -336,7 +336,7 @@ describe('cleaners in the app', () => {
   it("doesn't take a period of today that is already over", () => {
     const user = db.prepare("INSERT INTO users (phone, name, password_hash) VALUES ('+37491000000', 'A', '')").run();
     const userId = Number(user.lastInsertRowid);
-    applyAsCleaner(db, { id: userId, name: 'A', phone: '+37491000000', email: null, hasPassword: false }, application);
+    applyAsCleaner(db, { id: userId, name: 'A', phone: '+37491000000', username: null, email: null, hasPassword: false }, application);
     const today = yerevanDateKey();
     const evening = new Date(at(today, 20));
     assert.throws(() => addFreePeriods(db, userId, { dates: [today], from: 9, to: 18 }, evening), {

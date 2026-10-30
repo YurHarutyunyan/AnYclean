@@ -180,14 +180,15 @@ export const api = {
   verifyCode: (body: { phone: string; code: string; name?: string }) =>
     request<AuthResponse>('POST', '/auth/verify', body),
   /**
-   * Signs in with email + password. Fails with `no_account` for an unknown email, `password_not_set` for an
-   * account that signs in with Telegram codes, `wrong_password`.
+   * Signs in with a name or an email (`login`) and a password. Fails with `no_account` for an unknown login,
+   * `password_not_set` for an account that signs in with Telegram codes, `wrong_password`.
    */
-  passwordLogin: (body: { email: string; password: string }) =>
+  passwordLogin: (body: { login: string; password: string }) =>
     request<AuthResponse>('POST', '/auth/password/login', body),
-  /** Creates an account with name, email, phone and password. Fails with `email_taken` or `phone_taken`. */
-  register: (body: { name: string; email: string; phone: string; password: string }) =>
-    request<AuthResponse>('POST', '/auth/password/register', body),
+  /** Creates an account with a name (the login) and a password. Fails with `name_taken` or `invalid_name`. */
+  register: (body: { name: string; password: string }) => request<AuthResponse>('POST', '/auth/password/register', body),
+  /** Chooses (or changes) the login name. Fails with `name_taken` or `invalid_name`. */
+  setUsername: (name: string) => request<{ user: User }>('POST', '/auth/username', { name }),
   /**
    * Emails a reset code to the address. Always succeeds for a valid email (it doesn't say whether the email has an
    * account); `devCode` comes back only in test mode.

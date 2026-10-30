@@ -7,7 +7,7 @@ import { flush, render } from '@/test/render';
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'ru' } }),
 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View };
@@ -40,6 +40,13 @@ async function toCodeStep() {
 }
 
 describe('forgot password', () => {
+  it('says it needs an email on the account and offers the Telegram code instead', async () => {
+    const screen = await render(<ForgotPassword />);
+    expect(screen.text()).toContain('forgot.subtitle');
+    await screen.pressText('forgot.useCode');
+    expect(router.replace).toHaveBeenCalledWith('/login');
+  });
+
   it('asks for a valid email before sending anything', async () => {
     const screen = await render(<ForgotPassword />);
     await screen.type('auth.email', 'not-an-email');

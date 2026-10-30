@@ -141,18 +141,26 @@ describe('login: password mode', () => {
     return screen;
   };
 
-  it('validates the email and the password before signing in', async () => {
+  it('asks for a name or email and the password before signing in', async () => {
     const screen = await open();
-    await screen.type('auth.email', 'nope');
+    expect(screen.has('auth.login')).toBe(true);
     await screen.press('auth.signIn');
     expect(mockStore.signInWithPassword).not.toHaveBeenCalled();
-    expect(screen.text()).toContain('errors.invalid_email');
+    expect(screen.text()).toContain('errors.login_required');
     expect(screen.text()).toContain('errors.password_required');
   });
 
-  it('signs in with email and password', async () => {
+  it('signs in with a name, as typed', async () => {
     const screen = await open();
-    await screen.type('auth.email', 'anna@example.com');
+    await screen.type('auth.login', ' Anna P ');
+    await screen.type('auth.password', 'secret-pass');
+    await screen.press('auth.signIn');
+    expect(mockStore.signInWithPassword).toHaveBeenCalledWith('Anna P', 'secret-pass');
+  });
+
+  it('signs in with an email and password', async () => {
+    const screen = await open();
+    await screen.type('auth.login', 'anna@example.com');
     await screen.type('auth.password', 'secret-pass');
     await screen.press('auth.signIn');
     expect(mockStore.signInWithPassword).toHaveBeenCalledWith('anna@example.com', 'secret-pass');
@@ -162,7 +170,7 @@ describe('login: password mode', () => {
     let finish!: () => void;
     mockStore.signInWithPassword.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
     const screen = await open();
-    await screen.type('auth.email', 'anna@example.com');
+    await screen.type('auth.login', 'anna@example.com');
     await screen.type('auth.password', 'secret-pass');
     await screen.submitField('auth.password');
     await screen.submitField('auth.password');
@@ -174,7 +182,7 @@ describe('login: password mode', () => {
   it('shows a wrong password and then the way to reset it', async () => {
     mockStore.signInWithPassword.mockRejectedValue(new ApiError('wrong_password', 401));
     const screen = await open();
-    await screen.type('auth.email', 'anna@example.com');
+    await screen.type('auth.login', 'anna@example.com');
     await screen.type('auth.password', 'bad-pass');
     await screen.press('auth.signIn');
     expect(screen.text()).toContain('errors.wrong_password');
@@ -185,7 +193,7 @@ describe('login: password mode', () => {
   it('offers to create the account when the email is unknown', async () => {
     mockStore.signInWithPassword.mockRejectedValue(new ApiError('no_account', 404));
     const screen = await open();
-    await screen.type('auth.email', 'new@example.com');
+    await screen.type('auth.login', 'new@example.com');
     await screen.type('auth.password', 'secret-pass');
     await screen.press('auth.signIn');
     await screen.pressText('auth.createThisAccount');
@@ -200,38 +208,47 @@ describe('login: register mode', () => {
     return screen;
   };
 
-  it('needs name, email, phone and a long enough password', async () => {
+  it('asks only for the name, the password and its repeat', async () => {
+    const screen = await open();
+    for (const label of ['auth.name', 'auth.password', 'auth.repeatPassword']) expect(screen.has(label)).toBe(true);
+    for (const label of ['auth.email', 'auth.phone']) expect(screen.has(label)).toBe(false);
+  });
+
+  it('needs a valid name, a long enough password and the same password twice', async () => {
     const screen = await open();
     await screen.press('auth.createAccount');
     expect(mockStore.register).not.toHaveBeenCalled();
-    const text = screen.text();
-    for (const error of ['errors.name_required', 'errors.invalid_email', 'errors.invalid_phone', 'errors.password_required']) {
-      expect(text).toContain(error);
-    }
+    for (const error of ['errors.name_required', 'errors.password_required']) expect(screen.text()).toContain(error);
+    await screen.type('auth.name', 'a@b');
     await screen.type('auth.password', 'short');
     await screen.press('auth.createAccount');
+    expect(screen.text()).toContain('errors.invalid_name');
     expect(screen.text()).toContain('errors.weak_password');
-  });
-
-  it('creates the account with trimmed name and the typed details', async () => {
-    const screen = await open();
-    await screen.type('auth.name', ' Anna ');
-    await screen.type('auth.email', 'anna@example.com');
-    await screen.type('auth.phone', '+37491123456');
+    await screen.type('auth.name', 'Anna');
     await screen.type('auth.password', 'long-enough-1');
+    await screen.type('auth.repeatPassword', 'long-enough-2');
     await screen.press('auth.createAccount');
-    expect(mockStore.register).toHaveBeenCalledWith('Anna', 'anna@example.com', '+37491123456', 'long-enough-1');
+    expect(screen.text()).toContain('errors.password_mismatch');
+    expect(mockStore.register).not.toHaveBeenCalled();
   });
 
-  it('shows a taken email and stays on the form', async () => {
-    mockStore.register.mockRejectedValue(new ApiError('email_taken', 409));
+  it('creates the account with the trimmed name once the passwords match', async () => {
+    const screen = await open();
+    await screen.type('auth.name', '  Anna   P ');
+    await screen.type('auth.password', 'long-enough-1');
+    await screen.type('auth.repeatPassword', 'long-enough-1');
+    await screen.press('auth.createAccount');
+    expect(mockStore.register).toHaveBeenCalledWith('Anna P', 'long-enough-1');
+  });
+
+  it('shows a taken name and stays on the form', async () => {
+    mockStore.register.mockRejectedValue(new ApiError('name_taken', 409));
     const screen = await open();
     await screen.type('auth.name', 'Anna');
-    await screen.type('auth.email', 'anna@example.com');
-    await screen.type('auth.phone', '+37491123456');
     await screen.type('auth.password', 'long-enough-1');
+    await screen.type('auth.repeatPassword', 'long-enough-1');
     await screen.press('auth.createAccount');
-    expect(screen.text()).toContain('errors.email_taken');
+    expect(screen.text()).toContain('errors.name_taken');
     expect(screen.has('auth.createAccount')).toBe(true);
   });
 });

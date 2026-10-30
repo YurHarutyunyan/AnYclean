@@ -83,6 +83,8 @@ export default function ForgotPassword() {
   };
 
   const back = { label: t('auth.backToSignIn'), onPress: () => router.back() };
+  // Accounts without an email can't reset by mail: they sign in with a Telegram code instead.
+  const withCode = { label: t('forgot.useCode'), onPress: () => router.replace('/login') };
 
   if (step === 'email') {
     return (
@@ -93,7 +95,7 @@ export default function ForgotPassword() {
         onSubmit={sendCode}
         loading={loading}
         error={error}
-        links={[back]}
+        links={[withCode, back]}
       >
         <Field
           label={t('auth.email')}

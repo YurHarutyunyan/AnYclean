@@ -11,7 +11,7 @@ import { ErrorNotice } from '@/components/states';
 import { Text } from '@/components/Text';
 import { Card, Field, IconBadge, Section } from '@/components/ui';
 import { type LegalDoc, openLegal, openSupport } from '@/lib/legal';
-import { isValidEmail, MIN_PASSWORD_LENGTH } from '@shared/validation';
+import { isValidEmail, MIN_PASSWORD_LENGTH, normalizeUsername } from '@shared/validation';
 import { useAuth } from '@/store/authStore';
 import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
@@ -55,7 +55,7 @@ function Account() {
             {user?.name}
           </Text>
           <Text style={styles.phone} selectable>
-            {user?.phone}
+            {user?.phone ?? user?.username}
           </Text>
         </View>
       </Card>
@@ -138,6 +138,7 @@ function PasswordSection() {
   const { t } = useTranslation();
   const hasPassword = useAuth((s) => s.user?.hasPassword);
   const currentEmail = useAuth((s) => s.user?.email);
+  const hasLoginName = useAuth((s) => !!s.user?.username);
   const setPassword = useAuth((s) => s.setPassword);
   const [editing, setEditing] = useState(false);
   const [email, setEmail] = useState('');
@@ -149,8 +150,9 @@ function PasswordSection() {
   const passwordRef = useRef<TextInputInstance>(null);
 
   const tooShort = password.length < MIN_PASSWORD_LENGTH;
+  // The email is optional (it only lets a forgotten password be reset), unless it is the account's only login.
   const needsEmail = !currentEmail;
-  const badEmail = needsEmail && !isValidEmail(email);
+  const badEmail = needsEmail && (email.trim() ? !isValidEmail(email) : !hasLoginName);
 
   const save = async () => {
     if (loading) return;
@@ -159,7 +161,7 @@ function PasswordSection() {
     if (tooShort || badEmail) return;
     setLoading(true);
     try {
-      await setPassword(password, needsEmail ? email : undefined);
+      await setPassword(password, needsEmail && email.trim() ? email : undefined);
       setEditing(false);
       setEmail('');
       setValue('');
@@ -246,7 +248,103 @@ function PasswordSection() {
           </Pressable>
         </View>
       )}
+      <LoginName />
     </Section>
+  );
+}
+
+/** Chooses (or changes) the login name, for accounts that came through a Telegram code. Opens in place. */
+function LoginName() {
+  const { t } = useTranslation();
+  const username = useAuth((s) => s.user?.username);
+  const setUsername = useAuth((s) => s.setUsername);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const login = normalizeUsername(name);
+
+  const save = async () => {
+    if (loading) return;
+    setSubmitted(true);
+    setError(null);
+    if (!login) return;
+    setLoading(true);
+    try {
+      await setUsername(login.name);
+      setEditing(false);
+      setName('');
+      setSubmitted(false);
+      setSaved(true);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <View style={styles.group}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setSaved(false);
+            setName(username ?? '');
+            setEditing(true);
+          }}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <Icon name="person" size={20} color={colors.textMuted} />
+          <View style={styles.flex}>
+            <Text style={styles.rowText}>{t('account.loginName')}</Text>
+            <Text style={styles.rowHint}>
+              {saved
+                ? t('account.loginNameSaved')
+                : username
+                  ? t('account.loginNameCurrent', { name: username })
+                  : t('account.loginNameHint')}
+            </Text>
+          </View>
+          <Icon name="chevronRight" size={20} color={colors.textMuted} />
+        </Pressable>
+      </View>
+    );
+  }
+  return (
+    <Card style={styles.passwordForm}>
+      <Field
+        label={t('account.loginNameLabel')}
+        value={name}
+        onChangeText={setName}
+        error={submitted && !login ? t('errors.invalid_name') : undefined}
+        hint={t('account.loginNameHint')}
+        autoFocus
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="username-new"
+        textContentType="username"
+        returnKeyType="done"
+        onSubmitEditing={save}
+      />
+      <ErrorNotice error={error} />
+      <View style={styles.buttons}>
+        <Button
+          label={t('account.cancel')}
+          variant="secondary"
+          disabled={loading}
+          onPress={() => {
+            setEditing(false);
+            setSubmitted(false);
+            setError(null);
+          }}
+        />
+        <Button label={t('account.saveLoginName')} onPress={save} loading={loading} />
+      </View>
+    </Card>
   );
 }
 

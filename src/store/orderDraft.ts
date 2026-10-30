@@ -18,6 +18,7 @@ export type OrderDraft = {
   general: boolean;
   windows: boolean;
   notes: string;
+  phone: string;
   preferred: number | null;
   place: PickedPlace | null;
 };

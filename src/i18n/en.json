@@ -37,21 +37,25 @@
     "consent": "By continuing you agree to the <terms>Terms</terms> and <privacy>Privacy policy</privacy>.",
     "usePassword": "Sign in with password",
     "useCode": "Sign in with a Telegram code",
-    "passwordSubtitle": "Enter the email and password of your account.",
+    "passwordSubtitle": "Enter your name (or email) and your password.",
     "password": "Password",
     "passwordHint_one": "At least {{count}} character",
     "passwordHint_other": "At least {{count}} characters",
     "createWithPassword": "Create an account",
     "registerTitle": "Create an account",
-    "registerSubtitle": "Your name, email, phone number and a password. No Telegram needed.",
+    "registerSubtitle": "Pick a name and a password. No Telegram needed.",
     "passwordTitle": "Sign in with password",
     "signIn": "Sign in",
-    "createThisAccount": "Create an account with this number",
+    "createThisAccount": "Create an account",
     "email": "Email",
     "emailPlaceholder": "you@example.com",
     "phoneContactHint": "The cleaner and our dispatcher call this number.",
     "forgotPassword": "Forgot password?",
-    "backToSignIn": "Back to sign in"
+    "backToSignIn": "Back to sign in",
+    "login": "Name or email",
+    "loginPlaceholder": "Your name or you@example.com",
+    "repeatPassword": "Repeat the password",
+    "nameHint": "This is your login. Pick a name nobody else has."
   },
   "home": {
     "hello": "Hello",
@@ -142,7 +146,10 @@
     "notesHint": "Entrance code, pets, anything that needs attention.",
     "titleGeneral": "General cleaning",
     "titleAgainGeneral": "Book general cleaning again",
-    "generalIncluded": "Included in the price"
+    "generalIncluded": "Included in the price",
+    "phoneHint": "The cleaner and our dispatcher call this number.",
+    "needPhone": "Enter your phone number",
+    "phoneTitle": "Your phone number"
   },
   "time": {
     "today": "Today",
@@ -274,7 +281,7 @@
     "wrong_password": "Wrong password. Try again, or sign in with a Telegram code.",
     "password_not_set": "This number signs in with a Telegram code. After that you can set a password in Account.",
     "too_many_password_tries": "Too many wrong passwords. Try again in an hour, or sign in with a Telegram code.",
-    "phone_taken": "This number already has an account. Sign in instead.",
+    "phone_taken": "This number belongs to another account. Sign in with the Telegram code for this number.",
     "already_applied": "You have already applied.",
     "not_cleaner": "You're not a cleaner with us yet.",
     "invalid_schedule": "Each working day needs a start time before its end time.",
@@ -289,7 +296,7 @@
     "too_early": "Too early to set off. You can tap “I'm on my way” up to 3 hours before the booked time.",
     "offer_gone": "This job was given to someone else meanwhile.",
     "offer_expired": "Too late: this offer has run out.",
-    "no_account": "There is no account with this email yet.",
+    "no_account": "There is no account with this name or email.",
     "unknown_route": "This doesn’t work on the server yet. Please try again a little later.",
     "invalid_email": "Enter a valid email address",
     "email_taken": "This email already has an account. Sign in instead.",
@@ -302,7 +309,12 @@
     "already_answered": "This order has already been checked.",
     "dispute_text_short": "Please describe the problem in a few more words.",
     "favourites_full": "You can keep up to 5 favourite cleaners. Remove one first.",
-    "not_favourite": "This cleaner is not in your favourites."
+    "not_favourite": "This cleaner is not in your favourites.",
+    "password_mismatch": "The passwords do not match",
+    "invalid_name": "Use 2 to 40 letters, digits, spaces, dots, dashes or underscores",
+    "name_taken": "This name is taken. Pick another name.",
+    "phone_required": "Enter your phone number",
+    "login_required": "Enter your name or email"
   },
   "account": {
     "title": "Account",
@@ -330,7 +342,13 @@
     "work": "Work",
     "workAsCleaner": "Work as a cleaner",
     "workHint": "Apply, set your free time, go on duty",
-    "emailHint": "Used to sign in, and to reset your password if you forget it."
+    "emailHint": "Optional. Add an email so you can reset a forgotten password.",
+    "loginName": "Choose a login name",
+    "loginNameCurrent": "Login name: {{name}}",
+    "loginNameHint": "Sign in with this name and your password.",
+    "loginNameLabel": "Login name",
+    "saveLoginName": "Save the name",
+    "loginNameSaved": "Login name saved."
   },
   "a11y": {
     "increase": "Increase {{item}}",
@@ -688,13 +706,14 @@
   },
   "forgot": {
     "title": "Reset your password",
-    "subtitle": "Enter the email of your account and we’ll send you a code.",
+    "subtitle": "This works only for accounts that added an email. Enter it and we’ll send you a code.",
     "sendCode": "Send the code",
     "codeTitle": "Enter the code",
     "codeSubtitle": "We sent a 6-digit code to {{email}}. If that email has an account, it arrives within a minute; check Spam too.",
     "newPassword": "New password",
     "reset": "Set new password and sign in",
-    "changeEmail": "Change email"
+    "changeEmail": "Change email",
+    "useCode": "No email on the account? Sign in with a Telegram code"
   },
   "result": {
     "photosTitle": "Photos of the work",

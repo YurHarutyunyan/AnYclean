@@ -37,8 +37,15 @@ export const savePendingSignOuts = (json: string | null) => save(PENDING_KEY, js
 export async function loadCachedUser(): Promise<User | null> {
   try {
     const user = JSON.parse((await load(USER_KEY)) ?? 'null');
-    return user && typeof user.id === 'number' && typeof user.name === 'string' && typeof user.phone === 'string'
-      ? { id: user.id, name: user.name, phone: user.phone, email: user.email ?? null, hasPassword: !!user.hasPassword }
+    return user && typeof user.id === 'number' && typeof user.name === 'string'
+      ? {
+          id: user.id,
+          name: user.name,
+          username: user.username ?? null,
+          phone: typeof user.phone === 'string' ? user.phone : null,
+          email: user.email ?? null,
+          hasPassword: !!user.hasPassword,
+        }
       : null;
   } catch {
     return null;

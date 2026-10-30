@@ -18,7 +18,7 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams,
 }));
-let mockUser: object | null = { id: 1, name: 'Ani' };
+let mockUser: object | null = { id: 1, name: 'Ani', phone: '+37491123456' };
 jest.mock('@/store/authStore', () => {
   const useAuth = (select: (s: { user: object | null }) => unknown) => select({ user: mockUser });
   useAuth.getState = () => ({ user: mockUser });
@@ -60,7 +60,7 @@ beforeEach(() => {
     ],
   });
   mockParams = {};
-  mockUser = { id: 1, name: 'Ani' };
+  mockUser = { id: 1, name: 'Ani', phone: '+37491123456' };
   useOrderDraft.getState().clear();
   usePickedPlace.setState({ place: null });
   mocked.config.mockResolvedValue({ cardPayments: false });
@@ -105,6 +105,7 @@ describe('new order: price and validation', () => {
   });
 
   it('asks for what is missing, in order, and does not book', async () => {
+    mockUser = { id: 1, name: 'Ani', phone: null };
     const screen = await render(<NewOrder />);
     expect(screen.text()).toContain('order.needSize');
     expect(screen.isDisabled(submit)).toBe(true);
@@ -115,6 +116,12 @@ describe('new order: price and validation', () => {
     await screen.type('map.street', 'Ab');
     expect(screen.isDisabled(submit)).toBe(true);
     await screen.type('map.street', 'Abovyan 12');
+    expect(screen.text()).toContain('order.needPhone');
+    expect(screen.isDisabled(submit)).toBe(true);
+    await screen.type('auth.phone', '12345');
+    expect(screen.text()).toContain('errors.invalid_phone');
+    expect(screen.isDisabled(submit)).toBe(true);
+    await screen.type('auth.phone', '091 12 34 56');
     expect(screen.isDisabled(submit)).toBe(false);
 
     await screen.pressText('order.schedule');
@@ -367,6 +374,37 @@ describe('new order: form fields', () => {
   });
 });
 
+describe('new order: the phone number', () => {
+  it('is prefilled from the account, can be edited, and is sent with the order', async () => {
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.press(submit);
+    expect(mocked.createOrder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ phone: '+37491123456' }),
+      expect.any(String),
+    );
+
+    mocked.createOrder.mockClear();
+    const edited = await render(<NewOrder />);
+    await fillBasics(edited);
+    await edited.type('auth.phone', '077 000 111');
+    await edited.press(submit);
+    expect(mocked.createOrder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ phone: '077 000 111' }),
+      expect.any(String),
+    );
+  });
+
+  it("shows that the number belongs to another account and stays on the form", async () => {
+    mocked.createOrder.mockRejectedValue(new ApiError('phone_taken', 409));
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await screen.press(submit);
+    expect(screen.text()).toContain('errors.phone_taken');
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
 describe('new order: as a guest', () => {
   beforeEach(() => {
     mockUser = null;
@@ -376,6 +414,7 @@ describe('new order: as a guest', () => {
     const screen = await render(<NewOrder />);
     await screen.pressText('order.sizes.2');
     expect(screen.has('order.sizesLong.2, 20 000 ֏')).toBe(true);
+    expect(screen.has('auth.phone')).toBe(true); // guests fill in the phone too
     expect(mocked.favourites).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();
   });
@@ -383,17 +422,21 @@ describe('new order: as a guest', () => {
   it('sends them to sign in when they press Book, keeping the form, and restores it once signed in', async () => {
     const screen = await render(<NewOrder />);
     await fillBasics(screen);
+    await screen.type('auth.phone', '077 000 111');
     await screen.press(submit);
     expect(router.push).toHaveBeenCalledWith('/login');
     expect(mocked.createOrder).not.toHaveBeenCalled();
-    expect(useOrderDraft.getState().draft).toMatchObject({ address: 'Abovyan 12', size: '2' });
+    expect(useOrderDraft.getState().draft).toMatchObject({ address: 'Abovyan 12', size: '2', phone: '077 000 111' });
 
-    mockUser = { id: 1, name: 'Ani' };
+    mockUser = { id: 1, name: 'Ani', username: 'Ani', phone: null };
     const again = await render(<NewOrder />);
     expect(again.has('order.sizesLong.2, 20 000 ֏')).toBe(true);
     expect(mocked.favourites).toHaveBeenCalled();
     await again.press(submit);
-    expect(mocked.createOrder).toHaveBeenCalledWith(expect.objectContaining({ address: 'Abovyan 12', apartmentSize: '2' }), expect.any(String));
+    expect(mocked.createOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ address: 'Abovyan 12', apartmentSize: '2', phone: '077 000 111' }),
+      expect.any(String),
+    );
     expect(useOrderDraft.getState().draft).toBeNull();
   });
 });

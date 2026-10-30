@@ -91,6 +91,7 @@ describe("a cleaner's jobs in the app", () => {
     assert.equal(job.id, orderId);
     assert.equal(job.confirmation, 'pending');
     assert.equal(job.cashToCollect, created.json.total);
+    assert.equal(job.total, created.json.total);
     // Not the client's name, phone or notes.
     assert.equal(JSON.stringify(job).includes('Lilit'), false);
     assert.equal(JSON.stringify(job).includes('Door'), false);

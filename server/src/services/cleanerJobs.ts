@@ -72,6 +72,7 @@ export const toJob = (r: JobRow): CleanerJob => ({
   windows: r.windows === 1,
   confirmation: r.cleaner_confirmation,
   cashToCollect: r.payment_method === 'cash' ? r.total : 0,
+  total: r.total,
   startedAt: r.started_at,
   finishedAt: r.finished_at,
   clientConfirmation: r.client_confirmation,

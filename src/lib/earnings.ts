@@ -32,7 +32,8 @@ export function jobEarnings(job: CleanerJob) {
   const cash = job.cashToCollect > 0;
   const price = cash
     ? job.cashToCollect
-    : calculatePrice({
+    : job.total ??
+      calculatePrice({
         size: job.apartmentSize,
         addons: { deep: job.deep, windows: job.windows },
         scheduledAt: job.scheduledAt,

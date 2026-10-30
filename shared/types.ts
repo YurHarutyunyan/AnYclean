@@ -123,6 +123,8 @@ export type CleanerJob = {
   confirmation: JobConfirmation | null;
   /** Cash to take from the client at the end; 0 when paid by card. */
   cashToCollect: number;
+  /** The order total (what the client pays, after any promo). Older servers omit it. */
+  total?: number;
   startedAt: string | null;
   finishedAt: string | null;
   /** After 'done': whether the client has checked the result (null before). Earnings count once 'confirmed'. */

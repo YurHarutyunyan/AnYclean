@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import { createApp } from '../src/app';
-import { openDb, type DB } from '../src/db';
+import { migrate, openDb, type DB } from '../src/db';
 import {
   addCleaner,
   assignCleaner,
@@ -16,6 +16,7 @@ import {
 } from '../src/services/orders';
 import { type CleanerNotifier, handleReply, sendReminders } from '../src/services/reminders';
 import { signedIn } from './panel';
+import { undoDraftReminderMigration, undoReserveMigration } from './rollback';
 
 let db: DB;
 // Monday 2026-11-02, times in Yerevan (UTC+4).
@@ -246,5 +247,31 @@ describe('panel: cleaner profile', () => {
     assert.equal(res.headers.get('Location'), '/admin/cleaners');
     const c = getCleaner(db, id);
     assert.deepEqual([c.name, c.districts, c.schedule], ['Mariam H.', ['kentron', 'arabkir'], { 1: [9, 17] }]);
+  });
+
+  it('saves the reserve checkbox, and an unticked box clears it', async () => {
+    const app = createApp(db, { adminPassword: 'pw' });
+    const id = addCleaner(db, 'Mariam', '+37491000002');
+    const panelClient = await signedIn(app);
+    const form = (reserve: boolean) => {
+      const f = new URLSearchParams([['name', 'Mariam'], ['phone', '091 000 002']]);
+      if (reserve) f.set('reserve', '1');
+      return f;
+    };
+    await panelClient.post(`/admin/cleaners/${id}`, form(true));
+    assert.equal(getCleaner(db, id).reserve, true);
+    assert.match(await (await panelClient.get(`/admin/cleaners/${id}`)).text(), /name="reserve" value="1" checked/);
+    await panelClient.post(`/admin/cleaners/${id}`, form(false));
+    assert.equal(getCleaner(db, id).reserve, false);
+  });
+
+  it('adds the reserve columns to an existing database', () => {
+    const old = openDb(':memory:');
+    undoDraftReminderMigration(old);
+    undoReserveMigration(old);
+    const cid = addCleaner(old, 'Old', '+37491000009');
+    migrate(old);
+    assert.equal(getCleaner(old, cid).reserve, false);
+    assert.equal((old.prepare('SELECT COUNT(*) AS n FROM pragma_table_info(?) WHERE name = ?').get('orders', 'reserve_round') as { n: number }).n, 1);
   });
 });

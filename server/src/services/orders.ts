@@ -98,6 +98,7 @@ export type OrderRow = {
   repeat_no_capacity: number;
   dispatch_round: number;
   dispatch_ended: string | null;
+  reserve_round: number;
   preferred_cleaner_id: number | null;
   cleaner_lat: number | null;
   cleaner_lng: number | null;
@@ -647,6 +648,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): O
     cleanerEstimate: estimate(db, r),
     eta: storedEta(r),
     searchingManually: r.status === 'searching' && r.dispatch_ended !== null,
+    fromReserve: fromReserve(db, r),
     preferredCleanerId: r.preferred_cleaner_id,
     clientConfirmation: r.client_confirmation,
     confirmationDueAt: r.confirmation_due_at ? new Date(r.confirmation_due_at).toISOString() : null,
@@ -948,6 +950,8 @@ export type CleanerProfile = Cleaner & {
   /** The stored reliability score 0-100 and the jobs it was counted from (services/reliability.ts). */
   reliabilityScore: number;
   reliabilityJobs: number;
+  /** Also offered the job, however far away, when nobody is found near the client (services/dispatch.ts). */
+  reserve: boolean;
 };
 
 type CleanerRow = Cleaner & {
@@ -966,6 +970,7 @@ type CleanerRow = Cleaner & {
   decided_at: string | null;
   reliability_score: number;
   reliability_jobs: number;
+  reserve: number;
 };
 
 function toProfile(
@@ -999,6 +1004,7 @@ function toProfile(
     decidedAt: r.decided_at,
     reliabilityScore: r.reliability_score,
     reliabilityJobs: r.reliability_jobs,
+    reserve: r.reserve === 1,
   };
 }
 
@@ -1049,6 +1055,14 @@ const withPeriods = (db: DB, rows: CleanerRow[]): CleanerProfile[] => {
 };
 
 /** The office's cleaners (approved); applications waiting or rejected are not among them. */
+/** The reserve round is running for the searching order, or a reserve cleaner has it. */
+function fromReserve(db: DB, r: OrderRow): boolean {
+  if (r.reserve_round !== 1 || r.status === 'cancelled') return false;
+  if (r.status === 'searching') return r.dispatch_ended === null;
+  const c = db.prepare('SELECT reserve FROM cleaners WHERE id = ?').get(r.cleaner_id) as { reserve: number } | undefined;
+  return c?.reserve === 1;
+}
+
 export function listCleaners(db: DB): CleanerProfile[] {
   return withPeriods(db, db.prepare("SELECT * FROM cleaners WHERE status = 'approved' ORDER BY id").all() as CleanerRow[]);
 }
@@ -1079,12 +1093,12 @@ export function getCleaner(db: DB, id: number): CleanerProfile {
 export function updateCleaner(
   db: DB,
   id: number,
-  p: { name: string; phone: string; districts: District[]; schedule: WeekSchedule },
+  p: { name: string; phone: string; districts: District[]; schedule: WeekSchedule; reserve?: boolean },
 ) {
   checkSchedule(p.schedule);
   const { changes } = db
-    .prepare('UPDATE cleaners SET name = ?, phone = ?, districts = ?, schedule = ? WHERE id = ?')
-    .run(p.name, p.phone, JSON.stringify(p.districts), JSON.stringify(p.schedule), id);
+    .prepare('UPDATE cleaners SET name = ?, phone = ?, districts = ?, schedule = ?, reserve = COALESCE(?, reserve) WHERE id = ?')
+    .run(p.name, p.phone, JSON.stringify(p.districts), JSON.stringify(p.schedule), p.reserve === undefined ? null : p.reserve ? 1 : 0, id);
   if (!changes) throw new HttpError(404, 'not_found');
 }
 

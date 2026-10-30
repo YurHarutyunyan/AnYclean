@@ -1,7 +1,8 @@
 // Automatic dispatch: a new order is offered to the best free cleaner (by estimated arrival time from her home pin
 // or her previous job, adjusted for reliability), one cleaner at a time. She accepts or declines in the app; no
-// answer in time counts as a decline. Then the next is asked, widening 3 → 6 → 12 → 25 km. When nobody is left, the order waits for the dispatcher, who can assign by hand or
-// start the offers again. The dispatcher can assign by hand at any moment; that withdraws the open offer.
+// answer in time counts as a decline. Then the next is asked, widening 3 → 6 → 12 → 25 km. When nobody is left, one
+// reserve round asks the reserve cleaners (cleaners.reserve) however far away they are. When that finds nobody too,
+// the order waits for the dispatcher, who can assign by hand or start the offers again. The dispatcher can assign by hand at any moment; that withdraws the open offer.
 import { distanceKm } from '../../../shared/geo';
 import type { JobOffer } from '../../../shared/types';
 import type { DB } from '../db';
@@ -36,7 +37,9 @@ export function startDispatch(db: DB, orderId: number, now = Date.now()): number
   if (r.payment_method === 'card' && r.payment_status !== 'paid') return null;
   db.transaction(() => {
     withdrawOffers(db, orderId);
-    db.prepare('UPDATE orders SET dispatch_round = dispatch_round + 1, dispatch_ended = NULL WHERE id = ?').run(orderId);
+    db.prepare('UPDATE orders SET dispatch_round = dispatch_round + 1, dispatch_ended = NULL, reserve_round = 0 WHERE id = ?').run(
+      orderId,
+    );
   })();
   return offerNext(db, orderId, now);
 }
@@ -73,6 +76,7 @@ function pickCandidate(
   asked: Set<number>,
   held: { cleanerId: number; window: [number, number] }[],
   now: number,
+  reserve = false,
 ): { id: number; km: number } | null {
   const jobs = openJobs(db, r.id);
   const scores = new Map(
@@ -82,17 +86,26 @@ function pickCandidate(
   );
   const recent = recentJobCounts(db, now);
   const candidates = listCleaners(db)
-    .filter((c) => c.active && c.onDuty && c.home && !asked.has(c.id))
+    .filter((c) =>
+      reserve
+        ? c.active && c.onDuty && c.reserve && c.userId !== null && !asked.has(c.id)
+        : c.active && c.onDuty && c.home && !asked.has(c.id),
+    )
     .map((c) => ({
       id: c.id,
-      km: distanceKm(startingPoint(jobs, c.id, start, c.home!.location), place),
+      km: distanceKm(startingPoint(jobs, c.id, start, c.home?.location ?? place), place),
       score: scores.get(c.id) ?? RELIABILITY.neutral,
       jobsLately: recent.get(c.id) ?? 0,
     }))
-    .filter(({ km }) => km <= MAX_KM);
+    .filter(({ km }) => reserve || km <= MAX_KM);
   const free = (id: number) =>
     !held.some((h) => h.cleanerId === id && h.window[0] < end && start < h.window[1]) &&
     cleanerIsFree(db, id, { start, end, district: r.district, exclude: r.id, place });
+  // The reserve round has no radius: whoever is free, best ranked first. Only cleaners with the app can answer an offer.
+  if (reserve) {
+    const open = candidates.filter((c) => free(c.id));
+    return open.length ? rankCandidates(open)[0] : null;
+  }
   for (const step of RADIUS_STEPS_KM) {
     const ring = candidates.filter((c) => ringOf(c.km) === step && free(c.id));
     if (ring.length) return rankCandidates(ring)[0];
@@ -130,7 +143,7 @@ function preferredCandidate(
  * time to travel between jobs, no open offer for an overlapping job). The search widens ring by ring (RADIUS_STEPS_KM);
  * inside the first ring with anyone free, candidates are ranked by rankCandidates (arrival minutes, reliability
  * bonus, fairness). A favourite the client asked for goes first, however far she is (preferredCandidate). Distance is measured from where she is coming from: her previous job that day, else home.
- * Nobody left: the round ends. Returns the new offer's id.
+ * Nobody left: one reserve round (reserve cleaners, any distance, still one at a time) and then the round ends. Returns the new offer's id.
  */
 export function offerNext(db: DB, orderId: number, now = Date.now()): number | null {
   const id = db.transaction(() => {
@@ -157,13 +170,18 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
         )
         .all(orderId) as { cleaner_id: number; scheduled_at: string | null; created_at: string; hours: number }[]
     ).map((o) => ({ cleanerId: o.cleaner_id, window: jobWindow(o) }));
-    const preferred = preferredCandidate(db, r, start, end, asked, held);
-    const chosen = preferred ?? pickCandidate(db, r, place, start, end, asked, held, now);
+    const inReserve = r.reserve_round === 1;
+    const preferred = inReserve ? null : preferredCandidate(db, r, start, end, asked, held);
+    let chosen = preferred ?? (inReserve ? null : pickCandidate(db, r, place, start, end, asked, held, now));
+    // The radius rounds found nobody: one reserve round before the order goes to the dispatcher.
+    const startsReserve = !chosen && !inReserve;
+    if (!chosen) chosen = pickCandidate(db, r, place, start, end, asked, held, now, true);
     if (!chosen) {
       db.prepare('UPDATE orders SET dispatch_ended = ? WHERE id = ?').run(new Date(now).toISOString(), orderId);
       alertOrderNeedsDispatcher(db, orderId, 'no_cleaner');
       return null;
     }
+    if (startsReserve) db.prepare('UPDATE orders SET reserve_round = 1 WHERE id = ?').run(orderId);
     const radius = ringOf(chosen.km);
     const expires = now + (r.scheduled_at ? OFFER_MS.scheduled : OFFER_MS.asap);
     const { lastInsertRowid } = db
@@ -172,9 +190,11 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(orderId, chosen.id, r.dispatch_round, Math.round(chosen.km * 10) / 10, radius, now, expires);
-    return { offerId: Number(lastInsertRowid), cleanerId: chosen.id, preferred: preferred !== null };
+    return { offerId: Number(lastInsertRowid), cleanerId: chosen.id, preferred: preferred !== null, startsReserve };
   })();
   if (!id) return null;
+  // Once per search, when the first reserve offer goes out: the client hears that a worker from the reserve is coming.
+  if (id.startsReserve) notifyOrder(db, orderId, 'no_worker_nearby');
   notifyCleaner(db, id.cleanerId, orderId, id.preferred ? 'job_offer_preferred' : 'job_offer');
   return id.offerId;
 }
@@ -199,7 +219,7 @@ export function releaseJob(db: DB, orderId: number, now = Date.now()) {
       home_lng: number | null;
     };
     db.prepare(
-      "UPDATE orders SET status = 'searching', cleaner_id = NULL, cleaner_confirmation = NULL, reminder_sent_at = NULL, dispatch_round = dispatch_round + 1, dispatch_ended = NULL WHERE id = ?",
+      "UPDATE orders SET status = 'searching', cleaner_id = NULL, cleaner_confirmation = NULL, reminder_sent_at = NULL, dispatch_round = dispatch_round + 1, dispatch_ended = NULL, reserve_round = 0 WHERE id = ?",
     ).run(orderId);
     withdrawOffers(db, orderId);
     addEvent(db, orderId, 'searching', { kind: 'cleaner_declined', detail: c.name });

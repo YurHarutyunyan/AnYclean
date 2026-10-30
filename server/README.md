@@ -260,6 +260,20 @@ orders are offered once paid; repeats are offered when created, and a moved orde
 again. Assigning by hand, cancelling or moving an order takes an open offer back. Cleaners added in the panel have
 no home pin and are only assigned by hand.
 
+**Reserve round.** A cleaner ticked "Reserve: sent when nobody is found near the client" on her panel page
+(`cleaners.reserve`) is a normal approved cleaner who is also asked after the 25 km round found nobody. Then ONE
+reserve round runs (`orders.reserve_round = 1`) before the order goes to the dispatcher: reserve cleaners with the app,
+active, on duty, free then (same availability and travel-gap rules), at any distance, ranked as usual, asked one at a
+time with the normal timeouts. A reserve cleaner without the app (added in the panel) cannot answer an offer, so she is
+never offered automatically; she is in the panel's manual list. The reserve round starts only after the radius rounds;
+a far cleaner who is not a reserve is never asked. When the first reserve offer goes out the client gets the push
+`no_worker_nearby` ("No worker found near you. We are sending you a worker from our reserve."), once per search; the
+order payload has `fromReserve` (true while the reserve round runs and after a reserve cleaner took the order; false
+when it found nobody, then `searchingManually` and the "operator will call you" text apply as before). With no
+reserve candidate nothing changes and no push is sent. "Offer again" and a released job start a new round and reset it.
+The app shows a dialog once per order (`NoWorkerDialog`, remembered per order id, the last 20) when the searching order
+has `fromReserve`.
+
 **Who is asked first (`services/reliability.ts`, all weights in the `RELIABILITY` and `RANKING` constants).**
 Inside the first ring that has anyone free, candidates are ranked by estimated minutes (straight-line km x 1.4 / 25 km/h,
 `travelMinutes` in `shared/geo.ts`) minus a reliability bonus of `(score - 50) / 50 x 8` minutes (so +/-8 at most);

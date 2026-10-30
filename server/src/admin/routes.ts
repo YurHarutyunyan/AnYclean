@@ -487,6 +487,7 @@ export function adminRoutes(
               phone,
               districts,
               schedule: current.userId !== null ? current.schedule : schedule,
+              reserve: body.reserve === '1',
             });
           }).then((to) => (to.includes('?') ? to : '/admin/cleaners')),
           303,

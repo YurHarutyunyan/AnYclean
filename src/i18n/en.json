@@ -57,6 +57,11 @@
     "repeatPassword": "Repeat the password",
     "nameHint": "This is your login. Pick a name nobody else has."
   },
+  "noWorker": {
+    "title": "No worker found near you",
+    "text": "We could not find a free cleaner near you, so we will send you a worker from our reserve. You don't need to do anything: we will tell you as soon as she is on her way.",
+    "ok": "OK"
+  },
   "intro": {
     "title": "Welcome to Maven",
     "lead": "Maven finds a trusted cleaner near you for your home, in a few taps.",
@@ -209,7 +214,8 @@
       "short": "Finding a cleaner",
       "title": "Finding a cleaner…",
       "text": "We'll assign a cleaner shortly. You can leave this screen.",
-      "manualText": "We couldn't find a cleaner automatically. An operator will call the phone number on your order to find you a match."
+      "manualText": "We couldn't find a cleaner automatically. An operator will call the phone number on your order to find you a match.",
+      "reserveText": "No worker found near you. We are sending you a worker from our reserve."
     },
     "assigned": {
       "short": "Cleaner assigned",

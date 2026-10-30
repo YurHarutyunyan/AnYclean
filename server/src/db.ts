@@ -502,6 +502,12 @@ CREATE TABLE saved_cards (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 `,
+  // Reserve cleaners: cleaners.reserve marks a cleaner who is also offered the job, however far away, when nobody was
+  // found near the client. orders.reserve_round is set once the reserve round has made an offer for the order.
+  `
+ALTER TABLE cleaners ADD COLUMN reserve INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN reserve_round INTEGER NOT NULL DEFAULT 0;
+`,
   // Reminders to a draft applicant who hasn't finished (services/draftReminders.ts): how many were pushed and when
   // the last one went (at most 3). Applying again starts the count over.
   `

@@ -393,3 +393,30 @@ export type SlotsResponse = {
   hours: number;
   slots: { time: string; available: boolean }[];
 };
+
+/** One line of the cleaner's ledger (GET /cleaner/balance). `price`, `fee` and `share` are set for entries about an order. */
+export type LedgerEntry = {
+  id: number;
+  orderId: number | null;
+  payoutId: number | null;
+  kind: 'card_credit' | 'cash_fee' | 'payout' | 'payout_reversal' | 'cash_handover' | 'adjustment';
+  /** Signed dram: plus adds to her balance. */
+  amount: number;
+  note: string;
+  at: string;
+  price: number | null;
+  fee: number | null;
+  share: number | null;
+};
+
+/** GET /cleaner/balance, and what the payout calls answer with. */
+export type CleanerBalance = {
+  balance: number;
+  /** Net effect of her done orders the client has not confirmed yet. */
+  pending: number;
+  minPayout: number;
+  canWithdraw: boolean;
+  /** Masked, e.g. AM**************1234; null until she adds one. */
+  payoutAccount: string | null;
+  entries: LedgerEntry[];
+};

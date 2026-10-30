@@ -26,7 +26,7 @@ function deletedUserId(db: DB): number {
 }
 
 /**
- * Deletes the account: sessions, push tokens, sign-in codes, photos and the user row. Orders are kept for accounting but
+ * Deletes the account: sessions, push tokens, the saved card, sign-in codes, photos and the user row. Orders are kept for accounting but
  * stripped of the address, map pin, notes, rating comment and payment return addresses, and moved to the
  * placeholder user. Orders still waiting for a cleaner are cancelled first (a card payment already taken becomes
  * `refund_due`; the provider refunds it to the card by its payment id). Repeat bookings are deleted.
@@ -96,6 +96,7 @@ export async function deleteAccount(db: DB, userId: number, photos: PhotoStorage
       releaseJob(db, id);
       returned.push(id);
     }
+    db.prepare('DELETE FROM saved_cards WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM push_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);

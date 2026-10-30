@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import type { PaymentStatus } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
+import { checkCard, type CardInput, TEST_CARD_NUMBERS, type TokenizedCard } from './cards';
 import { startDispatch } from './dispatch';
 import { notifyOrder } from './push';
 
@@ -35,6 +36,19 @@ export type PaymentProvider = {
   status: (paymentId: string) => Promise<ProviderStatus>;
   /** Closes an unpaid payment so its page can't be paid any more (the order was cancelled). Optional: not every provider can. */
   cancel?: (paymentId: string) => Promise<void>;
+  /**
+   * Saved card, optional (the mock test provider only). Receives the number, expiry and CVC once and returns what
+   * may be kept: brand, last four digits, expiry and an opaque token. A real provider replaces this with a hosted
+   * card setup page, so the number never reaches this server.
+   */
+  tokenizeCard?: (card: CardInput) => Promise<TokenizedCard>;
+  /** Charges a saved card's token. The payment is then read with `status` like any other (a decline is `failed`). */
+  chargeToken?: (p: {
+    token: string;
+    orderId: number;
+    amount: number;
+    idempotencyKey: string;
+  }) => Promise<{ paymentId: string }>;
 };
 
 /**
@@ -62,6 +76,27 @@ export function testProvider(publicUrl: string): TestProvider {
       return byKey.get(idempotencyKey)!;
     },
     status: async (paymentId) => payments.get(paymentId)?.status ?? 'failed',
+    tokenizeCard: async (card) => {
+      const checked = checkCard(card);
+      // Test mode takes only the well-known test numbers; a real card number is refused and dropped.
+      if (!TEST_CARD_NUMBERS.has(checked.number)) throw new HttpError(400, 'card_test_only');
+      return {
+        brand: checked.brand,
+        last4: checked.number.slice(-4),
+        expMonth: checked.expMonth,
+        expYear: checked.expYear,
+        token: `tok_test_${randomBytes(12).toString('hex')}`,
+      };
+    },
+    chargeToken: async ({ token, amount, idempotencyKey }) => {
+      if (!token.startsWith('tok_test_')) throw new HttpError(400, 'card_unavailable');
+      const known = byKey.get(idempotencyKey);
+      if (known) return { paymentId: known.paymentId };
+      const paymentId = `test_${randomBytes(8).toString('hex')}`;
+      byKey.set(idempotencyKey, { paymentId, url: '' });
+      payments.set(paymentId, { status: 'paid', amount, returnUrl: '' });
+      return { paymentId };
+    },
     cancel: async (paymentId) => {
       const p = payments.get(paymentId);
       if (p && p.status === 'pending') p.status = 'failed';
@@ -99,6 +134,8 @@ function row(db: DB, orderId: number, clientId?: number): PaymentRow {
  * Starts the card payment for an order and returns the payment page URL. While the previous payment is still
  * open at the provider, its page is returned again: a second payment could charge the client twice.
  * `returnUrl` is the app link the client goes back to; `returnBase` is this server's /payments/return address.
+ * With `savedCardToken` the saved card is charged right away: no page, null is returned, and the order becomes paid
+ * through the same transition as any card payment (or failed if the card is declined).
  */
 export async function startPayment(
   db: DB,
@@ -107,7 +144,8 @@ export async function startPayment(
   orderId: number,
   returnUrl: string,
   returnBase: string,
-): Promise<string> {
+  savedCardToken?: string,
+): Promise<string | null> {
   // An open payment may already be paid (notice missed): check before starting a second one and charging twice.
   const first = row(db, orderId, clientId);
   if (first.payment_status === 'pending' && first.payment_id) await refreshPayment(db, provider, orderId);
@@ -118,7 +156,7 @@ export async function startPayment(
   if (!payable || r.status === 'cancelled') {
     throw new HttpError(409, 'nothing_to_pay');
   }
-  if (r.payment_status === 'pending' && r.payment_id && r.payment_url) {
+  if (r.payment_status === 'pending' && r.payment_id && r.payment_url && !savedCardToken) {
     // Still open: reopen the same page, and return to wherever the app asked this time.
     db.prepare('UPDATE orders SET payment_return_url = ?, payment_started_at = ? WHERE id = ?').run(
       returnUrl,
@@ -133,13 +171,24 @@ export async function startPayment(
   if (reserved.has(orderId)) throw new HttpError(409, 'payment_in_progress');
   reserved.add(orderId);
   try {
+    // A crash between create and the save below leaves the attempt number unchanged, so the retry's key is the same.
+    const idempotencyKey = `order-${orderId}-${r.payment_attempts + 1}`;
+    if (savedCardToken) {
+      if (!provider.chargeToken) throw new HttpError(400, 'card_unavailable');
+      const { paymentId } = await provider.chargeToken({ token: savedCardToken, orderId, amount: r.total, idempotencyKey });
+      db.prepare(
+        `UPDATE orders SET payment_id = ?, payment_url = NULL, payment_status = 'pending', payment_return_url = NULL,
+           payment_started_at = ?, payment_attempts = payment_attempts + 1 WHERE id = ?`,
+      ).run(paymentId, new Date().toISOString(), orderId);
+      await refreshPayment(db, provider, orderId);
+      return null;
+    }
     const { paymentId, url } = await provider.create({
       orderId,
       amount: r.total,
       description: `Maven cleaning #${orderId}`,
       returnBase,
-      // A crash between create and the save below leaves the attempt number unchanged, so the retry's key is the same.
-      idempotencyKey: `order-${orderId}-${r.payment_attempts + 1}`,
+      idempotencyKey,
     });
     db.prepare(
       `UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ?,

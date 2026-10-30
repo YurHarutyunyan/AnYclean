@@ -5,7 +5,7 @@
 
 /** Keys that may hold personal data; their values are never sent. */
 const PRIVATE_KEYS =
-  /phone|address|name|notes|comment|token|secret|password|auth|cookie|code|location|latitude|longitude|^(lat|lng|lon)$|coord|street|apartment|entrance|floor|email|body|data|query/i;
+  /phone|address|name|notes|comment|token|secret|password|auth|cookie|code|location|latitude|longitude|^(lat|lng|lon)$|coord|street|apartment|entrance|floor|email|body|data|query|card|cvc|cvv|^pan$|expiry|holder|exp(month|year)/i;
 
 /** Removes phone numbers, codes, tokens, secrets, e-mail addresses, coordinates and query strings from text. */
 export function scrub(text: string): string {
@@ -57,7 +57,7 @@ export function scrubValue(value: Json, dropKeys: RegExp = PRIVATE_KEYS, depth =
  * Sentry's own contexts (device, os, app, react…) use keys like `name` and `app_name` for harmless values,
  * so only the clearly private ones are dropped there; strings are still scrubbed.
  */
-const PRIVATE_CONTEXT_KEYS = /phone|address|token|secret|password|cookie|email|location|latitude|longitude|^(lat|lng|lon)$|coord|^user|body|query/i;
+const PRIVATE_CONTEXT_KEYS = /phone|address|token|secret|password|cookie|email|location|latitude|longitude|^(lat|lng|lon)$|coord|^user|body|query|card|cvc|cvv|^pan$|expiry|holder|exp(month|year)/i;
 
 export type BreadcrumbLike = {
   type?: string;

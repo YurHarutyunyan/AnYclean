@@ -193,7 +193,7 @@ describe('card payments', () => {
     };
     await assert.rejects(startPayment(db, broken, 1, json.id, 'havaqarar://x', 'http://localhost/r'));
     const url = await startPayment(db, provider, 1, json.id, 'havaqarar://x', 'http://localhost/r');
-    assert.match(url, /\/payments\/test\//);
+    assert.match(url ?? '', /\/payments\/test\//);
   });
 
   it('gives the provider a key per attempt, the same one again if the first answer was lost', async () => {

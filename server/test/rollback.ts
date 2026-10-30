@@ -32,8 +32,15 @@ export function undoUsernameMigration(db: DB) {
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
 }
 
-/** Takes every migration newer than the older tests' own off a database: contact phone, usernames, favourites, then promo codes. */
+/** Takes the saved card migration off a database (one version back). */
+export function undoSavedCardMigration(db: DB) {
+  db.exec('DROP TABLE saved_cards');
+  db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
+}
+
+/** Takes every migration newer than the older tests' own off a database: saved card, contact phone, usernames, favourites, then promo codes. */
 export function undoLaterMigrations(db: DB) {
+  undoSavedCardMigration(db);
   undoContactPhoneMigration(db);
   undoUsernameMigration(db);
   undoFavouritesMigration(db);

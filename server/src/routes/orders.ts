@@ -29,6 +29,7 @@ import { rescheduleOrder } from '../services/reschedule';
 import { startDispatch } from '../services/dispatch';
 import { assertSlotAvailable } from '../services/slots';
 import { readImageUpload } from '../services/uploads';
+import { getCardToken } from '../services/cards';
 import { isAllowedReturnUrl, type PaymentProvider, refreshPayment, startPayment } from '../services/payments';
 
 const createSchema = z.object({
@@ -177,10 +178,17 @@ export const orderRoutes = (
     .post('/:id/pay', async (c) => {
       const id = positiveId(c.req.param('id'));
       if (!payments) throw new HttpError(400, 'card_unavailable');
-      const { returnUrl } = z.object({ returnUrl: z.string().max(500) }).parse(await c.req.json());
-      if (!isAllowedReturnUrl(returnUrl, webOrigins)) throw new HttpError(400, 'invalid_input');
+      const body = z
+        .object({ returnUrl: z.string().max(500).optional(), useSavedCard: z.boolean().optional() })
+        .parse(await c.req.json());
+      const returnUrl = body.returnUrl ?? '';
+      // The saved card pays at once and needs no page to come back from.
+      if (!body.useSavedCard && !isAllowedReturnUrl(returnUrl, webOrigins)) throw new HttpError(400, 'invalid_input');
+      const token = body.useSavedCard ? getCardToken(c.var.db, c.var.user.id) : null;
+      if (body.useSavedCard && !token) throw new HttpError(409, 'no_saved_card');
       const returnBase = `${publicUrl ?? new URL(c.req.url).origin}/payments/return`;
-      return c.json({ url: await startPayment(c.var.db, payments, c.var.user.id, id, returnUrl, returnBase) });
+      const url = await startPayment(c.var.db, payments, c.var.user.id, id, returnUrl, returnBase, token ?? undefined);
+      return c.json({ url, paymentStatus: clientOrder(c, id).paymentStatus });
     })
     .post('/:id/photos', async (c) => {
       const id = positiveId(c.req.param('id'));

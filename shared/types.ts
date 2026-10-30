@@ -379,6 +379,11 @@ export type RescheduleBody = { scheduledAt: string };
 /** What the app needs to know about the server's setup. */
 export type AppConfig = { cardPayments: boolean };
 
+export type CardBrand = 'visa' | 'mastercard' | 'arca' | 'other';
+
+/** The client's saved card as the app sees it: never the full number. */
+export type SavedCard = { brand: CardBrand; last4: string; expMonth: number; expYear: number };
+
 export type ApiErrorBody = { error: string };
 
 /** GET /slots: the day's start times (Yerevan) and whether a cleaner is free for the whole job. */

@@ -446,6 +446,19 @@ ALTER TABLE orders ADD COLUMN preferred_cleaner_id INTEGER REFERENCES cleaners(i
   // The phone given with an order. Kept on the order because a Telegram-verified account keeps its own phone (that
   // is how it signs in) and may leave a different number for a cleaner to call.
   `ALTER TABLE orders ADD COLUMN contact_phone TEXT;`,
+  // The client's saved card (mock for now): only the brand, last four digits, expiry and the provider's opaque token.
+  // The number and CVC are never stored. One card per account.
+  `
+CREATE TABLE saved_cards (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  brand TEXT NOT NULL,
+  last4 TEXT NOT NULL,
+  exp_month INTEGER NOT NULL,
+  exp_year INTEGER NOT NULL,
+  provider_token TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+`,
 ];
 
 /** Rebuilds `users` with a nullable phone and the username columns (see the migration list). */

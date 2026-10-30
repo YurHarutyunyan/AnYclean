@@ -8,7 +8,7 @@ export type ErrorContext = Record<string, string | number | undefined>;
 export type ErrorReporter = (err: unknown, context?: ErrorContext) => void;
 
 /** Context keys that may hold personal data; they are never sent even if a caller passes them. */
-const PRIVATE_KEYS = /phone|address|name|notes|comment|token|secret|password|auth|cookie|code|location|lat|lng/i;
+const PRIVATE_KEYS = /phone|address|name|notes|comment|token|secret|password|auth|cookie|code|location|lat|lng|card|cvc|cvv|pan|expiry|holder/i;
 
 /** Removes phone numbers, tokens, secrets and e-mail addresses from a piece of text. */
 export function scrub(text: string): string {

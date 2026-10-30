@@ -307,6 +307,8 @@ export type OrderDetail = OrderSummary & {
   eta?: OrderEta | null;
   /** Automatic dispatch found nobody free; a dispatcher is looking for a cleaner by hand. */
   searchingManually: boolean;
+  /** Nobody was found near the client: a worker from the reserve is being asked, or one took the order. Absent in older servers. */
+  fromReserve?: boolean;
   /** The favourite cleaner the client asked for, if any. */
   preferredCleanerId?: number | null;
   /** Once done: the client's check of the result (null before). Absent in older servers. */

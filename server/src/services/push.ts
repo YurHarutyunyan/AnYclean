@@ -15,6 +15,7 @@ export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
  * `cleaner_cancelled`: the assigned cleaner can't come, so the order is searching again, and `expired_unpaid` /
  * `expired_no_cleaner`: the server cancelled an unpaid card order, or one nobody took before its time, and
  * `not_left_yet`: the dispatcher took "on the way" back, the cleaner hasn't left, and
+ * `no_worker_nearby`: nobody was found near the client, so a worker from the reserve is being asked (sent once per search), and
  * `done` asks the client to check the result; `confirm_reminder` repeats it 12 h later, `dispute_resolved` tells her the
  * dispatcher answered her report.
  */
@@ -33,7 +34,8 @@ export type PushEvent =
   | 'expired_no_cleaner'
   | 'not_left_yet'
   | 'confirm_reminder'
-  | 'dispute_resolved';
+  | 'dispute_resolved'
+  | 'no_worker_nearby';
 
 /** The app's Android notification channel (created in src/lib/push.ts). */
 export const ANDROID_CHANNEL = 'orders';
@@ -165,6 +167,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Հաջորդ մաքրումն ամրագրված է',
       body: (a) => `Պատվեր #${a.id}՝ ${a.date}, ժամը ${a.time}։ Խնդրում ենք վճարել քարտով հավելվածում։`,
     },
+    no_worker_nearby: {
+      title: 'Մոտակայքում հավաքարար չգտանք',
+      body: (a) => `Պատվեր #${a.id}՝ ձեր մոտ հավաքարար չգտանք։ Մենք ձեզ կուղարկենք հավաքարար մեր պահուստից։`,
+    },
     cleaner_cancelled: {
       title: 'Փնտրում ենք նոր հավաքարար',
       body: (a) => `Պատվեր #${a.id}՝ նախորդ հավաքարարը չի կարող գալ։ Մենք ձեզ համար այլ հավաքարար ենք փնտրում, օպերատորը կարող է զանգահարել ձեզ։`,
@@ -225,6 +231,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Следующая уборка забронирована',
       body: (a) => `Заказ №${a.id} на ${a.date} в ${a.time}. Пожалуйста, оплатите картой в приложении.`,
     },
+    no_worker_nearby: {
+      title: 'Рядом с вами клинер не найден',
+      body: (a) => `Заказ №${a.id}: рядом с вами клинера нет. Мы отправим вам клинера из нашего резерва.`,
+    },
     cleaner_cancelled: {
       title: 'Ищем другого клинера',
       body: (a) => `Заказ №${a.id}: клинер не сможет приехать. Мы ищем вам другого, оператор может вам позвонить.`,
@@ -284,6 +294,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
     repeat_pay: {
       title: 'Next cleaning booked',
       body: (a) => `Order #${a.id} on ${a.date} ${a.time}. Please pay by card in the app.`,
+    },
+    no_worker_nearby: {
+      title: 'No worker found near you',
+      body: (a) => `Order #${a.id}: no worker found near you. We are sending you a worker from our reserve.`,
     },
     cleaner_cancelled: {
       title: 'Finding you another cleaner',

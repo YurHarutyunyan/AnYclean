@@ -648,6 +648,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): O
     cleanerEstimate: estimate(db, r),
     eta: storedEta(r),
     searchingManually: r.status === 'searching' && r.dispatch_ended !== null,
+    fromReserve: fromReserve(db, r),
     preferredCleanerId: r.preferred_cleaner_id,
     clientConfirmation: r.client_confirmation,
     confirmationDueAt: r.confirmation_due_at ? new Date(r.confirmation_due_at).toISOString() : null,
@@ -1054,6 +1055,14 @@ const withPeriods = (db: DB, rows: CleanerRow[]): CleanerProfile[] => {
 };
 
 /** The office's cleaners (approved); applications waiting or rejected are not among them. */
+/** The reserve round is running for the searching order, or a reserve cleaner has it. */
+function fromReserve(db: DB, r: OrderRow): boolean {
+  if (r.reserve_round !== 1 || r.status === 'cancelled') return false;
+  if (r.status === 'searching') return r.dispatch_ended === null;
+  const c = db.prepare('SELECT reserve FROM cleaners WHERE id = ?').get(r.cleaner_id) as { reserve: number } | undefined;
+  return c?.reserve === 1;
+}
+
 export function listCleaners(db: DB): CleanerProfile[] {
   return withPeriods(db, db.prepare("SELECT * FROM cleaners WHERE status = 'approved' ORDER BY id").all() as CleanerRow[]);
 }

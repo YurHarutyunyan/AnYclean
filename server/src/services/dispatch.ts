@@ -191,6 +191,8 @@ export function offerNext(db: DB, orderId: number, now = Date.now()): number | n
     return { offerId: Number(lastInsertRowid), cleanerId: chosen.id, preferred: preferred !== null, startsReserve };
   })();
   if (!id) return null;
+  // Once per search, when the first reserve offer goes out: the client hears that a worker from the reserve is coming.
+  if (id.startsReserve) notifyOrder(db, orderId, 'no_worker_nearby');
   notifyCleaner(db, id.cleanerId, orderId, id.preferred ? 'job_offer_preferred' : 'job_offer');
   return id.offerId;
 }

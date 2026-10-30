@@ -198,4 +198,59 @@ describe('reserve round', () => {
     assert.equal((await offers(other.token)).length, 1);
     assert.equal(roundOf(id).reserve, 1);
   });
+
+  it('tells the client once, in her language, when the reserve round starts', async () => {
+    const anna = await cleaner('Anna', { km: 1 });
+    const rita = await cleaner('Rita', { km: 40 });
+    const sona = await cleaner('Sona', { km: 45 });
+    reserveOf(rita.id);
+    reserveOf(sona.id);
+    const client = await signUp('Lilit', 'ExpoPushToken[lilit]');
+    await call('POST', '/push/tokens', client, { token: 'ExpoPushToken[lilit]', language: 'ru' });
+    const id = await order(client);
+    await decline(anna);
+    await pushIdle(db);
+    const told = () => push.sent.filter((m) => m.to === 'ExpoPushToken[lilit]' && m.body.includes('резерва'));
+    assert.equal(told().length, 1);
+    assert.equal(told()[0].title, 'Рядом с вами клинер не найден');
+    assert.deepEqual(told()[0].data, { url: `/order/${id}`, orderId: id });
+    // The next reserve cleaner is asked without telling her again.
+    await decline(rita.id < sona.id && (await offers(rita.token)).length ? rita : sona);
+    await pushIdle(db);
+    assert.equal(told().length, 1);
+  });
+
+  it('sends nothing when there is no reserve cleaner to ask', async () => {
+    const anna = await cleaner('Anna', { km: 1 });
+    const client = await signUp('Lilit', 'ExpoPushToken[lilit]');
+    const id = await order(client);
+    await decline(anna);
+    await pushIdle(db);
+    assert.ok(roundOf(id).ended);
+    assert.equal(push.sent.filter((m) => m.to === 'ExpoPushToken[lilit]' && m.title.includes('No worker')).length, 0);
+    assert.equal((await call('GET', `/orders/${id}`, client)).json.fromReserve, false);
+  });
+
+  it('flags fromReserve while the reserve round runs and after a reserve cleaner took it, not when it ended', async () => {
+    const rita = await cleaner('Rita', { km: 40 });
+    reserveOf(rita.id);
+    const client = await signUp('Lilit');
+    const id = await order(client);
+    const flag = async () => (await call('GET', `/orders/${id}`, client)).json.fromReserve;
+    assert.equal(await flag(), true);
+    const [o] = await offers(rita.token);
+    await call('POST', `/cleaner/offers/${o.offerId}/accept`, rita.token);
+    assert.equal((await call('GET', `/orders/${id}`, client)).json.status, 'assigned');
+    assert.equal(await flag(), true);
+
+  });
+
+  it('does not flag fromReserve once the reserve round found nobody', async () => {
+    const rita = await cleaner('Rita', { km: 40 });
+    reserveOf(rita.id);
+    const client = await signUp('Lilit');
+    const id = await order(client);
+    await decline(rita);
+    assert.equal((await call('GET', `/orders/${id}`, client)).json.fromReserve, false);
+  });
 });

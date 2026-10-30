@@ -31,7 +31,7 @@ jest.mock('@/lib/haptics', () => ({ selectionFeedback: jest.fn(), successFeedbac
 jest.mock('@/lib/push', () => ({ enablePush: jest.fn() }));
 jest.mock('@/lib/api', () => ({
   ...jest.requireActual('@/lib/api'),
-  api: { getOrder: jest.fn(), config: jest.fn(async () => ({ cardPayments: false })), createOrder: jest.fn(), favourites: jest.fn() },
+  api: { getOrder: jest.fn(), config: jest.fn(async () => ({ cardPayments: false })), createOrder: jest.fn(), favourites: jest.fn(), getCard: jest.fn(async () => ({ card: null })) },
 }));
 
 const mocked = api as unknown as Record<string, jest.Mock>;

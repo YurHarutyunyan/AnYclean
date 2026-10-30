@@ -16,7 +16,7 @@ import {
 } from '@shared/pricing';
 import { Text } from '@/components/Text';
 import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
-import type { CreateOrderBody, FavouriteCleaner, PaymentMethod } from '@shared/types';
+import type { CreateOrderBody, FavouriteCleaner, PaymentMethod, SavedCard } from '@shared/types';
 import { isValidPhone, MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
@@ -53,6 +53,7 @@ export default function NewOrder() {
 
   const [address, setAddress] = useState(saved?.address ?? '');
   const [details, setDetails] = useState(saved?.details ?? '');
+  const [savedCard, setSavedCard] = useState<SavedCard | null>(null);
   const [payment, setPayment] = useState<PaymentMethod>(saved?.payment ?? 'cash');
   const [cardAvailable, setCardAvailable] = useState(false);
   const [asap, setAsap] = useState(saved?.asap ?? true);
@@ -171,6 +172,14 @@ export default function NewOrder() {
       .then((c) => setCardAvailable(c.cardPayments))
       .catch(() => {});
   }, []);
+  // A saved card pays the order at once; guests have none.
+  useEffect(() => {
+    if (!user) return;
+    api
+      .getCard()
+      .then((r) => setSavedCard(r.card))
+      .catch(() => {});
+  }, [user]);
 
   // A new form starts without a pin.
   useEffect(() => () => setPlace(null), [setPlace]);
@@ -531,20 +540,33 @@ export default function NewOrder() {
             </View>
             <View style={styles.flex}>
               <Chip
-                label={t('payment.card')}
+                label={savedCard ? t('card.orderCard', { last4: savedCard.last4 }) : t('payment.card')}
                 selected={paymentMethod === 'card'}
                 onPress={() => changePayment('card')}
               />
             </View>
           </View>
         ) : null}
-        <Text style={styles.note}>{paymentMethod === 'card' ? t('payment.cardNote') : t('order.paymentNote')}</Text>
+        <Text style={styles.note}>
+          {paymentMethod === 'card' ? (savedCard ? t('card.orderNote') : t('payment.cardNote')) : t('order.paymentNote')}
+        </Text>
+        {cardAvailable && user && !savedCard ? (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/profile')}
+            style={styles.cardLink}
+          >
+            <Text style={styles.cardLinkText}>{t('card.addInProfile')}</Text>
+          </Pressable>
+        ) : null}
       </Section>
     </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  cardLink: { minHeight: TOUCH_TARGET, justifyContent: 'center' },
+  cardLinkText: { fontSize: font.md, fontWeight: '600', color: colors.primary },
   myLocation: {
     flexDirection: 'row',
     alignItems: 'center',

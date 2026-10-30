@@ -13,6 +13,11 @@ jest.mock('react-i18next', () => ({
 }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, Redirect: jest.fn(() => null) }));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
+jest.mock('@/components/CardSection', () => {
+  const { createElement } = jest.requireActual('react');
+  const { Text } = jest.requireActual('react-native');
+  return { CardSection: () => createElement(Text, null, 'card-section') };
+});
 jest.mock('@/lib/legal', () => ({ openLegal: jest.fn(), openSupport: jest.fn() }));
 jest.mock('@/store/authStore', () => ({
   useAuth: (select: (s: object) => unknown) =>
@@ -30,6 +35,11 @@ it('shows the name and phone, and opens the support page from "Help and contact"
   await screen.press('account.helpContact');
   await flush();
   expect(openSupport).toHaveBeenCalledTimes(1);
+});
+
+it('shows the payment card section to a signed-in client', async () => {
+  const screen = await render(<Profile />);
+  expect(screen.text()).toContain('card-section');
 });
 
 it('opens the legal pages, the cleaner screen, and signs out', async () => {
@@ -73,6 +83,7 @@ describe('as a guest', () => {
     expect(screen.text()).not.toContain('auth.logout');
     expect(screen.text()).not.toContain('account.delete');
     expect(screen.text()).not.toContain('account.workAsCleaner');
+    expect(screen.text()).not.toContain('card-section');
     await screen.press('guest.action');
     expect(router.push).toHaveBeenCalledWith('/login');
   });

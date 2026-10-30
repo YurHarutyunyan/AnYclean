@@ -3,6 +3,7 @@ import type { KitItem } from '@shared/kit';
 import type { ApartmentSize } from '@shared/pricing';
 import type {
   AppConfig,
+  SavedCard,
   AuthResponse,
   CleanerApplication,
   CleanerDocument,
@@ -316,7 +317,14 @@ export const api = {
   disputeOrder,
   uploadWorkPhoto,
   /** Starts a card payment; returns the payment page to open. */
-  pay: (id: number, returnUrl: string) => request<{ url: string }>('POST', `/orders/${id}/pay`, { returnUrl }),
+  pay: (id: number, returnUrl: string, useSavedCard = false) =>
+    request<{ url: string | null }>('POST', `/orders/${id}/pay`, { returnUrl, ...(useSavedCard ? { useSavedCard } : {}) }),
+  /** The saved payment card (brand, last four digits, expiry), if any. */
+  getCard: () => request<{ card: SavedCard | null }>('GET', '/me/card'),
+  /** Test mode: the number goes to the server once to be tokenized; only the last four digits come back. */
+  saveCard: (card: { number: string; expMonth: number; expYear: number; cvc: string }) =>
+    request<SavedCard>('PUT', '/me/card', card),
+  removeCard: () => request<void>('DELETE', '/me/card'),
   uploadPhoto,
 };
 

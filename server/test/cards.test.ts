@@ -23,7 +23,7 @@ async function call(method: string, path: string, body?: unknown, auth = true) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  return { status: res.status, json: text.startsWith('{') || text === 'null' ? JSON.parse(text) : text };
+  return { status: res.status, json: text.startsWith('{') || text.startsWith('{') ? JSON.parse(text) : text };
 }
 
 const year = new Date().getFullYear() + 3;
@@ -41,10 +41,10 @@ beforeEach(() => {
 
 describe('saved card (mock)', () => {
   it('has no card at first, saves a test card and returns only brand, last4 and expiry', async () => {
-    assert.equal((await call('GET', '/me/card')).json, null);
+    assert.deepEqual((await call('GET', '/me/card')).json, { card: null });
     const saved = await call('PUT', '/me/card', good);
     assert.deepEqual(saved.json, { brand: 'visa', last4: '4242', expMonth: 8, expYear: year });
-    assert.deepEqual((await call('GET', '/me/card')).json, saved.json);
+    assert.deepEqual((await call('GET', '/me/card')).json, { card: saved.json });
     // Replacing keeps one card per account.
     const mc = await call('PUT', '/me/card', { ...good, number: '5555555555554444' });
     assert.equal(mc.json.brand, 'mastercard');
@@ -82,7 +82,7 @@ describe('saved card (mock)', () => {
       const res = await call('PUT', '/me/card', { ...good, number });
       assert.deepEqual([res.status, res.json.error], [400, 'card_test_only']);
     }
-    assert.equal((await call('GET', '/me/card')).json, null);
+    assert.deepEqual((await call('GET', '/me/card')).json, { card: null });
   });
 
   it('stores and logs only the last four digits, never the number or CVC', async () => {
@@ -109,7 +109,7 @@ describe('saved card (mock)', () => {
   it('removes the card, and account deletion removes it too', async () => {
     await call('PUT', '/me/card', good);
     assert.equal((await call('DELETE', '/me/card')).status, 204);
-    assert.equal((await call('GET', '/me/card')).json, null);
+    assert.deepEqual((await call('GET', '/me/card')).json, { card: null });
     await call('PUT', '/me/card', good);
     assert.equal((await call('DELETE', '/auth/account')).status, 204);
     assert.equal((db.prepare('SELECT COUNT(*) AS n FROM saved_cards').get() as { n: number }).n, 0);

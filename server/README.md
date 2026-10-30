@@ -446,6 +446,30 @@ cancelled in that run. A server-cancelled order's payment page is closed right a
 If a paid order is cancelled (or the money arrives after cancelling) the payment becomes `refund_due` and the
 panel shows "refund needed".
 
+### Saved card (mock)
+
+The Profile's "Payment card" is a mock until the real provider (A3) is connected. `GET /me/card` returns
+`{ card: null | { brand, last4, expMonth, expYear } }`, `PUT /me/card` takes `{ number, expMonth, expYear, cvc }`, and
+`DELETE /me/card` removes it (one card per account; deleting the account removes it too; there is no data export).
+PUT is limited to 10 tries per account and 30 per address an hour (`too_many_card_tries`).
+
+- **What is stored** (`saved_cards`): brand (Visa, Mastercard, Arca, other), last four digits, expiry and an opaque
+  token from the provider. The number and CVC exist only inside the `PaymentProvider.tokenizeCard` call; they are
+  never written to the database or logged (the request logger prints only method and path; `card`, `cvc`, `expiry`,
+  `holder` keys are in the Sentry scrub lists here and in the app). The cardholder name is not sent at all.
+- **Test mode only.** After the Luhn, expiry (this month or later) and CVC (3-4 digits) checks (`invalid_card`,
+  `invalid_card_expiry`, `card_expired`, `invalid_card_cvc`), the test provider takes only 4242 4242 4242 4242,
+  5555 5555 5555 4444 and the Arca-style 9051 1111 1111 1112; any other number is refused with `card_test_only`
+  ("Test mode: use 4242 4242 4242 4242"). A real card number is never accepted.
+- **One-tap payment.** `POST /orders/:id/pay` with `{ useSavedCard: true }` (no `returnUrl` needed) charges the token
+  through `chargeToken`, saves the payment and runs the normal status check, so the order becomes paid through the same
+  transition (push, dispatch, idempotency key, reservation; refunds and sweeps see a normal paid card order). The answer
+  is `{ url: null, paymentStatus }`. `no_saved_card` (409) if there is none. Without a saved card the hosted/test page
+  flow is unchanged.
+- **What the real provider replaces.** `tokenizeCard` becomes a hosted card-setup page (the number must never reach
+  this server), returning the same brand/last4/expiry/token to store; `chargeToken` charges that token and reports the
+  result through `status`. Remove the test-number list with it.
+
 | Variable | Meaning |
 | --- | --- |
 | `PUBLIC_URL` | This server's public address (default `http://localhost:PORT`). |

@@ -42,7 +42,7 @@ jest.mock('@/components/SlotPicker', () => ({
 }));
 jest.mock('@/lib/api', () => ({
   ...jest.requireActual('@/lib/api'),
-  api: { getOrder: jest.fn(), config: jest.fn(), createOrder: jest.fn(), uploadPhoto: jest.fn(), favourites: jest.fn() },
+  api: { getOrder: jest.fn(), config: jest.fn(), createOrder: jest.fn(), uploadPhoto: jest.fn(), favourites: jest.fn(), getCard: jest.fn() },
 }));
 
 const mocked = api as unknown as Record<string, jest.Mock>;
@@ -66,6 +66,7 @@ beforeEach(() => {
   usePickedPlace.setState({ place: null });
   mocked.config.mockResolvedValue({ cardPayments: false });
   mocked.favourites.mockResolvedValue([]);
+  mocked.getCard.mockResolvedValue({ card: null });
   mocked.createOrder.mockResolvedValue({ id: 42 });
   mocked.uploadPhoto.mockResolvedValue(undefined);
 });
@@ -265,6 +266,39 @@ describe('new order: payment', () => {
     expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({ paymentMethod: 'card' });
     expect(router.replace).toHaveBeenCalledWith({ pathname: '/order/[id]', params: { id: '42', pay: '1' } });
     expect(enablePush).not.toHaveBeenCalled();
+  });
+
+  it('offers a link to add a card in Profile when none is saved', async () => {
+    mocked.config.mockResolvedValue({ cardPayments: true });
+    const screen = await render(<NewOrder />);
+    await flush();
+    expect(screen.text()).toContain('card.addInProfile');
+    await screen.pressText('card.addInProfile');
+    expect(router.push).toHaveBeenCalledWith('/profile');
+  });
+
+  it('shows the saved card on the card option and says it is charged right away', async () => {
+    mocked.config.mockResolvedValue({ cardPayments: true });
+    mocked.getCard.mockResolvedValue({ card: { brand: 'visa', last4: '4242', expMonth: 8, expYear: 2029 } });
+    const screen = await render(<NewOrder />);
+    await fillBasics(screen);
+    await flush();
+    expect(screen.text()).toContain('card.orderCard');
+    expect(screen.text()).not.toContain('card.addInProfile');
+    await screen.pressText('card.orderCard');
+    expect(screen.text()).toContain('card.orderNote');
+    await screen.press(submit);
+    // The order screen then pays with the saved card in one go.
+    expect(router.replace).toHaveBeenCalledWith({ pathname: '/order/[id]', params: { id: '42', pay: '1' } });
+  });
+
+  it('does not ask a guest for a saved card', async () => {
+    mockUser = null;
+    mocked.config.mockResolvedValue({ cardPayments: true });
+    const screen = await render(<NewOrder />);
+    await flush();
+    expect(mocked.getCard).not.toHaveBeenCalled();
+    expect(screen.text()).not.toContain('card.addInProfile');
   });
 
   it('stays on cash when the config cannot be loaded', async () => {

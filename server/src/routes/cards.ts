@@ -26,7 +26,7 @@ export const cardRoutes = (payments: PaymentProvider | null, { trustProxy = fals
   const byIp = hourlyCounter(CARD_TRIES_PER_IP_PER_HOUR);
   return new Hono<AppEnv>()
     .use(requireUser)
-    .get('/', (c) => c.json(getCard(c.var.db, c.var.user.id)))
+    .get('/', (c) => c.json({ card: getCard(c.var.db, c.var.user.id) }))
     .put('/', async (c) => {
       if (!payments?.tokenizeCard) throw new HttpError(400, 'card_unavailable');
       const user = `user:${c.var.user.id}`;

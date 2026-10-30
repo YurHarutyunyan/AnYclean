@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button';
 import { GuestCard } from '@/components/GuestCard';
 import { Icon, type IconName } from '@/components/Icon';
+import { CardSection } from '@/components/CardSection';
 import { ErrorNotice } from '@/components/states';
 import { Text } from '@/components/Text';
 import { Card, Field, IconBadge, Section } from '@/components/ui';
@@ -61,6 +62,8 @@ function Account() {
       </Card>
 
       <PasswordSection />
+
+      <CardSection />
 
       <Section title={t('account.work')}>
         <View style={styles.group}>

@@ -222,7 +222,7 @@ Details in `server/README.md` (Dispatching). Two new migrations: `dispatchers` +
 | H10 | Pay cleaners by the timer (actual hours) instead of the order total; extra-hours approval by the client. The pay rule is now: our fee 15% of the price, payout by request (H15); only the timer variant is open; the real bank split needs the payment provider (A3) | developer | todo (owner: timer rule) |
 | H15 | Service fee 15% on each confirmed order, cleaner ledger (card credit, cash fee), balance and payout requests (cleaner API, panel Payouts page, manual adjustments, cash handover), stats split into fees and shares | developer | done |
 | H11 | Automatic dispatch: offer a new order to the nearest free cleaner (home pin), one at a time, 3 → 25 km | developer | done |
-| H20 | Cleaner screen: earnings card (balance, waiting for confirmation, ledger rows), payout IBAN and Withdraw with confirmation; cash/card fee lines on job and offer cards (card share is worked out from size and add-ons, as the job has no price field) | developer | done |
+| H30 | Cleaner screen: earnings card (balance, waiting for confirmation, ledger rows), payout IBAN and Withdraw with confirmation; cash/card fee lines on job and offer cards (card share is worked out from size and add-ons, as the job has no price field) | developer | done |
 | H12 | Cleaner's home pin ("where you start from"), needed to apply | developer | done |
 | H13 | Order form: "Use my current location"; the map also finds the town (saved on the order) | developer | done |
 | H14 | Live cleaner location while on duty, for dispatch (instead of the home pin) | developer | todo (owner chose the home pin for now) |

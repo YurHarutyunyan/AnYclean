@@ -57,6 +57,14 @@
     "repeatPassword": "Repeat the password",
     "nameHint": "This is your login. Pick a name nobody else has."
   },
+  "intro": {
+    "title": "Welcome to Maven",
+    "lead": "Maven finds a trusted cleaner near you for your home, in a few taps.",
+    "verified": "Every cleaner is verified: we check her selfie and ID before she works with us.",
+    "price": "The price is fixed and shown before you book. No surprises.",
+    "pay": "Pay cash after the cleaning, or by card.",
+    "close": "Got it"
+  },
   "home": {
     "hello": "Hello",
     "helloName": "Hello, {{name}}",

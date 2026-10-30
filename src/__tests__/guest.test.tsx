@@ -11,6 +11,7 @@ import { render } from '@/test/render';
 let mockUser: object | null = null;
 const mockOpen: string[] = [];
 
+jest.mock('@/lib/introStorage', () => ({ loadIntroSeen: jest.fn().mockResolvedValue(true), saveIntroSeen: jest.fn() }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));

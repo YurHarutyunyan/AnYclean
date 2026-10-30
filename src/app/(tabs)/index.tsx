@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { GuestCard } from '@/components/GuestCard';
+import { IntroDialog } from '@/components/IntroDialog';
 import { Icon } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { Text } from '@/components/Text';
@@ -19,6 +20,7 @@ export default function Home() {
   return (
     // The tab bar is below; this screen draws its own top bar, so the top safe area is handled here.
     <SafeAreaView style={styles.flex} edges={['top']}>
+      <IntroDialog />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.topBar}>
           <Text style={styles.greeting} numberOfLines={1}>

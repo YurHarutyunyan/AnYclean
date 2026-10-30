@@ -113,7 +113,16 @@ export function expoTransport({
 // ---- Texts ----
 
 /** `date` and `time` are the order's start in Yerevan (DD.MM.YYYY and HH:MM), empty for "as soon as possible". */
-type TextArgs = { id: number; cleaner: string | null; refund: boolean; date: string; time: string; amount?: number };
+type TextArgs = {
+  id: number;
+  cleaner: string | null;
+  refund: boolean;
+  date: string;
+  time: string;
+  amount?: number;
+  /** Application steps still to do. */
+  steps?: number;
+};
 type Text = { title: string; body: (a: TextArgs) => string };
 
 const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
@@ -302,6 +311,9 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
   },
 };
 
+/** Russian plural of "step" (шаг, шага, шагов). */
+const ruSteps = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'шаг' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'шага' : 'шагов');
+
 const dram = (n?: number) => `${(n ?? 0).toLocaleString('en-US').replace(/,/g, ' ')} ֏`;
 
 /** What a cleaner using the app hears: about her jobs, and the decision on her application. */
@@ -316,6 +328,7 @@ export type StaffEvent =
   | 'job_disputed'
   | 'application_approved'
   | 'application_rejected'
+  | 'application_reminder'
   | 'payout_paid'
   | 'payout_rejected';
 
@@ -349,6 +362,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: () => 'Ձեր հայտը հաստատված է։ Ավելացրեք ձեր ազատ ժամերը, և մենք աշխատանք կուղարկենք։',
     },
     application_rejected: { title: 'Ձեր հայտի մասին', body: () => 'Այս անգամ չենք կարող ընդունել ձեր հայտը։' },
+    application_reminder: {
+      title: 'Ավարտեք ձեր հայտը',
+      body: (a) => `Maven-ով վաստակելը սկսելուն ձեզ մնացել է ${a.steps} քայլ։ Ավարտեք հայտը։`,
+    },
     payout_paid: { title: 'Վճարումը կատարված է', body: (a) => `${dram(a.amount)} գումարը փոխանցվել է ձեր հաշվեհամարին։` },
     payout_rejected: { title: 'Վճարման հայտը մերժված է', body: (a) => `${dram(a.amount)} գումարը վերադարձվել է ձեր մնացորդին։ Զանգահարեք մեզ։` },
   },
@@ -381,6 +398,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: () => 'Ваша заявка одобрена. Добавьте своё свободное время, и мы будем присылать вам работу.',
     },
     application_rejected: { title: 'О вашей заявке', body: () => 'К сожалению, сейчас мы не можем принять вашу заявку.' },
+    application_reminder: {
+      title: 'Завершите заявку',
+      body: (a) => `До начала заработка с Maven вам осталось ${a.steps} ${ruSteps(a.steps ?? 0)}. Завершите заявку.`,
+    },
     payout_paid: { title: 'Выплата отправлена', body: (a) => `${dram(a.amount)} переведено на ваш счёт.` },
     payout_rejected: { title: 'Выплата отклонена', body: (a) => `${dram(a.amount)} вернулись на ваш баланс. Позвоните нам.` },
   },
@@ -413,6 +434,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: () => 'Your application is approved. Add your free time and we will send you jobs.',
     },
     application_rejected: { title: 'About your application', body: () => "We can't take your application this time." },
+    application_reminder: {
+      title: 'Finish your application',
+      body: (a) => `You are ${a.steps} ${a.steps === 1 ? 'step' : 'steps'} from starting to earn with Maven. Finish your application.`,
+    },
     payout_paid: { title: 'Payout sent', body: (a) => `${dram(a.amount)} was transferred to your account.` },
     payout_rejected: { title: 'Payout rejected', body: (a) => `${dram(a.amount)} is back in your balance. Please call us.` },
   },
@@ -592,6 +617,17 @@ export function notifyApplicant(db: DB, cleanerId: number, event: 'application_a
     if (!row?.user_id) return;
     const args = { id: 0, cleaner: null, refund: false, date: '', time: '' };
     sendToUser(db, row.user_id, staffText(event, args), { url: '/cleaner' });
+  } catch (err) {
+    console.error('Push failed', err);
+  }
+}
+
+/** Nudges a draft applicant to finish: `steps` application steps are left. Never throws. */
+export function notifyApplicationReminder(db: DB, userId: number, steps: number) {
+  if (!transports.get(db)) return;
+  try {
+    const args = { id: 0, cleaner: null, refund: false, date: '', time: '', steps };
+    sendToUser(db, userId, staffText('application_reminder', args), { url: '/cleaner' });
   } catch (err) {
     console.error('Push failed', err);
   }

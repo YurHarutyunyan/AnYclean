@@ -218,7 +218,7 @@ describe('the users migration on an existing database', () => {
     const latest = openDb(':memory:').pragma('user_version', { simple: true }) as number;
     const old = new Database(':memory:');
     old.pragma('foreign_keys = ON');
-    migrate(old, latest - 2);
+    migrate(old, latest - 3);
     old.prepare("INSERT INTO users (id, name, phone, password_hash, email, phone_verified) VALUES (1, 'A', '+37491111111', 'h', 'a@x.am', 0)").run();
     old.prepare("INSERT INTO users (id, name, phone, password_hash) VALUES (2, 'B', '+37492222222', '')").run();
     old.prepare("INSERT INTO sessions (token_hash, user_id) VALUES ('t1', 1)").run();

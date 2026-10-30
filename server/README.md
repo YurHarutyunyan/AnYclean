@@ -197,6 +197,13 @@ ID front and kit photo are in; the dispatcher compares the selfie with the ID. W
 (`decided_by`, `decided_at`). Photos are kept while she works with us; rejecting the application or deleting
 the account deletes them.
 
+**Draft reminders.** The scheduler (each run, daytime only: 9:00 to 21:00 in Yerevan) pushes a draft applicant who hasn't
+submitted: 2 hours, 2 days and 7 days after she applied, three at most (`cleaners.draft_reminders`,
+`draft_reminded_at`; two are never closer than 12 h, and applying again starts the count over), in her app language:
+"You are N steps from starting to earn with Maven. Finish your application." N counts the five steps of
+`shared/applicationSteps.ts` she has left (areas, home pin, selfie, ID, submit). Nothing after she submits or after the
+draft is 14 days old (it is deleted then).
+
 The app takes the selfie with a guided face check on the phone (look at the camera, eyes visible, turn left, right,
 up, down; `docs/face-capture.md`). The selfie upload may carry extra multipart fields saying how it was taken:
 `guided=1` with `steps` (comma-separated, all of `face,clear,left,right,up,down,photo` or it does not count), or

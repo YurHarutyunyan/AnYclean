@@ -106,7 +106,7 @@ export function applyAsCleaner(db: DB, user: User, body: CleanerApplication): Cl
       .prepare(
         `UPDATE cleaners SET name = @name, phone = @phone, districts = @districts, about = @about,
            home_lat = @lat, home_lng = @lng, home_address = @homeAddress,
-           status = 'pending', active = 0, submitted_at = NULL,
+           status = 'pending', active = 0, submitted_at = NULL, draft_reminders = 0, draft_reminded_at = NULL,
            applied_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE user_id = @userId AND status = 'rejected'`,
       )

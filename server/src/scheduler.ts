@@ -1,7 +1,8 @@
 // What the server does every 5 minutes: open card payments, orders nobody paid for or took in time, the next orders of repeat bookings, arrival times of cleaners on their way,
-// cleaner reminders (including about those), the client's check of finished jobs (a reminder, then confirming by itself), and once a day the photo cleanup and the cleaners' reliability scores.
+// cleaner reminders (including about those), the client's check of finished jobs (a reminder, then confirming by itself), reminders to draft cleaner applicants (daytime only), and once a day the photo cleanup and the cleaners' reliability scores.
 import type { DB } from './db';
 import type { ErrorReporter } from './services/errorReporting';
+import { sendDraftReminders } from './services/draftReminders';
 import { expireOrders } from './services/expiry';
 import { purgeIdempotencyKeys } from './services/idempotency';
 import { runDaily } from './services/jobs';
@@ -75,6 +76,10 @@ export function scheduler({
         const confirmed = autoConfirmDue(db, now);
         if (confirmed.length) console.log(`Confirmed by timeout: orders ${confirmed.map((id) => `#${id}`).join(', ')}`);
         sendConfirmationReminders(db, now);
+      });
+      await guarded('draft-reminders', async () => {
+        const sent = sendDraftReminders(db, now);
+        if (sent) console.log(`Draft reminders: ${sent} sent`);
       });
       await guarded('photo-cleanup', () =>
         runDaily(

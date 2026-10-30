@@ -47,6 +47,7 @@ import { redeemPromo, releasePromo } from './promo';
 import { HttpError } from '../errors';
 import { returnToDispatch } from './dispatch';
 import { assertFavourite } from './favourites';
+import { reverseSettlement } from './ledger';
 import { notifyCleaner, notifyOrder } from './push';
 import { touchReliability } from './reliability';
 import { startEta } from './routing';
@@ -909,19 +910,8 @@ export function markRefunded(db: DB, orderId: number, dispatcherId: number) {
     )
     .run(dispatcherId, orderId);
   if (!changes) throw new HttpError(409, 'not_refund_due');
-}
-
-/** The cleaner has handed the cash for a done cash order to the office. */
-export function markCashReceived(db: DB, orderId: number, dispatcherId: number) {
-  getRow(db, orderId);
-  const { changes } = db
-    .prepare(
-      `UPDATE orders SET cash_received_by = ?, cash_received_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       WHERE id = ? AND status = 'done' AND payment_method = 'cash' AND cleaner_id IS NOT NULL
-         AND cash_received_at IS NULL`,
-    )
-    .run(dispatcherId, orderId);
-  if (!changes) throw new HttpError(409, 'cash_not_due');
+  // Money sent back after the cleaner was credited comes off her balance (nothing was posted before settlement).
+  reverseSettlement(db, orderId, dispatcherId);
 }
 
 export type { WeekSchedule };

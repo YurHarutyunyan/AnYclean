@@ -10,6 +10,7 @@ import {
 } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
+import { reverseSettlement, settleOrder } from './ledger';
 import { addEvent, getRow, rateOrder } from './orders';
 import { notifyCleaner, notifyOrder } from './push';
 
@@ -37,6 +38,7 @@ export function confirmOrder(db: DB, clientId: number, id: number, rating?: Rati
   db.transaction(() => {
     rateWithAnswer(db, clientId, id, rating);
     db.prepare("UPDATE orders SET client_confirmation = 'confirmed' WHERE id = ?").run(id);
+    settleOrder(db, id);
     addEvent(db, id, 'done', { kind: 'confirmed' });
   })();
   if (r.cleaner_id !== null) notifyCleaner(db, r.cleaner_id, id, 'job_confirmed');
@@ -78,6 +80,7 @@ export function autoConfirmDue(db: DB, now = Date.now()): number[] {
   for (const { id, cleaner_id } of due) {
     db.transaction(() => {
       db.prepare("UPDATE orders SET client_confirmation = 'confirmed' WHERE id = ?").run(id);
+      settleOrder(db, id);
       addEvent(db, id, 'done', { kind: 'auto_confirmed' });
     })();
     if (cleaner_id !== null) notifyCleaner(db, cleaner_id, id, 'job_confirmed');
@@ -160,6 +163,9 @@ export function resolveDispute(
       outcome === 'client_right' ? 1 : 0,
       orderId,
     );
+    // In her favour the job counts and is settled; for the client, anything already posted is taken back.
+    if (outcome === 'client_right') reverseSettlement(db, orderId, dispatcherId);
+    else settleOrder(db, orderId);
     addEvent(db, orderId, 'done', { dispatcherId, kind: 'dispute_resolved', detail: outcome });
   })();
   notifyOrder(db, orderId, 'dispute_resolved');

@@ -18,6 +18,7 @@ import {
 import { type AppEnv, requireUser } from '../auth';
 import { HttpError } from '../errors';
 import { positiveId } from '../ids';
+import { hourlyCounter } from '../rateLimit';
 import { readImageUpload } from '../services/uploads';
 import {
   addWorkPhoto,
@@ -29,6 +30,7 @@ import {
   withWorkPhotos,
 } from '../services/cleanerJobs';
 import { answerOffer, listOwnOffers } from '../services/dispatch';
+import { cleanerIdOfUser, ownBalance, requestPayout, setPayoutAccount } from '../services/ledger';
 import { deletePhotoFiles } from '../services/photos';
 import {
   addFreePeriods,
@@ -52,6 +54,9 @@ const home = z.object({
   address: z.string().trim().max(300),
 });
 
+/** Payout requests (and payout account changes) one cleaner may send per hour. */
+const PAYOUT_REQUESTS_PER_USER_PER_HOUR = 10;
+
 const districts = z
   .array(z.enum(DISTRICTS))
   .max(DISTRICTS.length)
@@ -59,9 +64,15 @@ const districts = z
 
 /** The signed-in user as a cleaner: apply, choose where and when she works, go on or off duty. */
 export const cleanerRoutes = () => {
+  const payoutsByUser = hourlyCounter(PAYOUT_REQUESTS_PER_USER_PER_HOUR);
   /** Her jobs with signed addresses for the before/after photos. */
   const withPhotos = <T extends CleanerJob>(c: Context<AppEnv>, jobs: T[]) =>
     withWorkPhotos(c.var.db, jobs, (id, key) => c.var.photoSigner.workUrl(id, key));
+  const limitPayouts = (c: Context<AppEnv>) => {
+    const key = String(c.var.user.id);
+    if (payoutsByUser.full(key)) throw new HttpError(429, 'too_many_requests');
+    payoutsByUser.add(key);
+  };
   return new Hono<AppEnv>()
     .use(requireUser)
     .get('/', (c) => c.json({ cleaner: getOwnCleaner(c.var.db, c.var.user.id) }))
@@ -190,5 +201,21 @@ export const cleanerRoutes = () => {
     .put('/duty', async (c) => {
       const { onDuty } = z.object({ onDuty: z.boolean() }).parse(await c.req.json());
       return c.json({ cleaner: setOwnDuty(c.var.db, c.var.user.id, onDuty) });
+    })
+    // Her money: balance, what is still waiting for the client, the last ledger entries and the masked payout account.
+    .get('/balance', (c) => c.json(ownBalance(c.var.db, cleanerIdOfUser(c.var.db, c.var.user.id))))
+    .put('/payout-account', async (c) => {
+      const { iban } = z.object({ iban: z.string().max(60) }).parse(await c.req.json());
+      const cleanerId = cleanerIdOfUser(c.var.db, c.var.user.id);
+      limitPayouts(c);
+      setPayoutAccount(c.var.db, cleanerId, iban);
+      return c.json(ownBalance(c.var.db, cleanerId));
+    })
+    // Withdraws the whole positive balance (see requestPayout for the refusals).
+    .post('/payouts', (c) => {
+      const cleanerId = cleanerIdOfUser(c.var.db, c.var.user.id);
+      limitPayouts(c);
+      const payout = requestPayout(c.var.db, cleanerId);
+      return c.json({ payout, ...ownBalance(c.var.db, cleanerId) }, 201);
     });
 };

@@ -15,7 +15,7 @@ import { devEmailSender, resendSender } from './services/email';
 import { devSender, telegramSender } from './services/verification';
 import { createShutdown } from './shutdown';
 import { supportContacts } from './legal/support';
-import { checkStartup, parseSharePercent } from './startup';
+import { checkStartup } from './startup';
 
 const port = Number(process.env.PORT ?? 3000);
 const adminPassword = process.env.ADMIN_PASSWORD || undefined;
@@ -86,8 +86,6 @@ const startup = checkStartup({
   supportContact: Boolean(support.email || support.phone),
 });
 // The cleaner's share of each order's total, for the panel's earnings page.
-const cleanerSharePercent = parseSharePercent(process.env.CLEANER_SHARE_PERCENT);
-if (cleanerSharePercent === null) startup.errors.push('CLEANER_SHARE_PERCENT must be a number from 0 to 100');
 for (const warning of startup.warnings) console.warn(`\n  !!! WARNING: ${warning}\n`);
 if (startup.errors.length) {
   for (const error of startup.errors) console.error(`Not starting: ${error}`);
@@ -111,7 +109,6 @@ const app = createApp(db, {
   photos,
   photoSecret: process.env.PHOTO_URL_SECRET || undefined,
   reportError,
-  cleanerSharePercent: cleanerSharePercent ?? 50,
 });
 
 // The schedulers' timers, stopped on shutdown.

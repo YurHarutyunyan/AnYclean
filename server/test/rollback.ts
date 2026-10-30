@@ -13,6 +13,15 @@ export function undoPromoMigration(db: DB) {
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
 }
 
+/** Takes the service-fee and ledger migration off a database (one version back); it is the newest. */
+export function undoSettlementMigration(db: DB) {
+  db.exec('DROP TABLE cleaner_ledger');
+  db.exec('DROP TABLE payouts');
+  db.exec('ALTER TABLE cleaners DROP COLUMN payout_iban');
+  for (const c of ['fee_amount', 'cleaner_amount', 'settled_at']) db.exec(`ALTER TABLE orders DROP COLUMN ${c}`);
+  db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
+}
+
 /** Takes the favourites migration off a database (one version back); it comes after the promo one. */
 export function undoFavouritesMigration(db: DB) {
   db.exec('DROP TABLE favourite_cleaners');
@@ -20,8 +29,9 @@ export function undoFavouritesMigration(db: DB) {
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
 }
 
-/** Takes every migration newer than the older tests' own off a database: favourites, then promo codes. */
+/** Takes every migration newer than the older tests' own off a database: settlement, favourites, then promo codes. */
 export function undoLaterMigrations(db: DB) {
+  undoSettlementMigration(db);
   undoFavouritesMigration(db);
   undoPromoMigration(db);
 }

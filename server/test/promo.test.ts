@@ -10,7 +10,7 @@ import { hashToken, migrate, openDb, type DB } from '../src/db';
 import { assignCleaner, addCleaner } from '../src/services/orders';
 import { testProvider, type TestProvider } from '../src/services/payments';
 import { createPromo, listPromos, MIN_PAYABLE, type NewPromo } from '../src/services/promo';
-import { cashHeld, earnings } from '../src/services/reports';
+import { earnings } from '../src/services/reports';
 import { signedIn } from './panel';
 
 let db: DB;
@@ -174,16 +174,16 @@ describe('ordering with a promo code', () => {
     assert.equal(created.json.total, row(created.json.id).total);
   });
 
-  it('counts the discounted total for cash held and for earnings', async () => {
+  it('counts the discounted total for earnings', async () => {
     promo();
     const created = await book('WELCOME');
     const id = created.json.id as number;
     assignCleaner(db, id, addCleaner(db, 'Anna', '+37491000009'));
     db.prepare("UPDATE orders SET status = 'done', client_confirmation = 'confirmed' WHERE id = ?").run(id);
-    assert.equal(cashHeld(db)[0].total, created.json.total);
     const today = yerevanDateKey(new Date()); // not the UTC date: after 20:00 UTC Yerevan is already tomorrow
-    const [anna] = earnings(db, today, today, 50);
+    const [anna] = earnings(db, today, today);
     assert.equal(anna.total, created.json.total);
+    assert.equal(anna.fee, Math.round(created.json.total * 0.15));
   });
 
   it('does not use a second use for a repeated request with the same Idempotency-Key', async () => {

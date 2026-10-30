@@ -283,8 +283,8 @@ describe('earnings count confirmed jobs only', () => {
     const when = '2026-10-10T06:00:00.000Z';
     db.prepare('UPDATE orders SET scheduled_at = ?').run(when);
     const total = (db.prepare('SELECT total FROM orders WHERE id = ?').get(waiting.orderId) as { total: number }).total;
-    const sum = () => earnings(db, '2026-10-01', '2026-10-31', 50)[0]!;
-    assert.deepEqual([sum().jobs, sum().waiting.jobs, sum().waiting.share], [0, 1, Math.round(total / 2)]);
+    const sum = () => earnings(db, '2026-10-01', '2026-10-31')[0]!;
+    assert.deepEqual([sum().jobs, sum().waiting.jobs, sum().waiting.share], [0, 1, total - Math.round(total * 0.15)]);
     await call('POST', `/orders/${waiting.orderId}/dispute`, waiting.client, form({ text: 'Not clean enough at all' }));
     assert.deepEqual([sum().jobs, sum().waiting.jobs, sum().disputed.jobs], [0, 0, 1]);
     const panel = await signedIn(app);
@@ -359,7 +359,7 @@ describe('the dispatcher settles a report', () => {
     assert.match(refunds, new RegExp(`#${card.orderId}|${card.orderId}`));
 
     db.prepare('UPDATE orders SET scheduled_at = ?').run('2026-10-10T06:00:00.000Z');
-    assert.deepEqual(earnings(db, '2026-10-01', '2026-10-31', 50), []);
+    assert.deepEqual(earnings(db, '2026-10-01', '2026-10-31'), []);
   });
 
   it('keeps cash orders as they are, and needs a note and a valid outcome', async () => {
@@ -393,7 +393,7 @@ describe('the migration on an existing database', () => {
     }
     const latest = old.pragma('user_version', { simple: true }) as number;
     undoLaterMigrations(old);
-    old.pragma(`user_version = ${latest - 3}`);
+    old.pragma(`user_version = ${latest - 4}`);
     old.prepare("INSERT INTO users (id, name, phone, password_hash) VALUES (1, 'A', '+37491111111', '')").run();
     const insert = old.prepare(
       `INSERT INTO orders (client_id, address, apartment_size, hours, deep, windows, weekend_surcharge, total, status)

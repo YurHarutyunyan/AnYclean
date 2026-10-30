@@ -1057,7 +1057,7 @@ export function listCleaners(db: DB): CleanerProfile[] {
 export function listApplications(db: DB): CleanerProfile[] {
   return withPeriods(
     db,
-    db.prepare("SELECT * FROM cleaners WHERE status = 'pending' AND submitted_at IS NOT NULL ORDER BY applied_at, id").all() as CleanerRow[],
+    db.prepare("SELECT * FROM cleaners WHERE status = 'pending' AND submitted_at IS NOT NULL ORDER BY submitted_at, id").all() as CleanerRow[],
   );
 }
 

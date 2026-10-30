@@ -233,6 +233,7 @@ button.danger { background:transparent; color:var(--bad); border-color:var(--bad
 input, select { font:inherit; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); }
 .option { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
 .option:last-child { border-bottom:0; }
+.option.overdue { background:#fff4e5; border-left:4px solid #e08a00; padding-left:8px; }
 .busy { color:var(--warn); font-size:13px; }
 .badge { display:inline-block; min-width:18px; padding:0 6px; margin-left:4px; border-radius:999px; background:var(--bad); color:#fff; font-size:12px; text-align:center; }
 .photos figure { margin:0; font-size:12px; color:var(--muted); }
@@ -862,8 +863,19 @@ function verification(c: CleanerProfile): Html {
     </div>`;
 }
 
-/** People who applied in the app, waiting to be called and approved or rejected. */
-function applicationsCard(applications: CleanerProfile[]): Html | string {
+/** An application waiting longer than this is marked in the list. */
+export const APPLICATION_OVERDUE_MS = 24 * 3_600_000;
+
+/** 'waiting 20 min', 'waiting 3 h', 'waiting 2 d': since she submitted (applied_at moves to the submission). */
+export function waitingLabel(since: string, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000));
+  if (minutes < 60) return `waiting ${minutes} min`;
+  if (minutes < 48 * 60) return `waiting ${Math.floor(minutes / 60)} h`;
+  return `waiting ${Math.floor(minutes / 1440)} d`;
+}
+
+/** People who applied in the app, waiting to be called and approved or rejected: the longest wait first. */
+function applicationsCard(applications: CleanerProfile[], now: number): Html | string {
   if (applications.length === 0) return '';
   return html`<div class="card">
     <h2 style="margin-top:0">Applications (${applications.length})</h2>
@@ -871,14 +883,14 @@ function applicationsCard(applications: CleanerProfile[]): Html | string {
       Applied in the app. Call them first and compare the selfie with the ID. Approving makes them an active cleaner,
       on duty; rejecting deletes their photos.
     </p>
-    ${applications.map(
-      (a) =>
-        html`<div class="option">
+    ${applications.map((a) => {
+      const overdue = a.appliedAt !== null && now - Date.parse(a.appliedAt) >= APPLICATION_OVERDUE_MS;
+      return html`<div class="option${overdue ? ' overdue' : ''}">
           <div>
             <b><a href="/admin/cleaners/${a.id}">${a.name}</a></b>
             <span class="muted"
               >· <a href="tel:${a.phone}">${a.phone}</a>
-              ${a.appliedAt ? html`· applied ${appliedFormat.format(new Date(a.appliedAt))}` : ''}</span
+              ${a.appliedAt ? html`· applied ${appliedFormat.format(new Date(a.appliedAt))} · <b>${waitingLabel(a.appliedAt, now)}</b>` : ''}</span
             >
             <div>
               ${a.districts.map(districtName).join(', ') || 'Anywhere'} · ${hoursSummary(a)}
@@ -896,8 +908,8 @@ function applicationsCard(applications: CleanerProfile[]): Html | string {
               <button class="secondary">Reject</button>
             </form>
           </div>
-        </div>`,
-    )}
+        </div>`;
+    })}
   </div>`;
 }
 
@@ -924,11 +936,12 @@ export function cleanersPage(
   applications: CleanerProfile[],
   reliability: Map<number, Reliability>,
   flash?: string,
+  now = Date.now(),
 ): Html {
   return layout(
     'Cleaners',
     html`<h1>Cleaners</h1>
-      ${applicationsCard(applications)}
+      ${applicationsCard(applications, now)}
       <div class="card">
         <form method="post" action="/admin/cleaners" style="display:flex; gap:8px; flex-wrap:wrap">
           <input name="name" placeholder="Name" required />

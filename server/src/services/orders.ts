@@ -98,6 +98,7 @@ export type OrderRow = {
   repeat_no_capacity: number;
   dispatch_round: number;
   dispatch_ended: string | null;
+  reserve_round: number;
   preferred_cleaner_id: number | null;
   cleaner_lat: number | null;
   cleaner_lng: number | null;
@@ -948,6 +949,8 @@ export type CleanerProfile = Cleaner & {
   /** The stored reliability score 0-100 and the jobs it was counted from (services/reliability.ts). */
   reliabilityScore: number;
   reliabilityJobs: number;
+  /** Also offered the job, however far away, when nobody is found near the client (services/dispatch.ts). */
+  reserve: boolean;
 };
 
 type CleanerRow = Cleaner & {
@@ -966,6 +969,7 @@ type CleanerRow = Cleaner & {
   decided_at: string | null;
   reliability_score: number;
   reliability_jobs: number;
+  reserve: number;
 };
 
 function toProfile(
@@ -999,6 +1003,7 @@ function toProfile(
     decidedAt: r.decided_at,
     reliabilityScore: r.reliability_score,
     reliabilityJobs: r.reliability_jobs,
+    reserve: r.reserve === 1,
   };
 }
 
@@ -1079,12 +1084,12 @@ export function getCleaner(db: DB, id: number): CleanerProfile {
 export function updateCleaner(
   db: DB,
   id: number,
-  p: { name: string; phone: string; districts: District[]; schedule: WeekSchedule },
+  p: { name: string; phone: string; districts: District[]; schedule: WeekSchedule; reserve?: boolean },
 ) {
   checkSchedule(p.schedule);
   const { changes } = db
-    .prepare('UPDATE cleaners SET name = ?, phone = ?, districts = ?, schedule = ? WHERE id = ?')
-    .run(p.name, p.phone, JSON.stringify(p.districts), JSON.stringify(p.schedule), id);
+    .prepare('UPDATE cleaners SET name = ?, phone = ?, districts = ?, schedule = ?, reserve = COALESCE(?, reserve) WHERE id = ?')
+    .run(p.name, p.phone, JSON.stringify(p.districts), JSON.stringify(p.schedule), p.reserve === undefined ? null : p.reserve ? 1 : 0, id);
   if (!changes) throw new HttpError(404, 'not_found');
 }
 

@@ -955,7 +955,7 @@ export function cleanersPage(
                       <a href="/admin/cleaners/${c.id}">${c.name}</a
                       >${c.active ? '' : html` <span class="muted">(inactive)</span>`}${c.active && !c.onDuty
                         ? html` <span class="muted">(off duty)</span>`
-                        : ''}
+                        : ''}${c.reserve ? html` <span class="muted">(reserve)</span>` : ''}
                       <div class="muted" style="font-size:12px">${reliabilityLine(c, reliability.get(c.id)!)}</div>
                     </td>
                     <td><a href="tel:${c.phone}">${c.phone}</a></td>
@@ -1008,6 +1008,12 @@ export function cleanerPage(c: CleanerProfile, reliability: Reliability, money: 
         <div class="card" style="display:flex; gap:8px; flex-wrap:wrap">
           <input name="name" value="${c.name}" required />
           <input name="phone" value="${c.phone}" required />
+        </div>
+        <div class="card">
+          <label
+            ><input type="checkbox" name="reserve" value="1" ${c.reserve ? 'checked' : ''} /> Reserve: sent when nobody is
+            found near the client</label
+          >
         </div>
         <div class="card">
           <h2 style="margin-top:0">Districts and provinces</h2>

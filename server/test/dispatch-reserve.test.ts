@@ -227,7 +227,7 @@ describe('reserve round', () => {
     await decline(anna);
     await pushIdle(db);
     assert.ok(roundOf(id).ended);
-    assert.equal(push.sent.filter((m) => m.to === 'ExpoPushToken[lilit]' && m.title.includes('No worker')).length, 0);
+    assert.equal(push.sent.filter((m) => m.to === 'ExpoPushToken[lilit]' && m.title.includes('No cleaner')).length, 0);
     assert.equal((await call('GET', `/orders/${id}`, client)).json.fromReserve, false);
   });
 

@@ -10,6 +10,7 @@ import { Icon, type IconName } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { IconBadge } from '@/components/ui';
 import { loadIntroSeen, saveIntroSeen } from '@/lib/introStorage';
+import { useFocusOnOpen } from '@/lib/useFocusOnOpen';
 import { colors, continuous, font, radius, shadow, spacing } from '@/theme';
 
 const POINTS: { key: string; icon: IconName }[] = [
@@ -21,6 +22,7 @@ const POINTS: { key: string; icon: IconName }[] = [
 export function IntroDialog() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const titleRef = useFocusOnOpen(open);
 
   useEffect(() => {
     let alive = true;
@@ -47,7 +49,7 @@ export function IntroDialog() {
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('intro.close')} accessibilityRole="button" />
         <View style={styles.card} accessibilityViewIsModal accessibilityRole="alert">
           <IconBadge name="sparkles" tone="solid" />
-          <Text style={styles.title} accessibilityRole="header">
+          <Text ref={titleRef} style={styles.title} accessibilityRole="header">
             {t('intro.title')}
           </Text>
           <Text style={styles.lead}>{t('intro.lead')}</Text>

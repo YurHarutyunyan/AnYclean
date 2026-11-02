@@ -6,6 +6,7 @@ import {
   TextInput as RNTextInput,
   StyleSheet,
   type TextInputInstance,
+  type TextInstance,
   type TextInputProps,
   type TextProps,
 } from 'react-native';
@@ -43,10 +44,10 @@ export function withFont(style: TextProps['style'], language?: string) {
   return { ...rest, fontFamily: language === 'ru' ? (cyrillicFonts[base] ?? base) : base };
 }
 
-export function Text({ style, ...props }: TextProps) {
+export function Text({ style, ref, ...props }: TextProps & { ref?: React.Ref<TextInstance> }) {
   // Subscribes to language changes so the font follows the language.
   const { i18n } = useTranslation();
-  return <RNText {...props} style={withFont(style, i18n.language)} />;
+  return <RNText ref={ref} {...props} style={withFont(style, i18n.language)} />;
 }
 
 export function TextInput({ style, ref, ...props }: TextInputProps & { ref?: React.Ref<TextInputInstance> }) {

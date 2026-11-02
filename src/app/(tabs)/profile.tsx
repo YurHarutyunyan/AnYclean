@@ -28,9 +28,10 @@ export default function Profile() {
 
 /** A guest: the sign-in card, then help and the legal pages (no account actions). */
 function GuestProfile() {
+  const { t } = useTranslation();
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <GuestCard />
+      <GuestCard icon="person" note={t('guest.profileNote')} />
       <HelpSections />
     </ScrollView>
   );

@@ -78,6 +78,7 @@ describe('as a guest', () => {
   it('shows the guest card with the sign-in link, help and the legal pages, and no account actions', async () => {
     const screen = await render(<Profile />);
     expect(screen.text()).toContain('guest.title');
+    expect(screen.text()).toContain('guest.profileNote');
     expect(screen.text()).toContain('account.terms');
     expect(screen.text()).toContain('account.helpContact');
     expect(screen.text()).not.toContain('auth.logout');

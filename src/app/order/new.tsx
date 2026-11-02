@@ -66,6 +66,9 @@ export default function NewOrder() {
   const [general, setGeneral] = useState(saved?.general ?? service === 'general');
   const [windows, setWindows] = useState(saved?.windows ?? false);
   const [notes, setNotes] = useState(saved?.notes ?? '');
+  // The note starts collapsed; a restored or typed note keeps it open.
+  const [notesOpen, setNotesOpen] = useState(false);
+  const showNotes = notesOpen || notes !== '';
   // The contact number the cleaner and dispatcher call: the draft's, else the account's, until the client edits it.
   const [phoneEdit, setPhoneEdit] = useState<string | null>(saved?.phone ?? null);
   const phone = phoneEdit ?? user?.phone ?? '';
@@ -283,118 +286,6 @@ export default function NewOrder() {
         ) : undefined
       }
     >
-      <Section title={t('order.address')} hint={t('map.formHint')}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint={place ? t('map.change') : undefined}
-          onPress={() => router.push('/order/map')}
-          style={({ pressed }) => [styles.pinRow, place && styles.pinRowSet, pressed && styles.pressed]}
-        >
-          <IconBadge name="location" tone={place ? 'solid' : 'soft'} />
-          <View style={styles.flex}>
-            <Text style={styles.label}>{place ? t('map.pinned') : t('map.pin')}</Text>
-            <Text style={styles.sub} numberOfLines={2}>
-              {place ? placeLabel(place.district, place.city, i18n.language) || place.address : t('map.pinHint')}
-            </Text>
-          </View>
-          {place ? <Text style={styles.pinAction}>{t('map.change')}</Text> : null}
-          <Icon name="chevronRight" color={place ? colors.textMuted : colors.primary} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint={t('map.useMyLocationHint')}
-          onPress={() => router.push({ pathname: '/order/map', params: { locate: '1' } })}
-          hitSlop={4}
-          style={({ pressed }) => [styles.myLocation, pressed && styles.pressed]}
-        >
-          <Icon name="location" size={18} color={colors.primary} />
-          <Text style={styles.myLocationText}>{t('map.useMyLocation')}</Text>
-        </Pressable>
-        <Field
-          label={t('map.street')}
-          placeholder={t('order.addressPlaceholder')}
-          value={address}
-          onChangeText={changeAddress}
-          autoComplete="street-address"
-          textContentType="fullStreetAddress"
-        />
-        <Field
-          label={t('map.details')}
-          placeholder={t('map.detailsPlaceholder')}
-          value={details}
-          onChangeText={setDetails}
-        />
-      </Section>
-
-      <Section title={t('order.phoneTitle')}>
-        <Field
-          label={t('auth.phone')}
-          placeholder={t('auth.phonePlaceholder')}
-          value={phone}
-          onChangeText={setPhoneEdit}
-          error={phone.trim() && !isValidPhone(phone) ? t('errors.invalid_phone') : undefined}
-          hint={t('order.phoneHint')}
-          keyboardType="phone-pad"
-          autoComplete="tel"
-          textContentType="telephoneNumber"
-        />
-      </Section>
-
-      {favourites.length > 0 ? (
-        <Section title={t('favourites.prefer')}>
-          <PreferredCleaner favourites={favourites} value={preferredCleaner?.id ?? null} onChange={changePreferred} />
-        </Section>
-      ) : null}
-
-      <Section title={t('order.when')}>
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <Chip label={t('order.asap')} selected={asap} onPress={() => changeAsap(true)} />
-          </View>
-          <View style={styles.flex}>
-            <Chip label={t('order.schedule')} selected={!asap} onPress={() => changeAsap(false)} />
-          </View>
-        </View>
-        {asap ? (
-          <Text style={styles.note}>{t('order.asapHint')}</Text>
-        ) : (
-          <>
-            <SlotPicker
-              date={date}
-              onDateChange={setDate}
-              time={time}
-              onTimeChange={setTime}
-              job={{ size, deep: addons.deep, windows: addons.windows, district, preferred: preferredCleaner?.id }}
-              refreshKey={slotsRefresh}
-              noSlotsText={t('order.noSlots')}
-            />
-            {preferredCleaner ? (
-              <View style={styles.row}>
-                <Text style={[styles.note, styles.flex]}>{t('favourites.slotsNote', { name: preferredCleaner.name })}</Text>
-                <Chip label={t('favourites.anyone')} onPress={() => changePreferred(null)} />
-              </View>
-            ) : null}
-            <View style={styles.repeat}>
-              <Text style={styles.label}>{t('repeat.title')}</Text>
-              <View style={styles.row}>
-                <View style={styles.flex}>
-                  <Chip label={t('repeat.once')} selected={repeat === null} onPress={() => setRepeat(null)} />
-                </View>
-                {REPEAT_EVERY_DAYS.map((n) => (
-                  <View key={n} style={styles.flex}>
-                    <Chip label={t(`repeat.every${n}`)} selected={repeat === n} onPress={() => setRepeat(n)} />
-                  </View>
-                ))}
-              </View>
-              {repeat ? <Text style={styles.note}>{t('repeat.hint', { count: REPEAT_CREATE_DAYS_AHEAD })}</Text> : null}
-            </View>
-          </>
-        )}
-        {(!asap && isWeekend(date)) || (price?.weekendSurcharge ?? 0) > 0 ? (
-          <Text style={styles.note}>{t('order.weekendNote')}</Text>
-        ) : null}
-      </Section>
-
       <Section title={t('order.size')} hint={t('order.sizeHint')}>
         <View style={styles.sizes}>
           {APARTMENT_SIZES.map((s) => (
@@ -518,15 +409,117 @@ export default function NewOrder() {
         </Card>
       </Section>
 
-      <Section title={t('order.notesTitle')} hint={t('order.notesHint')}>
+      <Section title={t('order.when')}>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Chip label={t('order.asap')} selected={asap} onPress={() => changeAsap(true)} />
+          </View>
+          <View style={styles.flex}>
+            <Chip label={t('order.schedule')} selected={!asap} onPress={() => changeAsap(false)} />
+          </View>
+        </View>
+        {asap ? (
+          <Text style={styles.note}>{t('order.asapHint')}</Text>
+        ) : (
+          <>
+            <SlotPicker
+              date={date}
+              onDateChange={setDate}
+              time={time}
+              onTimeChange={setTime}
+              job={{ size, deep: addons.deep, windows: addons.windows, district, preferred: preferredCleaner?.id }}
+              refreshKey={slotsRefresh}
+              noSlotsText={t('order.noSlots')}
+            />
+            {preferredCleaner ? (
+              <View style={styles.row}>
+                <Text style={[styles.note, styles.flex]}>{t('favourites.slotsNote', { name: preferredCleaner.name })}</Text>
+                <Chip label={t('favourites.anyone')} onPress={() => changePreferred(null)} />
+              </View>
+            ) : null}
+            <View style={styles.repeat}>
+              <Text style={styles.label}>{t('repeat.title')}</Text>
+              <View style={styles.row}>
+                <View style={styles.flex}>
+                  <Chip label={t('repeat.once')} selected={repeat === null} onPress={() => setRepeat(null)} />
+                </View>
+                {REPEAT_EVERY_DAYS.map((n) => (
+                  <View key={n} style={styles.flex}>
+                    <Chip label={t(`repeat.every${n}`)} selected={repeat === n} onPress={() => setRepeat(n)} />
+                  </View>
+                ))}
+              </View>
+              {repeat ? <Text style={styles.note}>{t('repeat.hint', { count: REPEAT_CREATE_DAYS_AHEAD })}</Text> : null}
+            </View>
+          </>
+        )}
+        {(!asap && isWeekend(date)) || (price?.weekendSurcharge ?? 0) > 0 ? (
+          <Text style={styles.note}>{t('order.weekendNote')}</Text>
+        ) : null}
+      </Section>
+
+      <Section title={t('order.address')} hint={t('map.formHint')}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={place ? t('map.change') : undefined}
+          onPress={() => router.push('/order/map')}
+          style={({ pressed }) => [styles.pinRow, place && styles.pinRowSet, pressed && styles.pressed]}
+        >
+          <IconBadge name="location" tone={place ? 'solid' : 'soft'} />
+          <View style={styles.flex}>
+            <Text style={styles.label}>{place ? t('map.pinned') : t('map.pin')}</Text>
+            <Text style={styles.sub} numberOfLines={2}>
+              {place ? placeLabel(place.district, place.city, i18n.language) || place.address : t('map.pinHint')}
+            </Text>
+          </View>
+          {place ? <Text style={styles.pinAction}>{t('map.change')}</Text> : null}
+          <Icon name="chevronRight" color={place ? colors.textMuted : colors.primary} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={t('map.useMyLocationHint')}
+          onPress={() => router.push({ pathname: '/order/map', params: { locate: '1' } })}
+          hitSlop={4}
+          style={({ pressed }) => [styles.myLocation, pressed && styles.pressed]}
+        >
+          <Icon name="location" size={18} color={colors.primary} />
+          <Text style={styles.myLocationText}>{t('map.useMyLocation')}</Text>
+        </Pressable>
         <Field
-          label={t('order.notes')}
-          placeholder={t('order.notesPlaceholder')}
-          value={notes}
-          onChangeText={changeNotes}
-          multiline
+          label={t('map.street')}
+          placeholder={t('order.addressPlaceholder')}
+          value={address}
+          onChangeText={changeAddress}
+          autoComplete="street-address"
+          textContentType="fullStreetAddress"
+        />
+        <Field
+          label={t('map.details')}
+          placeholder={t('map.detailsPlaceholder')}
+          value={details}
+          onChangeText={setDetails}
         />
       </Section>
+
+      <Section title={t('order.phoneTitle')}>
+        <Field
+          label={t('auth.phone')}
+          placeholder={t('auth.phonePlaceholder')}
+          value={phone}
+          onChangeText={setPhoneEdit}
+          error={phone.trim() && !isValidPhone(phone) ? t('errors.invalid_phone') : undefined}
+          hint={t('order.phoneHint')}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
+        />
+      </Section>
+
+      {favourites.length > 0 ? (
+        <Section title={t('favourites.prefer')}>
+          <PreferredCleaner favourites={favourites} value={preferredCleaner?.id ?? null} onChange={changePreferred} />
+        </Section>
+      ) : null}
 
       <Section title={t('payment.title')}>
         {cardAvailable ? (
@@ -560,6 +553,30 @@ export default function NewOrder() {
           </Pressable>
         ) : null}
       </Section>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showNotes }}
+        onPress={() => setNotesOpen((v) => !v)}
+        style={({ pressed }) => [styles.row, styles.toggleRow, pressed && styles.pressed]}
+      >
+        <IconBadge name="edit" />
+        <View style={styles.flex}>
+          <Text style={styles.label}>{t('order.addNote')}</Text>
+        </View>
+        <Icon name={showNotes ? 'chevronUp' : 'chevronDown'} color={colors.textMuted} />
+      </Pressable>
+      {showNotes ? (
+        <Section title={t('order.notesTitle')} hint={t('order.notesHint')}>
+          <Field
+            label={t('order.notes')}
+            placeholder={t('order.notesPlaceholder')}
+            value={notes}
+            onChangeText={changeNotes}
+            multiline
+          />
+        </Section>
+      ) : null}
     </FormScreen>
   );
 }

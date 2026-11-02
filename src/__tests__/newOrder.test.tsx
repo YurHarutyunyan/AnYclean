@@ -158,6 +158,7 @@ describe('new order: booking', () => {
     const screen = await render(<NewOrder />);
     await fillBasics(screen);
     await screen.type('map.details', 'floor 3');
+    await screen.pressText('order.addNote');
     await screen.type('order.notes', '  ring twice  ');
     await screen.press(submit);
 
@@ -410,6 +411,20 @@ describe('new order: what is not included', () => {
     screen = await render(<NewOrder />);
     await screen.pressText('order.included');
     for (let n = 1; n <= 5; n++) expect(screen.text()).toContain(`notIncluded.general.${n}`);
+  });
+});
+
+describe('new order: block order', () => {
+  it('asks for the size first, then when, address, phone and payment, with the note collapsed last', async () => {
+    const screen = await render(<NewOrder />);
+    const text = screen.text();
+    const order = ['order.size', 'order.when', 'order.address', 'order.phoneTitle', 'payment.title', 'order.addNote'];
+    const at = order.map((k) => text.indexOf(k));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(text).not.toContain('order.notesTitle');
+    await screen.pressText('order.addNote');
+    expect(screen.text()).toContain('order.notesTitle');
   });
 });
 

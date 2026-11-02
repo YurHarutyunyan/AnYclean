@@ -53,7 +53,7 @@ export const radius = { sm: 8, md: 12, lg: 20, xl: 28, pill: 999 };
 
 // Type scale (a modest 1.2 ratio from 15).
 // xs is for captions inside controls (prices under a size, labels under an icon).
-export const font = { xs: 11, sm: 13, md: 15, lg: 18, xl: 22, xxl: 30, display: 36 };
+export const font = { xs: 12, sm: 13, md: 15, lg: 18, xl: 22, xxl: 30, display: 36 };
 
 /**
  * Font files per weight. Custom fonts can't be bolded with fontWeight on Android,

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
-import { LanguageToggle } from '@/components/LanguageToggle';
+import { HEADER_RIGHT_STYLE, LanguageToggle } from '@/components/LanguageToggle';
 import { colors, cyrillicFonts, fonts } from '@/theme';
 
 export const TABS: { name: string; icon: IconName }[] = [
@@ -42,6 +42,7 @@ export default function TabLayout() {
         headerTintColor: colors.text,
         headerTitleStyle: { fontFamily: ru ? cyrillicFonts[fonts.semibold] : fonts.semibold, fontSize: 17 },
         headerRight: () => <LanguageToggle />,
+        headerRightContainerStyle: HEADER_RIGHT_STYLE,
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >

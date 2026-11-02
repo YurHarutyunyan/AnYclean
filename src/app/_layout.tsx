@@ -26,7 +26,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { CrashScreen } from '@/components/CrashScreen';
-import { LanguageToggle } from '@/components/LanguageToggle';
+import { HEADER_RIGHT_STYLE, LanguageToggle } from '@/components/LanguageToggle';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { OfflineScreen } from '@/components/OfflineScreen';
 import { enablePush, useNotificationTaps } from '@/lib/push';
@@ -153,6 +153,7 @@ export default function RootLayout() {
               },
               headerBackButtonDisplayMode: 'minimal',
               headerRight: () => <LanguageToggle />,
+              headerRightContainerStyle: HEADER_RIGHT_STYLE,
               contentStyle: { backgroundColor: colors.bg },
             }}
           >

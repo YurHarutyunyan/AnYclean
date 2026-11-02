@@ -54,6 +54,7 @@ const ICONS = {
   dust: { sf: 'wind', md: 'air' },
   floors: { sf: 'square.grid.3x3.fill', md: 'grid-view' },
   kitchen: { sf: 'fork.knife', md: 'countertops' },
+  fridge: { sf: 'refrigerator', md: 'kitchen' },
   bathroom: { sf: 'shower.fill', md: 'bathtub' },
   glass: { sf: 'square.on.square', md: 'filter-none' },
   mirrors: { sf: 'sparkle', md: 'auto-awesome' },

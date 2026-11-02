@@ -86,6 +86,7 @@ describe('services', () => {
     expect(screen.text()).toContain('services.cleaning.title');
     expect(screen.text()).toContain('included.dust');
     expect(screen.text()).toContain('included.trash');
+    expect(screen.text()).toContain('included.fridge');
     expect(screen.text()).toContain('order.addons.windows');
     expect(screen.text()).not.toContain('order.addonInfo.windows.1');
     await screen.press('order.addonInfoLabel');
@@ -105,7 +106,7 @@ describe('services', () => {
     const screen = await render(<Services />);
     expect(screen.text()).toContain('services.general.title');
     expect(screen.text()).toContain('services.general.plus');
-    for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`order.addonInfo.deep.${n}`);
+    for (let n = 1; n <= 5; n++) expect(screen.text()).toContain(`order.addonInfo.deep.${n}`);
     expect(SERVICES.find((s) => s.id === 'general')?.fromPrice).toBe(16300); // studio 10 200 + 6 200, snapped
     await screen.pressText('services.order', 1);
     expect(router.push).toHaveBeenCalledWith('/order/new?service=general');

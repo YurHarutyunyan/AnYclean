@@ -5,6 +5,7 @@ export const INCLUDED_SERVICES = [
   'dust',
   'floors',
   'kitchen',
+  'fridge',
   'bathroom',
   'glass',
   'mirrors',

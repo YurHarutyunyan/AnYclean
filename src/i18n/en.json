@@ -119,11 +119,10 @@
     "addonInfo": {
       "deep": {
         "1": "Inside the oven and microwave",
-        "2": "Inside the fridge",
-        "3": "Inside kitchen cabinets and drawers (emptied beforehand)",
-        "4": "Limescale removal in the bathroom and kitchen",
-        "5": "Baseboards, doors and door frames wiped by hand",
-        "6": "Behind and under light furniture and appliances"
+        "2": "Inside kitchen cabinets and drawers (emptied beforehand)",
+        "3": "Limescale removal in the bathroom and kitchen",
+        "4": "Baseboards, doors and door frames wiped by hand",
+        "5": "Behind and under light furniture and appliances"
       },
       "windows": {
         "1": "Glass, inside and outside where it can be reached safely",
@@ -384,7 +383,7 @@
   "notIncluded": {
     "title": "Not included",
     "cleaning": {
-      "1": "Inside the oven, fridge and kitchen cabinets (that is a general cleaning)",
+      "1": "Inside the oven and kitchen cabinets (that is a general cleaning)",
       "2": "Window washing (add it separately)",
       "3": "Cleaning after construction or renovation",
       "4": "Laundry, ironing and washing dishes",
@@ -403,7 +402,8 @@
     "dust": "Dusting all surfaces and furniture",
     "floors": "Vacuuming and mopping all floors",
     "kitchen": "Kitchen countertops, stove top and sink",
-    "bathroom": "Bathroom and toilet cleaning and disinfection",
+    "fridge": "Fridge, inside and outside",
+    "bathroom": "Whole bathroom: all fixtures and tiles, toilet disinfected",
     "glass": "Glass doors and tables",
     "mirrors": "Mirrors and shiny surfaces",
     "beds": "Making the beds",
@@ -863,7 +863,7 @@
       "orderTitle": "Order a general cleaning",
       "plus": "Plus, in a general cleaning",
       "offer1": "Everything in a regular cleaning",
-      "offer2": "Inside the oven, fridge and kitchen cabinets",
+      "offer2": "Inside the oven and kitchen cabinets",
       "offer3": "Limescale removal and hand-wiped baseboards and doors"
     }
   },

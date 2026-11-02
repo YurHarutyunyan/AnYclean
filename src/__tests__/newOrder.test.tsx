@@ -394,7 +394,7 @@ describe('new order: cleaning and general cleaning', () => {
     const screen = await render(<NewOrder />);
     expect(screen.text()).not.toContain('order.addonInfo.deep.1');
     await screen.pressText('order.included');
-    for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`order.addonInfo.deep.${n}`);
+    for (let n = 1; n <= 5; n++) expect(screen.text()).toContain(`order.addonInfo.deep.${n}`);
   });
 });
 

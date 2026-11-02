@@ -21,7 +21,7 @@ type Props = {
 export function Button({ label, onPress, variant = 'primary', icon, disabled, loading, accessibilityLabel, style }: Props) {
   const primary = variant === 'primary';
   const inactive = disabled || loading;
-  const fg = primary ? colors.onPrimary : colors.primaryDark;
+  const fg = inactive ? colors.text : primary ? colors.onPrimary : colors.primaryDark;
   const busy = useRef(false);
   const press = () => {
     if (busy.current) return;
@@ -74,9 +74,9 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: colors.primary },
   /** Hover / pressed state of the main button. */
   primaryPressed: { backgroundColor: colors.primaryDark },
-  primaryDisabled: { backgroundColor: colors.disabled },
+  primaryDisabled: { backgroundColor: colors.disabledFill },
   secondary: { backgroundColor: colors.primarySoft },
-  secondaryDisabled: { opacity: 0.5 },
+  secondaryDisabled: { backgroundColor: colors.border },
   pressed: { opacity: 0.8 },
   // Long Russian and Armenian labels wrap onto a second line instead of being cut.
   label: { fontSize: 16, fontWeight: '600', textAlign: 'center', flexShrink: 1 },

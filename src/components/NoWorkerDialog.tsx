@@ -8,11 +8,13 @@ import { Button } from '@/components/Button';
 import { Text } from '@/components/Text';
 import { IconBadge } from '@/components/ui';
 import { loadNoWorkerSeen, saveNoWorkerSeen } from '@/lib/noWorkerStorage';
+import { useFocusOnOpen } from '@/lib/useFocusOnOpen';
 import { colors, continuous, font, radius, shadow, spacing } from '@/theme';
 
 export function NoWorkerDialog({ orderId }: { orderId: number }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const titleRef = useFocusOnOpen(open);
 
   useEffect(() => {
     let alive = true;
@@ -35,7 +37,7 @@ export function NoWorkerDialog({ orderId }: { orderId: number }) {
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('noWorker.ok')} accessibilityRole="button" />
         <View style={styles.card} accessibilityViewIsModal accessibilityRole="alert">
           <IconBadge name="sparkles" tone="solid" />
-          <Text style={styles.title} accessibilityRole="header">
+          <Text ref={titleRef} style={styles.title} accessibilityRole="header">
             {t('noWorker.title')}
           </Text>
           <Text style={styles.text}>{t('noWorker.text')}</Text>

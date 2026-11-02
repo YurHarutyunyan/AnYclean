@@ -15,7 +15,7 @@ export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
  * `cleaner_cancelled`: the assigned cleaner can't come, so the order is searching again, and `expired_unpaid` /
  * `expired_no_cleaner`: the server cancelled an unpaid card order, or one nobody took before its time, and
  * `not_left_yet`: the dispatcher took "on the way" back, the cleaner hasn't left, and
- * `no_worker_nearby`: nobody was found near the client, so a worker from the reserve is being asked (sent once per search), and
+ * `no_worker_nearby`: nobody was found near the client, so a cleaner from the reserve is being asked (sent once per search), and
  * `done` asks the client to check the result; `confirm_reminder` repeats it 12 h later, `dispute_resolved` tells her the
  * dispatcher answered her report.
  */
@@ -305,8 +305,8 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       body: (a) => `Order #${a.id} on ${a.date} ${a.time}. Please pay by card in the app.`,
     },
     no_worker_nearby: {
-      title: 'No worker found near you',
-      body: (a) => `Order #${a.id}: no worker found near you. We are sending you a worker from our reserve.`,
+      title: 'No cleaner found near you',
+      body: (a) => `Order #${a.id}: no cleaner found near you. We are sending you a cleaner from our reserve.`,
     },
     cleaner_cancelled: {
       title: 'Finding you another cleaner',

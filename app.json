@@ -20,7 +20,7 @@
       "versionCode": 1,
       "permissions": ["android.permission.CAMERA"],
       "adaptiveIcon": {
-        "backgroundColor": "#262A55",
+        "backgroundColor": "#2563EB",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -39,7 +39,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#262A55"
+          "backgroundColor": "#2563EB"
         }
       ],
       "expo-localization",
@@ -67,7 +67,7 @@
       [
         "expo-notifications",
         {
-          "color": "#262A55",
+          "color": "#2563EB",
           "defaultChannel": "orders"
         }
       ],

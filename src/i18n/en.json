@@ -58,8 +58,8 @@
     "nameHint": "This is your login. Pick a name nobody else has."
   },
   "noWorker": {
-    "title": "No worker found near you",
-    "text": "We could not find a free cleaner near you, so we will send you a worker from our reserve. You don't need to do anything: we will tell you as soon as she is on her way.",
+    "title": "No cleaner found near you",
+    "text": "We could not find a free cleaner near you, so we will send you a cleaner from our reserve. You don't need to do anything: we will tell you as soon as she is on her way.",
     "ok": "OK"
   },
   "intro": {
@@ -214,7 +214,7 @@
       "title": "Finding a cleaner…",
       "text": "We'll assign a cleaner shortly. You can leave this screen.",
       "manualText": "We couldn't find a cleaner automatically. An operator will call the phone number on your order to find you a match.",
-      "reserveText": "No worker found near you. We are sending you a worker from our reserve."
+      "reserveText": "No cleaner found near you. We are sending you a cleaner from our reserve."
     },
     "assigned": {
       "short": "Cleaner assigned",
@@ -845,7 +845,7 @@
   "tabs": {
     "index": "Home",
     "services": "Services",
-    "history": "History",
+    "history": "Orders",
     "profile": "Profile"
   },
   "services": {

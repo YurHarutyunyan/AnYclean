@@ -23,8 +23,6 @@ export function LanguageToggle() {
             accessibilityLanguage={lng}
             accessibilityState={{ selected: active }}
             onPress={() => void setLanguage(lng)}
-            // The pill is compact to fit tight headers; the slop brings the touch target to ~44pt.
-            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
             style={[styles.item, active && styles.itemActive]}
           >
             <Text style={[styles.text, active && styles.textActive]}>{LABELS[lng]}</Text>
@@ -36,9 +34,9 @@ export function LanguageToggle() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: 'row', backgroundColor: colors.primarySoft, borderRadius: radius.pill, padding: 3 },
-  item: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.pill, minWidth: 34, alignItems: 'center' },
+  wrap: { flexDirection: 'row', backgroundColor: colors.primarySoft, borderRadius: radius.pill, padding: 0 },
+  item: { paddingHorizontal: 8, minHeight: 44, minWidth: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   itemActive: { backgroundColor: colors.primary },
   text: { fontSize: font.sm, fontWeight: '600', color: colors.primaryDark },
-  textActive: { color: '#fff' },
+  textActive: { color: colors.onPrimary },
 });

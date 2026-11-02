@@ -1,5 +1,5 @@
-// Design tokens. The look: deep indigo ink on cool paper, with Yerevan's pink tuff stone
-// used in one place per screen (the hero). Headlines in an Armenian serif, UI in its sans sibling.
+// Design tokens. The look: clean blue on cool near-white paper, with dark slate text and a soft blue hero surface
+// used in one place per screen. Headlines in an Armenian serif, UI in its sans sibling.
 import type { OrderStatus } from '@shared/types';
 
 export const colors = {
@@ -8,17 +8,23 @@ export const colors = {
   /** Darker blue for text laid on `primarySoft` (the plain primary is under 4.5:1 there). */
   primaryDark: '#1D4ED8',
   primarySoft: '#DBEAFE',
-  /** Hero surfaces (the pink tuff of the old identity is now the soft blue). */
+  /** Hero surfaces: the soft blue behind a screen's one hero. */
+  heroSoft: '#DBEAFE',
+  heroSoftDeep: '#BFDBFE',
+  /** Old name of `heroSoft`, kept only for src/lib/mapHtml.ts (frozen); use `heroSoft`. */
   tuff: '#DBEAFE',
-  tuffDeep: '#BFDBFE',
   bg: '#F8FAFC',
   surface: '#FFFFFF',
   text: '#0F172A',
   textMuted: '#475569',
   border: '#E2E8F0',
-  danger: '#B93A2B',
-  dangerSoft: '#F7E3E0',
+  danger: '#DC2626',
+  dangerSoft: '#FEE2E2',
+  /** Darker red for text laid on `dangerSoft` (the plain red is about 4:1 there; this is over 5:1). */
+  dangerDark: '#B91C1C',
   disabled: '#CBD5E1',
+  /** Fill of a disabled button; dark `text` on it is about 6.6:1 (white on `disabled` was unreadable). */
+  disabledFill: '#94A3B8',
   onPrimary: '#FFFFFF',
   /** Clean, done, confirmed. */
   fresh: '#16A34A',
@@ -47,13 +53,13 @@ export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
 /**
  * Controls are tighter than the surfaces that hold them, so nesting reads clearly:
- * md for controls, lg for cards and sheets, xl for the one tuff hero per screen.
+ * md for controls, lg for cards and sheets, xl for the one soft-blue hero per screen.
  */
 export const radius = { sm: 8, md: 12, lg: 20, xl: 28, pill: 999 };
 
 // Type scale (a modest 1.2 ratio from 15).
 // xs is for captions inside controls (prices under a size, labels under an icon).
-export const font = { xs: 11, sm: 13, md: 15, lg: 18, xl: 22, xxl: 30, display: 36 };
+export const font = { xs: 12, sm: 13, md: 15, lg: 18, xl: 22, xxl: 30, display: 36 };
 
 /**
  * Font files per weight. Custom fonts can't be bolded with fontWeight on Android,

@@ -140,5 +140,5 @@ const styles = StyleSheet.create({
   label: { fontSize: font.md, fontWeight: '600', color: colors.text },
   sub: { fontSize: font.sm, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   stale: { padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.dangerSoft, ...continuous },
-  staleText: { fontSize: font.sm, lineHeight: 18, color: colors.danger },
+  staleText: { fontSize: font.sm, lineHeight: 18, color: colors.dangerDark },
 });

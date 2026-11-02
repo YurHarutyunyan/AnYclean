@@ -1,11 +1,11 @@
-// The bottom menu: Home, Services, History and Profile. Every other screen (order, map, cleaner...) is a stack screen
+// The bottom menu: Home, Services, Orders and Profile. Every other screen (order, map, cleaner...) is a stack screen
 // above these tabs (see the root layout), so the bar is hidden there.
 import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { colors, cyrillicFonts, fonts } from '@/theme';
+import { colors, cyrillicFonts, font, fonts } from '@/theme';
 
 export const TABS: { name: string; icon: IconName }[] = [
   { name: 'index', icon: 'home' },
@@ -23,7 +23,7 @@ export default function TabLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontFamily: ru ? cyrillicFonts[fonts.medium] : fonts.medium, fontSize: 11 },
+        tabBarLabelStyle: { fontFamily: ru ? cyrillicFonts[fonts.medium] : fonts.medium, fontSize: font.xs },
         headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,
         headerTintColor: colors.text,

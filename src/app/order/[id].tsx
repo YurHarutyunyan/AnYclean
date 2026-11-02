@@ -150,7 +150,7 @@ export default function OrderStatus() {
 
       {params.photos === 'failed' ? (
         <View style={styles.notice} accessibilityRole="alert">
-          <Icon name="info" size={18} color={colors.danger} />
+          <Icon name="info" size={18} color={colors.dangerDark} />
           <Text style={styles.noticeText}>{t('photos.uploadFailed')}</Text>
         </View>
       ) : null}
@@ -606,7 +606,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   hero: {
-    backgroundColor: colors.tuff,
+    backgroundColor: colors.heroSoft,
     borderRadius: radius.xl,
     padding: spacing.xl,
     gap: spacing.sm,
@@ -674,7 +674,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.dangerSoft,
     ...continuous,
   },
-  noticeText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.danger },
+  noticeText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.dangerDark },
   // The payment box is already tinted, so the error strip inside it sits on white.
   noticeOnTint: { backgroundColor: colors.surface },
   total: { fontSize: font.lg, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },

@@ -102,6 +102,11 @@ describe('services', () => {
     expect(screen.text()).toContain('services.cleaning.title');
     expect(screen.text()).toContain('included.dust');
     expect(screen.text()).toContain('included.trash');
+    // The price and the Order button sit above the lists, and the included list can be collapsed.
+    expect(screen.text().indexOf('services.order')).toBeLessThan(screen.text().indexOf('included.dust'));
+    await screen.pressText('order.included', 0);
+    expect(screen.text().split('included.dust').length).toBe(2); // only the General card still lists it
+    await screen.pressText('order.included', 0);
     expect(screen.text()).toContain('order.addons.windows');
     expect(screen.text()).not.toContain('order.addonInfo.windows.1');
     await screen.press('order.addonInfoLabel');
@@ -113,6 +118,9 @@ describe('services', () => {
   it('says what each service does not include', async () => {
     const screen = await render(<Services />);
     expect(screen.text()).toContain('notIncluded.title');
+    expect(screen.text()).not.toContain('notIncluded.cleaning.1');
+    await screen.pressText('notIncluded.title', 0);
+    await screen.pressText('notIncluded.title', 1);
     for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`notIncluded.cleaning.${n}`);
     for (let n = 1; n <= 5; n++) expect(screen.text()).toContain(`notIncluded.general.${n}`);
   });

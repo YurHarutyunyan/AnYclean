@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { colors, cyrillicFonts, font, fonts } from '@/theme';
+import { colors, cyrillicFonts, fonts } from '@/theme';
 
 export const TABS: { name: string; icon: IconName }[] = [
   { name: 'index', icon: 'home' },

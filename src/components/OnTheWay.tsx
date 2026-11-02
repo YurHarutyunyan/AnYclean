@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { CleanerOnTheWay, OrderDetail } from '@shared/types';
+import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { TrackMap } from '@/components/TrackMap';
 import { Card, IconBadge } from '@/components/ui';
-import { formatClock, formatDateTime } from '@/lib/orderFormat';
-import { colors, continuous, font, radius, spacing } from '@/theme';
+import { formatAge, formatClock, formatDateTime, OLD_POSITION_MINUTES } from '@/lib/orderFormat';
+import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
 /** Her phone has not reported a position for this long: she may be out of signal (or the app was closed). */
 export const STALE_AFTER_MINUTES = 5;
@@ -22,6 +23,7 @@ function roadEta(order: OrderDetail) {
 /**
  * What the client sees while the cleaner is on her way, always something:
  * - fresh position: the map with her dot, distance and minutes;
+ * - position older than 3 hours: no map and no old estimate, just when she was last seen and a way to call her;
  * - older position (her phone stopped reporting): the last known one, dimmed, with "last seen N min ago" and the last
  *   estimate marked as old;
  * - no position yet: a time-based estimate (from her home pin, else the booked time) and the address on the map.
@@ -41,6 +43,7 @@ function WithPosition({ order, way, lang }: { order: OrderDetail; way: CleanerOn
     return () => clearInterval(timer);
   }, []);
   const ago = Math.max(0, Math.round((now - new Date(way.updatedAt).getTime()) / 60_000));
+  if (ago > OLD_POSITION_MINUTES) return <NoRecentPosition order={order} ago={ago} />;
   const stale = way.stale === true || ago >= STALE_AFTER_MINUTES;
   const road = roadEta(order);
   const minutes = road ? road.minutes : way.etaMinutes;
@@ -58,7 +61,7 @@ function WithPosition({ order, way, lang }: { order: OrderDetail; way: CleanerOn
             {[
               km !== null ? t('tracking.distance', { km }) : null,
               stale
-                ? t('tracking.lastSeen', { count: ago })
+                ? t('tracking.lastSeen', { ago: formatAge(t, ago) })
                 : road
                   ? t('tracking.etaUpdatedAt', { time: road.at })
                   : ago < 1
@@ -79,6 +82,34 @@ function WithPosition({ order, way, lang }: { order: OrderDetail; way: CleanerOn
         <TrackMap home={order.location} cleaner={way.location} lang={lang} />
       </View>
       <Text style={styles.sub}>{t(stale ? 'tracking.staleNote' : road ? 'tracking.roadNote' : 'tracking.estimateNote')}</Text>
+    </Card>
+  );
+}
+
+/** Her last position is days (or hours) old: nothing on a map or an estimate is true any more, so say so and offer a call. */
+function NoRecentPosition({ order, ago }: { order: OrderDetail; ago: number }) {
+  const { t } = useTranslation();
+  const cleaner = order.cleaner;
+  return (
+    <Card style={styles.onTheWay}>
+      <View style={styles.row}>
+        <IconBadge name="car" tone="solid" />
+        <View style={styles.flex}>
+          <Text style={styles.label} accessibilityLiveRegion="polite">
+            {t('tracking.noRecent', { ago: formatAge(t, ago) })}
+          </Text>
+        </View>
+        {cleaner ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('status.call', { name: cleaner.name })}
+            onPress={() => Linking.openURL(`tel:${cleaner.phone}`)}
+            style={styles.callButton}
+          >
+            <Icon name="phone" size={20} color={colors.onPrimary} />
+          </Pressable>
+        ) : null}
+      </View>
     </Card>
   );
 }
@@ -134,6 +165,14 @@ function WithoutPosition({ order, lang }: { order: OrderDetail; lang: string }) 
 const styles = StyleSheet.create({
   onTheWay: { gap: spacing.md },
   trackMap: { height: 200, borderRadius: radius.md, overflow: 'hidden', ...continuous },
+  callButton: {
+    width: TOUCH_TARGET,
+    height: TOUCH_TARGET,
+    borderRadius: TOUCH_TARGET / 2,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dimmed: { opacity: 0.5 },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },

@@ -47,3 +47,19 @@ export function placeLabel(district: District | null, city: string | null, lang:
   const area = district ? (DISTRICT_NAMES[district][lang as 'en' | 'hy' | 'ru'] ?? DISTRICT_NAMES[district].en) : '';
   return [area, city && city !== area ? city : ''].filter(Boolean).join(' · ');
 }
+
+/** Her last position is older than this (3 hours): the map and the old estimate are no use, only calling her is. */
+export const OLD_POSITION_MINUTES = 180;
+
+/** How long ago in the biggest sensible unit: minutes up to 90 of them, then hours, then days above 24 hours. */
+export function ageParts(minutes: number): { unit: 'minutes' | 'hours' | 'days'; count: number } {
+  if (minutes > 24 * 60) return { unit: 'days', count: Math.round(minutes / (24 * 60)) };
+  if (minutes > 90) return { unit: 'hours', count: Math.round(minutes / 60) };
+  return { unit: 'minutes', count: minutes };
+}
+
+/** "6 min ago", "2 hours ago", "2 days ago" (translated, with plurals). */
+export function formatAge(t: TFunction, minutes: number): string {
+  const { unit, count } = ageParts(minutes);
+  return t(`tracking.ago.${unit}`, { count });
+}

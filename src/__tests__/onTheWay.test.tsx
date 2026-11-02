@@ -1,14 +1,18 @@
+import { Linking } from 'react-native';
+
 import { OnTheWay } from '@/components/OnTheWay';
 import { render } from '@/test/render';
 import type { OrderDetail } from '@shared/types';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, o?: { count?: number }) => (o?.count !== undefined ? `${key}:${o.count}` : key),
+    t: (key: string, o?: { count?: number; ago?: string }) =>
+      o?.ago !== undefined ? `${key}[${o.ago}]` : o?.count !== undefined ? `${key}:${o.count}` : key,
     i18n: { language: 'en' },
   }),
 }));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
+jest.spyOn(Linking, 'openURL').mockResolvedValue();
 const mockTrackMap = jest.fn((_props: unknown) => null);
 jest.mock('@/components/TrackMap', () => ({ TrackMap: (props: unknown) => mockTrackMap(props) }));
 
@@ -41,10 +45,29 @@ describe('client on-the-way view', () => {
   it('keeps the last position and the old estimate, labelled, once it is 5 minutes old', async () => {
     const screen = await render(<OnTheWay order={order(6)} />);
     expect(screen.text()).toContain('tracking.stale');
-    expect(screen.text()).toContain('tracking.lastSeen:6');
+    expect(screen.text()).toContain('tracking.lastSeen[tracking.ago.minutes:6]');
     expect(screen.text()).toContain('tracking.lastEta:9');
     expect(screen.text()).not.toContain('tracking.eta:9');
     expect(mockTrackMap).toHaveBeenCalledWith(expect.objectContaining({ cleaner: spot }));
+  });
+
+  it('shows the age in hours above 90 minutes and keeps the stale view up to 3 hours', async () => {
+    const screen = await render(<OnTheWay order={order(150)} />);
+    expect(screen.text()).toContain('tracking.lastSeen[tracking.ago.hours:3]');
+    expect(screen.text()).toContain('tracking.lastEta:9');
+    expect(mockTrackMap).toHaveBeenCalled();
+  });
+
+  it('past 3 hours hides the map and the old estimate and offers a call', async () => {
+    const o = order(2 * 24 * 60);
+    o.cleaner = { name: 'Ani', phone: '+37499000000' } as OrderDetail['cleaner'];
+    const screen = await render(<OnTheWay order={o} />);
+    expect(screen.text()).toContain('tracking.noRecent[tracking.ago.days:2]');
+    expect(screen.text()).not.toContain('tracking.lastEta');
+    expect(screen.text()).not.toContain('tracking.stale');
+    expect(mockTrackMap).not.toHaveBeenCalled();
+    await screen.press('status.call');
+    expect(Linking.openURL).toHaveBeenCalledWith('tel:+37499000000');
   });
 
   it('treats the server stale flag as stale even when the clock disagrees', async () => {

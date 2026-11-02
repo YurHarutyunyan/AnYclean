@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 
-import { formatClock, formatDateTime, formatElapsed, formatWhen, placeLabel, STATUS_ICONS } from '../orderFormat';
+import { ageParts, formatClock, formatDateTime, formatElapsed, formatWhen, placeLabel, STATUS_ICONS } from '../orderFormat';
 import { ORDER_STATUSES } from '@shared/types';
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -72,4 +72,15 @@ describe('placeLabel', () => {
 
 it('has an icon for every status', () => {
   for (const s of ORDER_STATUSES) expect(STATUS_ICONS[s]).toBeTruthy();
+});
+
+describe('ageParts', () => {
+  it('counts minutes up to 90, hours above that, days above 24 hours', () => {
+    expect(ageParts(6)).toEqual({ unit: 'minutes', count: 6 });
+    expect(ageParts(90)).toEqual({ unit: 'minutes', count: 90 });
+    expect(ageParts(91)).toEqual({ unit: 'hours', count: 2 });
+    expect(ageParts(24 * 60)).toEqual({ unit: 'hours', count: 24 });
+    expect(ageParts(24 * 60 + 1)).toEqual({ unit: 'days', count: 1 });
+    expect(ageParts(7426)).toEqual({ unit: 'days', count: 5 });
+  });
 });

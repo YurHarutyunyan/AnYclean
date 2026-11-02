@@ -1,4 +1,4 @@
-// Masis and Sis, as seen from Yerevan. Sits along the bottom edge of the tuff hero.
+// Masis and Sis, as seen from Yerevan. Sits along the bottom edge of the hero.
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -12,14 +12,14 @@ export function Ararat({ height = 96 }: { height?: number }) {
         {/* Far ridge */}
         <Path
           d="M0 110 L0 92 C70 84 120 88 190 80 C260 72 330 86 400 78 L400 110 Z"
-          fill={colors.tuffDeep}
+          fill={colors.heroSoftDeep}
           opacity={0.45}
         />
         {/* Masis (left) and Sis (right) */}
         <Path
           d="M0 110 C40 104 90 70 128 40 C138 32 146 24 152 20 C160 25 170 33 182 44 C204 62 222 76 244 84
            C256 76 268 64 280 56 C286 52 290 50 294 49 C306 58 330 76 360 92 C376 100 390 106 400 108 L400 110 Z"
-          fill={colors.tuffDeep}
+          fill={colors.heroSoftDeep}
         />
         {/* Snow caps */}
         <Path

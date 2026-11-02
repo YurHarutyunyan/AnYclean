@@ -141,7 +141,7 @@ type NoticeProps = {
 /** A one-line strip for errors next to a button, or over content that stays on screen. */
 export function Notice({ text, tone = 'danger', icon, action, style }: NoticeProps) {
   const danger = tone === 'danger';
-  const fg = danger ? colors.danger : colors.primaryDark;
+  const fg = danger ? colors.dangerDark : colors.primaryDark;
   return (
     <View
       style={[styles.notice, !danger && styles.noticeQuiet, style]}

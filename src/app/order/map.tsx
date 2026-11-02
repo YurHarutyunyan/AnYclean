@@ -144,7 +144,7 @@ export default function MapScreen() {
         {[notice, inArmenia ? null : t('map.outside')].map((text) =>
           text ? (
             <View key={text} style={styles.notice} accessibilityRole="alert">
-              <Icon name="info" size={18} color={colors.danger} />
+              <Icon name="info" size={18} color={colors.dangerDark} />
               <Text style={styles.noticeText}>{text}</Text>
             </View>
           ) : null,
@@ -183,6 +183,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.dangerSoft,
     ...continuous,
   },
-  noticeText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.danger },
+  noticeText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.dangerDark },
   buttons: { flexDirection: 'row', gap: spacing.sm },
 });

@@ -9,7 +9,7 @@ import { colors } from '@/theme';
 const PIN =
   `<svg width="32" height="42" viewBox="0 0 40 52" xmlns="http://www.w3.org/2000/svg">` +
   `<path d="M20 51C20 51 38 31.5 38 19A18 18 0 0 0 2 19C2 31.5 20 51 20 51Z" fill="${colors.primary}"/>` +
-  `<circle cx="20" cy="19" r="7" fill="${colors.tuff}"/></svg>`;
+  `<circle cx="20" cy="19" r="7" fill="${colors.heroSoft}"/></svg>`;
 const DOT =
   `<div style="width:18px;height:18px;border-radius:50%;background:${colors.fresh};border:3px solid #fff;` +
   `box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`;

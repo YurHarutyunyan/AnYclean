@@ -433,7 +433,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   deleteArea: { gap: spacing.xs, marginTop: spacing.md },
   deleteLink: { minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  deleteText: { color: colors.danger, fontSize: font.md, fontWeight: '600' },
+  deleteText: { color: colors.dangerDark, fontSize: font.md, fontWeight: '600' },
   // The confirmation card is already tinted red, so the error strip inside it sits on white.
   noticeOnTint: { backgroundColor: colors.surface },
   confirm: { gap: spacing.md, borderColor: colors.danger, backgroundColor: colors.dangerSoft, marginTop: spacing.md },

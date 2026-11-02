@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
   primaryPressed: { backgroundColor: colors.primaryDark },
   primaryDisabled: { backgroundColor: colors.disabled },
   secondary: { backgroundColor: colors.primarySoft },
-  secondaryDisabled: { opacity: 0.5 },
+  secondaryDisabled: { opacity: 0.7 },
   pressed: { opacity: 0.8 },
   // Long Russian and Armenian labels wrap onto a second line instead of being cut.
   label: { fontSize: 16, fontWeight: '600', textAlign: 'center', flexShrink: 1 },

@@ -517,6 +517,7 @@
   },
   "cleaner": {
     "title": "Work as a cleaner",
+    "workTitle": "My work",
     "applyTitle": "Clean with Maven",
     "applyText": "Tell us where you can work. We'll call you to get to know you. Then add the days and hours you're free; once approved, you get jobs in those times.",
     "about": "About you (optional)",

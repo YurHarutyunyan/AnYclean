@@ -54,7 +54,7 @@ export default function CleanerScreen() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Stack.Screen options={{ title: t('cleaner.title') }} />
+      <Stack.Screen options={{ title: t(cleaner?.status === 'approved' ? 'cleaner.workTitle' : 'cleaner.title') }} />
       {cleaner === undefined ? (
         loadError ? (
           <ErrorState error={loadError} onRetry={load} />

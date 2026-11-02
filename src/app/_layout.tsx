@@ -42,7 +42,7 @@ initErrorTracking();
 // this hands the result to the opener and closes the popup. Otherwise it does nothing.
 if (Platform.OS === 'web') WebBrowser.maybeCompleteAuthSession();
 
-// Keep the ink splash up until the first real screen can draw, then fade it out,
+// Keep the blue splash up until the first real screen can draw, then fade it out,
 // so the launch doesn't flash a blank loading screen in between.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 const SPLASH_MAX_MS = 5_000;

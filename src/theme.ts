@@ -19,6 +19,8 @@ export const colors = {
   danger: '#B93A2B',
   dangerSoft: '#F7E3E0',
   disabled: '#CBD5E1',
+  /** Fill of a disabled button; dark `text` on it is about 6.6:1 (white on `disabled` was unreadable). */
+  disabledFill: '#94A3B8',
   onPrimary: '#FFFFFF',
   /** Clean, done, confirmed. */
   fresh: '#16A34A',

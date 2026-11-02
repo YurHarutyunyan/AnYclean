@@ -5,17 +5,15 @@ import { Text } from '@/components/Text';
 import { LANGUAGES, setLanguage } from '@/i18n';
 import { colors, font, radius, spacing } from '@/theme';
 
-// The web header has no right margin of its own (native headers add theirs): headers pass this as the right container.
-export const HEADER_RIGHT_STYLE = { paddingRight: Platform.OS === 'web' ? spacing.lg : 0 };
-
 const LABELS = { hy: 'ՀԱՅ', ru: 'RU', en: 'EN' } as const;
 // Each language's own name, so a screen reader announces it in a form its speaker recognizes.
 const NAMES = { hy: 'Հայերեն', ru: 'Русский', en: 'English' } as const;
 
-export function LanguageToggle() {
+// `inHeader`: the web navigation header has no right margin of its own (native headers add theirs), so keep the page margin.
+export function LanguageToggle({ inHeader = false }: { inHeader?: boolean }) {
   const { i18n } = useTranslation();
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, inHeader && Platform.OS === 'web' && styles.headerInset]}>
       {LANGUAGES.map((lng) => {
         const active = i18n.language === lng;
         return (
@@ -45,6 +43,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     padding: 2,
   },
+  headerInset: { marginRight: spacing.lg },
   item: { paddingHorizontal: 6, paddingVertical: 4, borderRadius: radius.pill, minWidth: 30, alignItems: 'center' },
   itemActive: { backgroundColor: colors.primary },
   text: { fontSize: font.sm, fontWeight: '600', color: colors.primaryDark },

@@ -185,6 +185,8 @@ function Withdraw({ data, onChange }: { data: Balance; onChange: (b: Balance) =>
               setError(null);
               setConfirming(true);
             }}
+            // Unavailable: the quiet look, so it is not mistaken for the main "Save account" button above it.
+            variant={block !== null ? 'secondary' : 'primary'}
             disabled={block !== null}
           />
           {block ? (

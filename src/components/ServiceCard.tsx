@@ -1,7 +1,7 @@
 // A service as a card. `summary` (Home): a few lines on what we offer. `full` (Services): what is included and the
 // add-ons with what they cover.
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -28,33 +28,37 @@ export function ServiceCard({ service, variant }: { service: Service; variant: '
         </Text>
       </View>
 
+      {full ? <Footer service={service} /> : null}
+
       {full ? (
         <>
-          <Text style={styles.heading}>{t('order.included')}</Text>
-          {service.included.map((key) => (
-            <View key={key} style={styles.line}>
-              <Icon name={key} size={18} color={colors.primary} />
-              <Text style={styles.lineText}>{t(`included.${key}`)}</Text>
-            </View>
-          ))}
-          {service.deep ? (
-            <>
-              <Text style={styles.heading}>{t('services.general.plus')}</Text>
-              {ADDON_INFO.deep.map((n) => (
-                <View key={n} style={styles.line}>
-                  <Icon name="check" size={18} color={colors.primary} />
-                  <Text style={styles.lineText}>{t(`order.addonInfo.deep.${n}`)}</Text>
-                </View>
-              ))}
-            </>
-          ) : null}
-          <Text style={styles.heading}>{t('notIncluded.title')}</Text>
-          {NOT_INCLUDED[service.deep ? 'general' : 'cleaning'].map((n) => (
-            <View key={n} style={styles.line}>
-              <Icon name="close" size={18} color={colors.textMuted} />
-              <Text style={styles.lineText}>{t(`notIncluded.${service.deep ? 'general' : 'cleaning'}.${n}`)}</Text>
-            </View>
-          ))}
+          <Collapsible title={t('order.included')} initiallyOpen>
+            {service.included.map((key) => (
+              <View key={key} style={styles.line}>
+                <Icon name="check" size={18} color={colors.primary} />
+                <Text style={styles.lineText}>{t(`included.${key}`)}</Text>
+              </View>
+            ))}
+            {service.deep ? (
+              <>
+                <Text style={styles.heading}>{t('services.general.plus')}</Text>
+                {ADDON_INFO.deep.map((n) => (
+                  <View key={n} style={styles.line}>
+                    <Icon name="check" size={18} color={colors.primary} />
+                    <Text style={styles.lineText}>{t(`order.addonInfo.deep.${n}`)}</Text>
+                  </View>
+                ))}
+              </>
+            ) : null}
+          </Collapsible>
+          <Collapsible title={t('notIncluded.title')}>
+            {NOT_INCLUDED[service.deep ? 'general' : 'cleaning'].map((n) => (
+              <View key={n} style={styles.line}>
+                <Icon name="close" size={18} color={colors.textMuted} />
+                <Text style={styles.lineText}>{t(`notIncluded.${service.deep ? 'general' : 'cleaning'}.${n}`)}</Text>
+              </View>
+            ))}
+          </Collapsible>
           {service.addons.map((id) => (
             <View key={id} style={styles.addon}>
               <Pressable
@@ -87,11 +91,38 @@ export function ServiceCard({ service, variant }: { service: Service; variant: '
         ))
       )}
 
-      <View style={styles.footer}>
-        <Text style={styles.price}>{t('home.fromPrice', { price: formatAMD(service.fromPrice) })}</Text>
-        <Button label={t('services.order')} onPress={() => router.push(service.href)} />
-      </View>
+      {full ? null : <Footer service={service} />}
     </Card>
+  );
+}
+
+// "from <price>" and the Order button; on the full card they sit right under the title.
+function Footer({ service }: { service: Service }) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.footer}>
+      <Text style={styles.price}>{t('home.fromPrice', { price: formatAMD(service.fromPrice) })}</Text>
+      <Button label={t('services.order')} onPress={() => router.push(service.href)} />
+    </View>
+  );
+}
+
+// A titled section of the card that expands and collapses.
+function Collapsible({ title, initiallyOpen = false, children }: { title: string; initiallyOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <View style={styles.section}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((v) => !v)}
+        style={({ pressed }) => [styles.line, pressed && styles.pressed]}
+      >
+        <Text style={[styles.heading, styles.flex]}>{title}</Text>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} color={colors.textMuted} />
+      </Pressable>
+      {open ? children : null}
+    </View>
   );
 }
 
@@ -102,6 +133,8 @@ const styles = StyleSheet.create({
   heading: { fontSize: font.sm, fontWeight: '600', color: colors.textMuted },
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   lineText: { flex: 1, fontSize: font.md, lineHeight: 21, color: colors.text },
+  section: { gap: spacing.sm },
+  flex: { flex: 1 },
   addon: { gap: spacing.xs },
   addonName: { fontWeight: '600' },
   info: { fontSize: font.sm, lineHeight: 19, color: colors.textMuted, paddingLeft: spacing.xl },
@@ -111,7 +144,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginTop: spacing.sm,
   },
   price: { fontSize: font.md, fontWeight: '600', color: colors.text, fontVariant: ['tabular-nums'] },
 });

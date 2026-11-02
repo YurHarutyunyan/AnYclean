@@ -90,6 +90,7 @@ describe('history', () => {
   it('asks a guest to sign in instead of loading orders', async () => {
     const screen = await render(<History />);
     expect(screen.text()).toContain('guest.historyTitle');
+    expect(screen.text()).toContain('guest.historyNote');
     expect(api.listOrdersPage).not.toHaveBeenCalled();
     await screen.press('guest.action');
     expect(router.push).toHaveBeenCalledWith('/login');

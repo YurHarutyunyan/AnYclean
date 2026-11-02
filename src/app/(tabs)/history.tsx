@@ -22,7 +22,7 @@ export default function History() {
   if (user) return <OrderList />;
   return (
     <View style={styles.content}>
-      <GuestCard title={t('guest.historyTitle')} hint={t('guest.historyHint')} />
+      <GuestCard icon="receipt" title={t('guest.historyTitle')} hint={t('guest.historyHint')} note={t('guest.historyNote')} />
     </View>
   );
 }

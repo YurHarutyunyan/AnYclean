@@ -152,7 +152,7 @@ export default function RootLayout() {
                 fontSize: 17,
               },
               headerBackButtonDisplayMode: 'minimal',
-              headerRight: () => <LanguageToggle />,
+              headerRight: () => <LanguageToggle inHeader />,
               contentStyle: { backgroundColor: colors.bg },
             }}
           >

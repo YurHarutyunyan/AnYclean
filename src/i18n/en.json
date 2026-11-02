@@ -154,6 +154,7 @@
     "weekendShort": "weekend +10%",
     "titleAgain": "Book again",
     "noSlotsDay": "No free times this day. Pick another day.",
+    "addNote": "Add a note for the cleaner",
     "notesTitle": "Comments",
     "notesHint": "Entrance code, pets, anything that needs attention.",
     "titleGeneral": "General cleaning",
@@ -516,6 +517,7 @@
   },
   "cleaner": {
     "title": "Work as a cleaner",
+    "workTitle": "My work",
     "applyTitle": "Clean with Maven",
     "applyText": "Tell us where you can work. We'll call you to get to know you. Then add the days and hours you're free; once approved, you get jobs in those times.",
     "about": "About you (optional)",
@@ -766,8 +768,16 @@
     "staleNote": "The last known position is shown; the arrival time is not updated.",
     "lastEta_one": "Last estimate: about {{count}} min away",
     "lastEta_other": "Last estimate: about {{count}} min away",
-    "lastSeen_one": "last seen {{count}} min ago",
-    "lastSeen_other": "last seen {{count}} min ago",
+    "lastSeen": "last seen {{ago}}",
+    "noRecent": "We have no recent location from her phone (last seen {{ago}}). You can call her.",
+    "ago": {
+      "minutes_one": "{{count}} min ago",
+      "minutes_other": "{{count}} min ago",
+      "hours_one": "{{count}} hour ago",
+      "hours_other": "{{count}} hours ago",
+      "days_one": "{{count}} day ago",
+      "days_other": "{{count}} days ago"
+    },
     "estimatedHome_one": "About {{count}} min, estimated from her usual starting point",
     "estimatedHome_other": "About {{count}} min, estimated from her usual starting point",
     "estimatedHomeNote": "Her phone is not sharing its location yet, so this is a guess from the distance. The map shows roughly where she starts.",
@@ -879,7 +889,9 @@
     "hint": "Register or sign in to book, track your orders and more.",
     "action": "Register / Sign in",
     "historyTitle": "Sign in to see your orders",
-    "historyHint": "Your orders will appear here after you sign in."
+    "historyHint": "Your orders will appear here after you sign in.",
+    "historyNote": "Your active and past orders will be here.",
+    "profileNote": "Save your details and a payment card for faster booking."
   },
   "earnings": {
     "title": "Earnings",

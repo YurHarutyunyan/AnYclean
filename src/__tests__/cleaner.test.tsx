@@ -8,12 +8,18 @@ import { dayStartMs } from '@shared/booking';
 import { YEREVAN_DISTRICTS } from '@shared/districts';
 import type { CleanerSelf } from '@shared/types';
 
+const mockTitles: string[] = [];
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({ options }: { options: { title: string } }) => {
+      mockTitles.push(options.title);
+      return null;
+    },
+  },
   useFocusEffect: (effect: () => void) => {
     // The screen is always in focus in a test: run the effect once per callback, like the real hook.
     return jest.requireActual('react').useEffect(effect, [effect]);
@@ -144,6 +150,16 @@ describe('cleaner screen: working', () => {
     const screen = await render(<CleanerScreen />);
     expect(screen.text()).toContain('cleaner.pendingTitle');
     expect(screen.has('cleaner.readyForDuty')).toBe(false);
+  });
+
+  it('titles the screen "My work" once she is approved, and keeps the apply title for applicants', async () => {
+    mockTitles.length = 0;
+    await render(<CleanerScreen />);
+    expect(mockTitles.at(-1)).toBe('cleaner.workTitle');
+    mocked.cleaner.mockResolvedValue({ cleaner: cleaner({ status: 'pending' }) });
+    mockTitles.length = 0;
+    await render(<CleanerScreen />);
+    expect(mockTitles.at(-1)).toBe('cleaner.title');
   });
 
   it('goes on duty', async () => {

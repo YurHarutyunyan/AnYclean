@@ -4,18 +4,22 @@ import { StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/Button';
+import { type IconName } from '@/components/Icon';
 import { Text } from '@/components/Text';
-import { Card } from '@/components/ui';
+import { Card, IconBadge } from '@/components/ui';
 import { colors, font, spacing } from '@/theme';
 
-export function GuestCard({ title, hint }: { title?: string; hint?: string }) {
+// `icon` and `note` (one more helpful line) are for the empty-state screens (Orders, Profile).
+export function GuestCard({ title, hint, icon, note }: { title?: string; hint?: string; icon?: IconName; note?: string }) {
   const { t } = useTranslation();
   return (
     <Card style={styles.card}>
+      {icon ? <IconBadge name={icon} /> : null}
       <Text style={styles.title} accessibilityRole="header">
         {title ?? t('guest.title')}
       </Text>
       <Text style={styles.hint}>{hint ?? t('guest.hint')}</Text>
+      {note ? <Text style={styles.hint}>{note}</Text> : null}
       <Button label={t('guest.action')} icon="person" variant="secondary" onPress={() => router.push('/login')} />
     </Card>
   );

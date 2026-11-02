@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { SERVICES } from '@/lib/services';
 import { render } from '@/test/render';
 
+let mockTabsOptions: { tabBarStyle?: { height: number; paddingBottom: number }; tabBarLabelStyle?: { fontSize: number; lineHeight: number } } = {};
 const mockScreens: { name: string; options: Record<string, unknown> }[] = [];
 
 jest.mock('@/lib/introStorage', () => ({ loadIntroSeen: jest.fn().mockResolvedValue(true), saveIntroSeen: jest.fn() }));
@@ -15,7 +16,10 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 jest.mock('expo-router', () => {
-  const Tabs = ({ children }: { children: React.ReactNode }) => children;
+  const Tabs = ({ children, screenOptions }: { children: React.ReactNode; screenOptions: typeof mockTabsOptions }) => {
+    mockTabsOptions = screenOptions;
+    return children;
+  };
   Tabs.Screen = function Screen(props: { name: string; options: Record<string, unknown> }) {
     mockScreens.push(props);
     return null;
@@ -28,6 +32,7 @@ jest.mock('expo-router', () => {
 });
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
+  useSafeAreaInsets: () => ({ top: 0, bottom: 20, left: 0, right: 0 }),
 }));
 jest.mock('@/store/authStore', () => ({
   useAuth: (select: (s: { user: { name: string } }) => unknown) => select({ user: { name: 'Ani' } }),
@@ -61,6 +66,17 @@ describe('tab layout', () => {
   });
 });
 
+describe('tab bar size', () => {
+  it('fits the 12pt label line and adds the bottom safe-area inset to the height and padding', async () => {
+    await render(<TabLayout />);
+    const { tabBarStyle, tabBarLabelStyle } = mockTabsOptions;
+    expect(tabBarLabelStyle?.fontSize).toBe(12);
+    expect(tabBarLabelStyle?.lineHeight).toBeGreaterThanOrEqual(16);
+    expect(tabBarStyle?.height).toBe(60 + 20);
+    expect(tabBarStyle?.paddingBottom).toBeGreaterThanOrEqual(20);
+  });
+});
+
 describe('home', () => {
   it('shows the greeting and only the Order a cleaning button, which opens the order form', async () => {
     const screen = await render(<Home />);
@@ -87,6 +103,11 @@ describe('services', () => {
     expect(screen.text()).toContain('included.dust');
     expect(screen.text()).toContain('included.trash');
     expect(screen.text()).toContain('included.fridge');
+    // The price and the Order button sit above the lists, and the included list can be collapsed.
+    expect(screen.text().indexOf('services.order')).toBeLessThan(screen.text().indexOf('included.dust'));
+    await screen.pressText('order.included', 0);
+    expect(screen.text().split('included.dust').length).toBe(2); // only the General card still lists it
+    await screen.pressText('order.included', 0);
     expect(screen.text()).toContain('order.addons.windows');
     expect(screen.text()).not.toContain('order.addonInfo.windows.1');
     await screen.press('order.addonInfoLabel');
@@ -98,6 +119,9 @@ describe('services', () => {
   it('says what each service does not include', async () => {
     const screen = await render(<Services />);
     expect(screen.text()).toContain('notIncluded.title');
+    expect(screen.text()).not.toContain('notIncluded.cleaning.1');
+    await screen.pressText('notIncluded.title', 0);
+    await screen.pressText('notIncluded.title', 1);
     for (let n = 1; n <= 6; n++) expect(screen.text()).toContain(`notIncluded.cleaning.${n}`);
     for (let n = 1; n <= 5; n++) expect(screen.text()).toContain(`notIncluded.general.${n}`);
   });

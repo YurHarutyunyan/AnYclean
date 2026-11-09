@@ -22,6 +22,7 @@ import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
 import { PreferredCleaner } from '@/components/PreferredCleaner';
 import { SlotPicker } from '@/components/SlotPicker';
+import { TrackMap } from '@/components/TrackMap';
 import { Card, Chip, Field, IconBadge, Section } from '@/components/ui';
 import { INCLUDED_SERVICES } from '@/data/catalog';
 import { api, ApiError } from '@/lib/api';
@@ -461,6 +462,25 @@ export default function NewOrder() {
       </Section>
 
       <Section title={t('order.address')} hint={t('map.formHint')}>
+        {place?.location ? (
+          // The picked spot, so the client sees where the pin is without opening the map; tap to move it.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('map.change')}
+            onPress={() => router.push('/order/map')}
+            style={({ pressed }) => [styles.mapPreview, pressed && styles.pressed]}
+          >
+            <View style={styles.flex} pointerEvents="none">
+              {/* Keyed by the spot: the map page is built once, so a new pin needs a new page. */}
+              <TrackMap
+                key={`${place.location.lat},${place.location.lng}`}
+                home={place.location}
+                cleaner={null}
+                lang={i18n.language}
+              />
+            </View>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityHint={place ? t('map.change') : undefined}
@@ -623,6 +643,15 @@ const useStyles = makeStyles((colors) => ({
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: colors.primary,
+    backgroundColor: colors.surface,
+    ...continuous,
+  },
+  mapPreview: {
+    height: 160,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
     backgroundColor: colors.surface,
     ...continuous,
   },

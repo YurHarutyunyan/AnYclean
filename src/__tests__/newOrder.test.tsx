@@ -29,6 +29,8 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
+const mockTrackMap = jest.fn((_props: unknown) => null);
+jest.mock('@/components/TrackMap', () => ({ TrackMap: (props: unknown) => mockTrackMap(props) }));
 jest.mock('@/lib/haptics', () => ({ selectionFeedback: jest.fn(), successFeedback: jest.fn() }));
 jest.mock('@/lib/push', () => ({ enablePush: jest.fn() }));
 
@@ -227,6 +229,17 @@ describe('new order: booking', () => {
       district: 'kentron',
       city: 'Yerevan',
     });
+  });
+
+  it('shows the picked spot on a small map, which opens the map again when tapped', async () => {
+    const screen = await render(<NewOrder />);
+    expect(mockTrackMap).not.toHaveBeenCalled();
+    await act(async () => {
+      usePickedPlace.getState().set({ location: spot, address: 'Tumanyan 5', district: 'kentron', city: 'Yerevan' });
+    });
+    expect(mockTrackMap).toHaveBeenLastCalledWith(expect.objectContaining({ home: spot, cleaner: null }));
+    await screen.press('map.change');
+    expect(router.push).toHaveBeenLastCalledWith('/order/map');
   });
 
   it('opens the map for the pin and for "use my current location"', async () => {

@@ -25,6 +25,7 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
+jest.mock('@/components/TrackMap', () => ({ TrackMap: () => null }));
 jest.mock('@/components/PhotoStrip', () => ({ PhotoStrip: () => null }));
 jest.mock('@/components/SlotPicker', () => ({ SlotPicker: () => null }));
 jest.mock('@/lib/haptics', () => ({ selectionFeedback: jest.fn(), successFeedback: jest.fn() }));

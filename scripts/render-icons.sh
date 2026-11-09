@@ -1,31 +1,11 @@
 #!/usr/bin/env bash
 # Makes the app icon, favicon and Android adaptive layers from the cleaner illustration
-# (assets/source/cleaner-illustration.png: her face, raised hand and the window, cropped square), and renders the
-# splash from assets/source/splash-icon.svg with headless Google Chrome. Python Pillow does the cropping and fix-ups.
+# (assets/source/cleaner-illustration.png: her face, raised hand and the window, cropped square), and the splash
+# picture (the same square with rounded corners). Python Pillow does the cropping; no browser needed.
 # Usage: bash scripts/render-icons.sh   (from the project root)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-CHROME="${CHROME:-google-chrome}"
-SRC=assets/source
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
-
-# render <svg> <out.png> <size>: draws the SVG scaled to size x size on a transparent page.
-render() {
-  local svg="$1" out="$2" size="$3"
-  cat > "$TMP/page.html" <<EOF
-<!doctype html><html><head><style>
-html,body{margin:0;padding:0;background:transparent;overflow:hidden}
-img{display:block;width:${size}px;height:${size}px}
-</style></head><body><img src="file://$PWD/$svg"></body></html>
-EOF
-  "$CHROME" --headless --disable-gpu --no-sandbox --hide-scrollbars --allow-file-access-from-files \
-    --default-background-color=00000000 --force-device-scale-factor=1 \
-    --window-size="$size,$size" --screenshot="$out" "file://$TMP/page.html" >/dev/null 2>&1
-}
-
-render "$SRC/splash-icon.svg" assets/splash-icon.png 1024
 
 python3 - <<'EOF'
 from PIL import Image, ImageDraw
@@ -46,7 +26,12 @@ layer = Image.new('RGB', (full, full), DARK)
 layer.paste(src, (full // 2 - (LEFT + SIDE // 2), full // 2 - (TOP + SIDE // 2)))
 layer.resize((1024, 1024), Image.LANCZOS).save('assets/android-icon-foreground.png', optimize=True)
 Image.new('RGB', (1024, 1024), DARK).save('assets/android-icon-background.png', optimize=True)
-Image.open('assets/splash-icon.png').convert('RGBA').save('assets/splash-icon.png', optimize=True)
+# Splash: the icon square with rounded corners, transparent outside, on the splash colour from app.json.
+corners = Image.new('L', (1024, 1024), 0)
+ImageDraw.Draw(corners).rounded_rectangle([0, 0, 1023, 1023], 225, fill=255)
+splash_art = square.resize((1024, 1024), Image.LANCZOS).convert('RGBA')
+splash_art.putalpha(corners)
+splash_art.save('assets/splash-icon.png', optimize=True)
 
 paper = (245, 246, 249)
 big = Image.open('assets/icon.png')

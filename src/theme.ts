@@ -35,6 +35,12 @@ export const colors = {
   amber: '#9A5B05',
   amberSoft: '#F8EAD2',
   star: '#E2A23B',
+  /** Home background: deep green with two shapes in `forestShape` (components/ForestBackground.tsx). */
+  forest: '#063D2C',
+  forestShape: '#0B4D38',
+  /** Bright green of the order button on `forest`; text on it is `onMint` (about 9:1). */
+  mint: '#3DDC97',
+  onMint: '#04261B',
   /** Dark veil behind small controls laid over photos. */
   scrim: 'rgba(15, 23, 42, 0.62)',
 };

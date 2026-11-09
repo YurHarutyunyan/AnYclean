@@ -66,9 +66,29 @@
     "title": "Welcome to Maven",
     "lead": "Maven finds a trusted cleaner near you for your home, in a few taps.",
     "verified": "Every cleaner is verified: we check her selfie and ID before she works with us.",
-    "price": "The price is fixed and shown before you book. No surprises.",
-    "pay": "Pay cash after the cleaning, or by card.",
-    "close": "Got it"
+    "close": "Got it",
+    "next": "Next",
+    "skip": "Skip",
+    "stepOf": "Step {{n}} of {{total}}",
+    "page": "Page {{n}} of {{total}}",
+    "steps": {
+      "size": {
+        "title": "Pick your apartment size",
+        "body": "The price is fixed and shown right away. No surprises."
+      },
+      "when": {
+        "title": "Choose when and where",
+        "body": "As soon as possible or at a time that suits you, at your address."
+      },
+      "cleaner": {
+        "title": "We send a verified cleaner",
+        "body": "You see when she's on the way and when she'll arrive."
+      },
+      "pay": {
+        "title": "Pay after the cleaning",
+        "body": "Cash to the cleaner, or by card."
+      }
+    }
   },
   "home": {
     "hello": "Hello",
@@ -98,17 +118,17 @@
     "size": "Apartment",
     "sizeHint": "Number of rooms: the price depends on it",
     "sizes": {
-      "studio": "Studio",
       "1": "1",
       "2": "2",
       "3": "3",
+      "studio": "Studio",
       "4plus": "4+"
     },
     "sizesLong": {
-      "studio": "Studio",
       "1": "1 room",
       "2": "2 rooms",
       "3": "3 rooms",
+      "studio": "Studio",
       "4plus": "4+ rooms"
     },
     "addons": {
@@ -697,10 +717,10 @@
       "cancelled": "Cancelled"
     },
     "size": {
-      "studio": "Studio",
       "1": "1 room",
       "2": "2 rooms",
       "3": "3 rooms",
+      "studio": "Studio",
       "4plus": "4+ rooms"
     },
     "collectCash": "Collect {{amount}} in cash at the end",

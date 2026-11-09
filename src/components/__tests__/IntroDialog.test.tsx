@@ -19,12 +19,25 @@ beforeEach(() => {
 });
 
 describe('IntroDialog', () => {
-  it('describes the app, verified cleaners and the fixed price the first time', async () => {
+  it('shows the welcome page and a page for each order step the first time', async () => {
     seen.mockResolvedValue(false);
     const screen = await render(<IntroDialog />);
     await flush();
     const text = screen.text();
-    for (const key of ['intro.title', 'intro.lead', 'intro.verified', 'intro.price', 'intro.pay']) expect(text).toContain(key);
+    for (const key of ['intro.title', 'intro.lead', 'intro.verified']) expect(text).toContain(key);
+    for (const step of ['size', 'when', 'cleaner', 'pay']) {
+      expect(text).toContain(`intro.steps.${step}.title`);
+      expect(text).toContain(`intro.steps.${step}.body`);
+    }
+  });
+
+  it('closes on "Skip" from the first page and remembers it', async () => {
+    seen.mockResolvedValue(false);
+    const screen = await render(<IntroDialog />);
+    await flush();
+    await screen.press('intro.skip');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(screen.text()).not.toContain('intro.title');
   });
 
   it('stays closed once it was seen', async () => {
@@ -38,6 +51,7 @@ describe('IntroDialog', () => {
     seen.mockResolvedValue(false);
     const screen = await render(<IntroDialog />);
     await flush();
+    for (let i = 0; i < 4; i++) await screen.press('intro.next');
     await screen.press('intro.close');
     expect(save).toHaveBeenCalledTimes(1);
     expect(screen.text()).not.toContain('intro.title');
@@ -47,6 +61,8 @@ describe('IntroDialog', () => {
     seen.mockResolvedValue(false);
     const screen = await render(<IntroDialog />);
     await flush();
+    for (let i = 0; i < 4; i++) await screen.press('intro.next');
+    expect(screen.text()).not.toContain('intro.next');
     await screen.press('home.cta');
     expect(save).toHaveBeenCalledTimes(1);
     expect(router.push).toHaveBeenCalledWith('/order/new');

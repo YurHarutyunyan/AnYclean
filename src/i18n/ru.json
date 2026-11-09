@@ -113,7 +113,7 @@
   "order": {
     "title": "Новый заказ",
     "address": "Адрес",
-    "addressPlaceholder": "Город, улица, дом, квартира",
+    "addressPlaceholder": "Например, Абовяна 12",
     "when": "Когда",
     "asap": "Как можно скорее",
     "schedule": "Выбрать время",

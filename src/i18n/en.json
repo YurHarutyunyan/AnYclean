@@ -109,7 +109,7 @@
   "order": {
     "title": "New order",
     "address": "Address",
-    "addressPlaceholder": "City, street, building, apartment",
+    "addressPlaceholder": "e.g. Abovyan 12",
     "when": "When",
     "asap": "As soon as possible",
     "schedule": "Pick a time",

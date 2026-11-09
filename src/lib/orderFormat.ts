@@ -9,7 +9,7 @@ export const STATUS_ICONS: Record<OrderStatus, IconName> = {
   searching: 'search',
   assigned: 'person',
   on_the_way: 'car',
-  in_progress: 'sparkles',
+  in_progress: 'clean',
   done: 'checkCircle',
   cancelled: 'cancel',
 };

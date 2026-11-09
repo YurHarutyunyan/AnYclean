@@ -36,7 +36,7 @@ export function NoWorkerDialog({ orderId }: { orderId: number }) {
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('noWorker.ok')} accessibilityRole="button" />
         <View style={styles.card} accessibilityViewIsModal accessibilityRole="alert">
-          <IconBadge name="sparkles" tone="solid" />
+          <IconBadge name="clean" tone="solid" />
           <Text ref={titleRef} style={styles.title} accessibilityRole="header">
             {t('noWorker.title')}
           </Text>

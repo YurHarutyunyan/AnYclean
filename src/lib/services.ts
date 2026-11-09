@@ -34,7 +34,7 @@ export type Service = {
 export const SERVICES: Service[] = [
   {
     id: 'cleaning',
-    icon: 'sparkles',
+    icon: 'clean',
     offers: [1, 2, 3, 4],
     included: ['dust', 'floors', 'kitchen', 'fridge', 'bathroom', 'glass', 'mirrors', 'beds', 'trash'],
     deep: false,

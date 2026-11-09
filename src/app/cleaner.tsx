@@ -102,7 +102,7 @@ function Apply({ rejected, onApplied }: { rejected: boolean; onApplied: (c: Clea
   return (
     <>
       <Card style={styles.intro}>
-        <IconBadge name="sparkles" tone="solid" />
+        <IconBadge name="clean" tone="solid" />
         <View style={styles.flex}>
           <Text style={styles.introTitle} accessibilityRole="header">
             {t('cleaner.applyTitle')}

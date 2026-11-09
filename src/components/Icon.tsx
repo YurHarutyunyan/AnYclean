@@ -6,7 +6,7 @@ type MaterialName = ComponentProps<typeof MaterialIcons>['name'];
 
 // One icon family per platform: SF Symbols on iOS, Material Icons on Android and web.
 const ICONS = {
-  sparkles: { sf: 'sparkles', md: 'auto-awesome' },
+  clean: { sf: 'bubbles.and.sparkles.fill', md: 'cleaning-services' },
   camera: { sf: 'camera.fill', md: 'photo-camera' },
   gallery: { sf: 'photo.on.rectangle', md: 'photo-library' },
   check: { sf: 'checkmark', md: 'check' },

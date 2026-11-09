@@ -343,7 +343,7 @@ function JobCard({
             ) : null}
             <Button
               label={next === 'done' ? t('jobs.finishNow') : t(`jobs.step.${next}`)}
-              icon={next === 'on_the_way' ? 'car' : next === 'in_progress' ? 'sparkles' : 'checkCircle'}
+              icon={next === 'on_the_way' ? 'car' : next === 'in_progress' ? 'clean' : 'checkCircle'}
               onPress={() => act(() => api.advanceJob(job.id, next))}
               style={styles.flex}
             />

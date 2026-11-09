@@ -73,7 +73,7 @@ function Account() {
             onPress={() => router.push('/cleaner')}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
-            <Icon name="sparkles" size={20} color={colors.textMuted} />
+            <Icon name="clean" size={20} color={colors.textMuted} />
             <View style={styles.flex}>
               <Text style={styles.rowText}>{t('account.workAsCleaner')}</Text>
               <Text style={styles.rowHint}>{t('account.workHint')}</Text>

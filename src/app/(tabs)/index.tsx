@@ -37,7 +37,7 @@ export default function Home() {
           onPress={() => router.push('/order/new')}
           style={({ pressed }) => [styles.order, pressed && styles.pressed]}
         >
-          <Icon name="sparkles" size={36} color={colors.onPrimary} />
+          <Icon name="clean" size={36} color={colors.onPrimary} />
           <Text style={styles.orderTitle}>{t('home.cta')}</Text>
           <Text style={styles.orderHint}>{t('home.subtitle')}</Text>
         </Pressable>

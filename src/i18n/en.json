@@ -65,7 +65,7 @@
   "intro": {
     "title": "Welcome to Maven",
     "lead": "Maven finds a trusted cleaner near you for your home, in a few taps.",
-    "verified": "Every cleaner is ID-verified before we send them to your home.",
+    "verified": "Every cleaner is ID-verified.",
     "close": "Got it",
     "next": "Next",
     "skip": "Skip",

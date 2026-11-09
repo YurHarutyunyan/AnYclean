@@ -118,7 +118,11 @@ export function Chip({
       >
         {label}
       </Text>
-      {caption ? <Text style={[styles.chipSub, selected && styles.chipTextSelected]}>{caption}</Text> : null}
+      {caption ? (
+        <Text style={[styles.chipCaption, selected && styles.chipTextSelected]} numberOfLines={1} adjustsFontSizeToFit>
+          {caption}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -346,6 +350,8 @@ const useStyles = makeStyles((colors) => ({
   chipPressed: { backgroundColor: colors.primarySoft },
   chipLabel: { fontSize: font.md, color: colors.text, fontWeight: '600', fontVariant: ['tabular-nums'] },
   chipSub: { fontSize: font.xs, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  // A price or a time range under the label: big enough to read at a glance, smaller than the label.
+  chipCaption: { fontSize: font.sm, fontWeight: '500', color: colors.text, opacity: 0.75, fontVariant: ['tabular-nums'] },
   chipTextSelected: { color: colors.onPrimary },
   chipTextDisabled: { textDecorationLine: 'line-through' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

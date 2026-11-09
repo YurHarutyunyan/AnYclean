@@ -19,7 +19,6 @@ jest.mock('@/store/authStore', () => ({
   useAuth: (select: (s: { user: { name: string } }) => unknown) => select({ user: { name: 'Ani' } }),
 }));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
-jest.mock('@/components/Ararat', () => ({ Ararat: () => null }));
 jest.mock('@/components/LanguageToggle', () => ({ LanguageToggle: () => null }));
 jest.mock('@/lib/api', () => ({ ...jest.requireActual('@/lib/api'), api: { listOrdersPage: jest.fn() } }));
 

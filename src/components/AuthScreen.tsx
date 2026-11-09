@@ -1,10 +1,10 @@
+import { Image } from 'expo-image';
 import { ReactNode } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { Text } from '@/components/Text';
-import { Ararat } from '@/components/Ararat';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
@@ -57,7 +57,15 @@ export function AuthScreen({
               <Text style={styles.brand}>{t('appName')}</Text>
               <Text style={styles.tagline}>{t('home.subtitle')}</Text>
             </View>
-            <Ararat height={72} />
+            {/* The app icon's cartoon cleaner. Decorative: the brand name is already read out. */}
+            <Image
+              source={require('../../assets/icon.png')}
+              style={styles.heroArt}
+              contentFit="cover"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              aria-hidden
+            />
           </View>
 
           <View style={styles.header}>
@@ -104,8 +112,18 @@ const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: spacing.lg, gap: spacing.lg },
   topBar: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginBottom: -spacing.sm },
-  hero: { backgroundColor: colors.heroSoft, borderRadius: radius.xl, overflow: 'hidden', ...continuous },
-  heroText: { padding: spacing.xl, paddingBottom: spacing.xs, gap: spacing.sm },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.lg,
+    backgroundColor: colors.heroSoft,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+    ...continuous,
+  },
+  heroText: { flex: 1, gap: spacing.sm },
+  heroArt: { width: 96, height: 96, borderRadius: radius.lg },
   brand: { fontFamily: fonts.display, fontSize: font.display, lineHeight: 46, color: colors.text, letterSpacing: -0.5 },
   tagline: { fontSize: font.md, lineHeight: 22, color: colors.text, opacity: 0.75 },
   header: { gap: spacing.xs, marginTop: spacing.sm },

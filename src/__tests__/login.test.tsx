@@ -14,7 +14,6 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaView: View };
 });
 jest.mock('@/components/LanguageToggle', () => ({ LanguageToggle: () => null }));
-jest.mock('@/components/Ararat', () => ({ Ararat: () => null }));
 jest.mock('@/components/Icon', () => ({ Icon: () => null }));
 jest.mock('@/lib/legal', () => ({ openLegal: jest.fn() }));
 jest.mock('@/lib/api', () => ({

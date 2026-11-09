@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, type ScrollViewInstance, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -39,6 +39,15 @@ import { continuous, font, makeStyles, radius, spacing, TOUCH_TARGET, useColors 
 /** A random key for one booking attempt. */
 const newKey = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+
+type FormPart = 'size' | 'address' | 'phone' | 'time';
+/** What the footer says while a part is missing, in the order they are checked. */
+const NEED: Record<FormPart, string> = {
+  size: 'order.needSize',
+  address: 'order.needAddress',
+  phone: 'order.needPhone',
+  time: 'order.needTime',
+};
 
 export default function NewOrder() {
   const colors = useColors();
@@ -202,15 +211,25 @@ export default function NewOrder() {
     setWindows(on);
   };
 
-  const missing = !size
-    ? t('order.needSize')
+  // The first thing still missing, and the section it is in.
+  const lacking: FormPart | null = !size
+    ? 'size'
     : address.trim().length < MIN_ADDRESS_LENGTH
-      ? t('order.needAddress')
+      ? 'address'
       : !isValidPhone(phone)
-        ? t('order.needPhone')
+        ? 'phone'
         : !asap && !time
-          ? t('order.needTime')
+          ? 'time'
           : null;
+  const missing = lacking ? t(NEED[lacking]) : null;
+
+  // Where each section sits in the form, so tapping the grey Order button can scroll to what is missing.
+  const scroll = useRef<ScrollViewInstance>(null);
+  const tops = useRef<Partial<Record<FormPart, number>>>({});
+  const showMissing = () => {
+    const y = lacking ? tops.current[lacking] : undefined;
+    if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - spacing.lg), animated: true });
+  };
 
   const submit = async () => {
     if (missing || !size || submitting) return;
@@ -274,6 +293,8 @@ export default function NewOrder() {
       submitLabel={t('order.submitNoPrice')}
       onSubmit={submit}
       submitDisabled={!!missing}
+      onDisabledSubmit={showMissing}
+      scrollRef={scroll}
       submitLoading={submitting}
       error={error}
       hint={missing ?? undefined}
@@ -289,7 +310,7 @@ export default function NewOrder() {
         ) : undefined
       }
     >
-      <Section title={t('order.size')} hint={t('order.sizeHint')}>
+      <Section title={t('order.size')} hint={t('order.sizeHint')} onLayout={(e) => (tops.current.size = e.nativeEvent.layout.y)}>
         <View style={styles.sizes}>
           {APARTMENT_SIZES.map((s) => (
             <View key={s} style={[styles.flex, s === 'studio' && styles.sizeWord]}>
@@ -412,7 +433,7 @@ export default function NewOrder() {
         </Card>
       </Section>
 
-      <Section title={t('order.when')}>
+      <Section title={t('order.when')} onLayout={(e) => (tops.current.time = e.nativeEvent.layout.y)}>
         <View style={styles.row}>
           <View style={styles.flex}>
             <Chip label={t('order.asap')} selected={asap} onPress={() => changeAsap(true)} />
@@ -461,7 +482,7 @@ export default function NewOrder() {
         ) : null}
       </Section>
 
-      <Section title={t('order.address')} hint={t('map.formHint')}>
+      <Section title={t('order.address')} hint={t('map.formHint')} onLayout={(e) => (tops.current.address = e.nativeEvent.layout.y)}>
         {place?.location ? (
           // The picked spot, so the client sees where the pin is without opening the map; tap to move it.
           <Pressable
@@ -523,7 +544,7 @@ export default function NewOrder() {
         />
       </Section>
 
-      <Section title={t('order.phoneTitle')}>
+      <Section title={t('order.phoneTitle')} onLayout={(e) => (tops.current.phone = e.nativeEvent.layout.y)}>
         <Field
           label={t('auth.phone')}
           placeholder={t('auth.phonePlaceholder')}

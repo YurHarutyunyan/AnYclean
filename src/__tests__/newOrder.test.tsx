@@ -1,6 +1,7 @@
 // The new order form, as the client uses it: pick a size, an address and a time, then book.
 import { act } from 'react';
 import { router } from 'expo-router';
+import { ScrollView } from 'react-native';
 
 import NewOrder from '@/app/order/new';
 import { ApiError, api } from '@/lib/api';
@@ -152,6 +153,37 @@ describe('new order: price and validation', () => {
 
     await act(async () => picker.onTimeChange('15:00'));
     expect(screen.isDisabled(submit)).toBe(false);
+  });
+});
+
+describe('new order: the grey Order button', () => {
+  it('scrolls to the first missing part when tapped, and does not book', async () => {
+    const screen = await render(<NewOrder />);
+    // Lay the sections out: each one's onLayout gets its place in the form.
+    const at = { 'order.size': 0, 'order.when': 600, 'order.address': 900, 'order.phoneTitle': 1300 };
+    // A section is the laid-out view whose first text is its title.
+    const firstText = (n: unknown): string | undefined => {
+      if (typeof n === 'string') return n;
+      for (const c of (n as { children: unknown[] }).children) {
+        const found = firstText(c);
+        if (found) return found;
+      }
+    };
+    for (const [title, y] of Object.entries(at)) {
+      const section = screen.root.container
+        .queryAll((n) => typeof n.props.onLayout === 'function')
+        .find((n) => firstText(n) === title);
+      if (!section) throw new Error(`No section titled ${title}`);
+      await act(async () => section.props.onLayout({ persist: () => {}, nativeEvent: { layout: { x: 0, y, width: 300, height: 200 } } }));
+    }
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+
+    await screen.pressText('order.sizes.2');
+    expect(screen.isDisabled(submit)).toBe(true);
+    await screen.pressAnyway(submit);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 900 - 16 }));
+    expect(mocked.createOrder).not.toHaveBeenCalled();
+    scrollTo.mockRestore();
   });
 });
 

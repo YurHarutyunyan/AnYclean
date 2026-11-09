@@ -2,6 +2,7 @@
 import { ReactNode, Ref, useState } from 'react';
 import {
   ActivityIndicator,
+  type LayoutChangeEvent,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -40,15 +41,18 @@ export function Section({
   hint,
   children,
   style,
+  onLayout,
 }: {
   title: string;
   hint?: string;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** Where the section sits, e.g. so a form can scroll to it. */
+  onLayout?: (e: LayoutChangeEvent) => void;
 }) {
   const styles = useStyles();
   return (
-    <View style={[styles.section, style]}>
+    <View style={[styles.section, style]} onLayout={onLayout}>
       <SectionTitle hint={hint}>{title}</SectionTitle>
       {children}
     </View>

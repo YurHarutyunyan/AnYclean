@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
-import { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView } from 'react-native';
+import { type ReactNode, type Ref } from 'react';
+import { KeyboardAvoidingView, ScrollView, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/Text';
@@ -14,6 +14,10 @@ type Props = {
   submitLabel: string;
   onSubmit: () => void | Promise<unknown>;
   submitDisabled?: boolean;
+  /** Tapped while disabled, e.g. to scroll to what is missing. */
+  onDisabledSubmit?: () => void;
+  /** The form's scroll view, to scroll it from outside. */
+  scrollRef?: Ref<ScrollViewInstance>;
   submitLoading?: boolean;
   /** Shown above the button, e.g. why it is disabled. */
   hint?: string;
@@ -29,6 +33,8 @@ export function FormScreen({
   submitLabel,
   onSubmit,
   submitDisabled,
+  onDisabledSubmit,
+  scrollRef,
   submitLoading,
   hint,
   error,
@@ -40,6 +46,7 @@ export function FormScreen({
       {/* The screen name lives in the native navigation bar. */}
       <Stack.Screen options={{ title }} />
       <ScrollView
+        ref={scrollRef}
         style={styles.flex}
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
@@ -50,7 +57,13 @@ export function FormScreen({
       <SafeAreaView edges={['bottom']} style={styles.footer}>
         {footerExtra}
         {error ? <ErrorNotice error={error} /> : hint ? <Text style={styles.hint}>{hint}</Text> : null}
-        <Button label={submitLabel} onPress={onSubmit} disabled={submitDisabled} loading={submitLoading} />
+        <Button
+          label={submitLabel}
+          onPress={onSubmit}
+          disabled={submitDisabled}
+          onDisabledPress={onDisabledSubmit}
+          loading={submitLoading}
+        />
       </SafeAreaView>
     </KeyboardAvoidingView>
   );

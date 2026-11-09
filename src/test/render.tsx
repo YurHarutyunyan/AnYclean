@@ -69,6 +69,14 @@ export async function render(element: ReactElement) {
         handler(node)!({});
       });
     },
+    /** Taps the button with this label even while it is disabled (for buttons that still react then). */
+    pressAnyway: async (label: string) => {
+      const node = labelled(label).find((n) => handler(n));
+      if (!node) throw new Error(`No pressable labelled "${label}"`);
+      await act(async () => {
+        handler(node)!({});
+      });
+    },
     isDisabled: (label: string) => !!labelled(label)[0]?.props.accessibilityState?.disabled,
     /** Taps a pressable that has no accessibility label of its own, found by the text it shows. */
     pressText: async (shown: string, index = 0) => {

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Splash mark, drawn on the blue splash background (#2563EB): the icon's mountains seen through
+  <!-- Splash mark, drawn on the blue splash background (#063D2C): the icon's mountains seen through
        a round window of slightly lighter sky. Transparent outside the circle. The circle fits the
        Android 12+ splash icon mask (2/3 of the image). -->
   <defs>
@@ -13,7 +13,7 @@
     <clipPath id="ararat-clip"><use href="#ararat"/></clipPath>
   </defs>
   <g clip-path="url(#window)">
-    <circle cx="512" cy="512" r="330" fill="#3B82F6"/>
+    <circle cx="512" cy="512" r="330" fill="#0B4D38"/>
     <g transform="translate(170.667 170.667) scale(0.666667)">
       <use href="#ararat" fill="#E4BBA9"/>
       <g clip-path="url(#ararat-clip)" fill="#FFFFFF">

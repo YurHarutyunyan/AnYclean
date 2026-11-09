@@ -9,7 +9,7 @@
       L1424 1424 L-400 1424 Z"/>
     <clipPath id="ararat-clip"><use href="#ararat"/></clipPath>
   </defs>
-  <rect width="1024" height="1024" fill="#2563EB"/>
+  <rect width="1024" height="1024" fill="#063D2C"/>
   <use href="#ararat" fill="#E4BBA9"/>
   <!-- Snow caps: jagged bands clipped to the silhouette -->
   <g clip-path="url(#ararat-clip)" fill="#FFFFFF">

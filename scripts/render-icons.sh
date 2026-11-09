@@ -64,10 +64,10 @@ inset = round(1024 * 18 / 108)
 adaptive = adaptive.crop((inset, inset, 1024 - inset, 1024 - inset)).resize((180, 180), Image.LANCZOS)
 mono_fg = Image.open('assets/android-icon-monochrome.png').convert('RGBA')
 mono = Image.new('RGBA', (1024, 1024), (225, 226, 240, 255))
-tint = Image.new('RGBA', (1024, 1024), (37, 99, 235, 255))
+tint = Image.new('RGBA', (1024, 1024), (6, 61, 44, 255))
 mono.paste(tint, (0, 0), mono_fg.split()[3])
 mono = mono.crop((inset, inset, 1024 - inset, 1024 - inset)).resize((180, 180), Image.LANCZOS)
-splash = Image.new('RGBA', (1024, 1024), (37, 99, 235, 255))
+splash = Image.new('RGBA', (1024, 1024), (6, 61, 44, 255))
 splash = Image.alpha_composite(splash, Image.open('assets/splash-icon.png').convert('RGBA')).resize((180, 180), Image.LANCZOS)
 
 pad = 40

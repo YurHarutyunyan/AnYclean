@@ -1,18 +1,18 @@
-// Design tokens. The look: clean blue on cool near-white paper, with dark slate text and a soft blue hero surface
-// used in one place per screen. Headlines in an Armenian serif, UI in its sans sibling.
+// Design tokens. The look: deep green on cool near-white paper, with dark slate text and a soft mint hero surface
+// used in one place per screen; Home sits on the dark `forest` green. Headlines in an Armenian serif, UI in its sans sibling.
 import type { OrderStatus } from '@shared/types';
 
 export const colors = {
-  /** Blue: primary buttons, selected controls. Page text is the dark slate in `text`. */
-  primary: '#2563EB',
-  /** Darker blue for text laid on `primarySoft` (the plain primary is under 4.5:1 there). */
-  primaryDark: '#1D4ED8',
-  primarySoft: '#DBEAFE',
-  /** Hero surfaces: the soft blue behind a screen's one hero. */
-  heroSoft: '#DBEAFE',
-  heroSoftDeep: '#BFDBFE',
+  /** Green: primary buttons, selected controls (white text on it is 5.3:1). Page text is the dark slate in `text`. */
+  primary: '#0B7A55',
+  /** Darker green for text laid on `primarySoft` (the plain primary is under 4.5:1 there). */
+  primaryDark: '#075C42',
+  primarySoft: '#D3F5E6',
+  /** Hero surfaces: the soft mint behind a screen's one hero. */
+  heroSoft: '#D3F5E6',
+  heroSoftDeep: '#A8EBCD',
   /** Old name of `heroSoft`, kept only for src/lib/mapHtml.ts (frozen); use `heroSoft`. */
-  tuff: '#DBEAFE',
+  tuff: '#D3F5E6',
   bg: '#F8FAFC',
   surface: '#FFFFFF',
   text: '#0F172A',

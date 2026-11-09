@@ -21,7 +21,7 @@ import { Icon, type IconName } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { loadIntroSeen, saveIntroSeen } from '@/lib/introStorage';
 import { useFocusOnOpen } from '@/lib/useFocusOnOpen';
-import { colors, continuous, font, radius, shadow, spacing } from '@/theme';
+import { continuous, font, makeStyles, radius, shadow, spacing, useColors } from '@/theme';
 
 /** The order steps, one page each, after the welcome page. */
 const STEPS: { key: string; icon: IconName }[] = [
@@ -33,6 +33,8 @@ const STEPS: { key: string; icon: IconName }[] = [
 const PAGES = STEPS.length + 1;
 
 export function IntroDialog() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
@@ -153,7 +155,7 @@ export function IntroDialog() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   backdrop: { flex: 1, backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
   card: {
     width: '100%',
@@ -183,4 +185,4 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.border },
   dotOn: { width: 20, backgroundColor: colors.primary },
   buttons: { gap: spacing.sm, paddingHorizontal: spacing.xl },
-});
+}));

@@ -1,13 +1,13 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Text } from '@/components/Text';
 import { Icon, IconName } from '@/components/Icon';
 import type { PhotoFile } from '@/lib/api';
-import { colors, continuous, font, radius, spacing } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, useColors } from '@/theme';
 
 const THUMB = 76;
 
@@ -22,6 +22,8 @@ const CAMERA_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'],
 
 /** Optional photos of the home: add from the gallery or camera, remove with the × on a thumbnail. */
 export function PhotoStrip({ photos, onChange }: { photos: PhotoFile[]; onChange: (photos: PhotoFile[]) => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
 
@@ -68,7 +70,7 @@ export function PhotoStrip({ photos, onChange }: { photos: PhotoFile[]; onChange
               hitSlop={11}
               style={styles.remove}
             >
-              <Icon name="close" size={12} color={colors.onPrimary} />
+              <Icon name="close" size={12} color={colors.white} />
             </Pressable>
           </View>
         ))}
@@ -83,6 +85,8 @@ export function PhotoStrip({ photos, onChange }: { photos: PhotoFile[]; onChange
 }
 
 function AddTile({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -98,7 +102,7 @@ function AddTile({ icon, label, onPress }: { icon: IconName; label: string; onPr
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   strip: { gap: spacing.sm },
   // Grows past a square when the label is long (Armenian "gallery" is twice the English word).
   addTile: {
@@ -128,4 +132,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   error: { color: colors.danger, fontSize: font.sm },
-});
+}));

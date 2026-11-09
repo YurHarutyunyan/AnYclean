@@ -33,13 +33,15 @@ import { enablePush } from '@/lib/push';
 import { useAuth } from '@/store/authStore';
 import { useOrderDraft } from '@/store/orderDraft';
 import { usePickedPlace } from '@/store/pickedPlace';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 /** A random key for one booking attempt. */
 const newKey = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 
 export default function NewOrder() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t, i18n } = useTranslation();
   // `from`: "Book again" on a finished order fills the form with that order's address and job.
   // `service=general`: a general cleaning (the deep clean is part of it, not a toggle).
@@ -581,7 +583,7 @@ export default function NewOrder() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   cardLink: { minHeight: TOUCH_TARGET, justifyContent: 'center' },
   cardLinkText: { fontSize: font.md, fontWeight: '600', color: colors.primary },
   myLocation: {
@@ -629,4 +631,4 @@ const styles = StyleSheet.create({
   priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   priceCalc: { fontSize: font.sm, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   priceTotal: { fontSize: font.xl, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
-});
+}));

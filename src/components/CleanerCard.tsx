@@ -1,11 +1,11 @@
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { OrderCleaner } from '@shared/types';
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { Card, IconBadge } from '@/components/ui';
-import { colors, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { font, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 /** "2026-10" as the month and year the cleaner joined; null when unknown or not a month. */
 function sinceOf(since: string | null | undefined) {
@@ -19,6 +19,8 @@ function sinceOf(since: string | null | undefined) {
  * when she is with us and her short bio. Only what the order payload carries; the call button while the order is open.
  */
 export function CleanerCard({ cleaner, canCall }: { cleaner: OrderCleaner; canCall: boolean }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const since = sinceOf(cleaner.since);
   const facts = [
@@ -59,7 +61,7 @@ export function CleanerCard({ cleaner, canCall }: { cleaner: OrderCleaner; canCa
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   card: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -86,4 +88,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

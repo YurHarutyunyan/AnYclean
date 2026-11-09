@@ -21,7 +21,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -33,7 +33,7 @@ import { enablePush, useNotificationTaps } from '@/lib/push';
 // Defines the background location task at startup (the OS may start the app just to run it).
 import '@/lib/tracking';
 import { useAuth } from '@/store/authStore';
-import { colors, cyrillicFonts, fonts, MAX_CONTENT_WIDTH } from '@/theme';
+import { cyrillicFonts, fonts, makeStyles, MAX_CONTENT_WIDTH, useColors } from '@/theme';
 
 // Optional crash reporting (EXPO_PUBLIC_SENTRY_DSN); started first so errors while loading are caught too.
 initErrorTracking();
@@ -54,6 +54,8 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t, i18n } = useTranslation();
   const user = useAuth((s) => s.user);
   const status = useAuth((s) => s.status);
@@ -127,7 +129,7 @@ export default function RootLayout() {
   if (offline && !user) {
     return (
       <SafeAreaProvider>
-        <StatusBar style="dark" />
+        <StatusBar style="auto" />
         <View style={styles.outer}>
           <OfflineScreen onRetry={bootstrap} />
         </View>
@@ -137,7 +139,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style="auto" />
       <View style={styles.outer}>
         {offline && user ? <OfflineBanner /> : null}
         <View style={styles.inner}>
@@ -180,8 +182,8 @@ export default function RootLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   // On wide screens (desktop web, tablets) keep the phone-sized column centered.
   outer: { flex: 1, backgroundColor: colors.bg, alignItems: 'center' },
   inner: { flex: 1, width: '100%', maxWidth: MAX_CONTENT_WIDTH },
-});
+}));

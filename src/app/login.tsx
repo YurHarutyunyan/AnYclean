@@ -4,7 +4,7 @@
 // own page (forgot-password.tsx).
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, type TextInputInstance } from 'react-native';
+import { type TextInputInstance } from 'react-native';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { isValidPhone, MIN_PASSWORD_LENGTH, normalizeUsername } from '@shared/validation';
@@ -14,7 +14,7 @@ import { CodeInput, Field } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { type LegalDoc, openLegal } from '@/lib/legal';
 import { useAuth } from '@/store/authStore';
-import { colors, font } from '@/theme';
+import { font, makeStyles } from '@/theme';
 
 const CODE_LENGTH = 6;
 
@@ -397,6 +397,7 @@ export default function Login() {
 
 /** "By continuing you agree to the Terms and Privacy policy", with both names opening the page. */
 function Consent() {
+  const styles = useStyles();
   const link = (doc: LegalDoc) => (
     <Text accessibilityRole="link" onPress={() => openLegal(doc)} style={styles.consentLink} />
   );
@@ -407,7 +408,7 @@ function Consent() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   consent: { fontSize: font.sm, lineHeight: 20, color: colors.textMuted, textAlign: 'center' },
   consentLink: { color: colors.primary, fontWeight: '600', textDecorationLine: 'underline' },
-});
+}));

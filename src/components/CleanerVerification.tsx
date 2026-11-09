@@ -3,7 +3,7 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { type ApplicationStep, applicationSteps, nextApplicationStep } from '@shared/applicationSteps';
@@ -19,7 +19,7 @@ import { Card, IconBadge, Section } from '@/components/ui';
 import { api, type PhotoFile } from '@/lib/api';
 import { loadFaceKit } from '@/lib/faceKit';
 import { selectionFeedback, successFeedback } from '@/lib/haptics';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 const THUMB = 64;
 
@@ -36,6 +36,8 @@ type Props = {
 };
 
 export function CleanerVerification({ cleaner, onChange, onJump, onDocumentsY }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   // Photos taken on this phone this time, to show them; after a reload only the tick is known.
   const [taken, setTaken] = useState<Partial<Record<CleanerDocument, string>>>({});
@@ -275,6 +277,8 @@ export function ApplicationProgress({
   onAct: (step: ApplicationStep | 'kit') => void;
   onLayoutEnd?: (y: number) => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const steps = applicationSteps(cleaner);
   const next = nextApplicationStep(cleaner);
@@ -341,6 +345,8 @@ function Step({
   done: boolean;
   children: ReactNode;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <Card style={styles.step}>
       <View style={styles.stepHead}>
@@ -375,6 +381,7 @@ function PhotoRow({
   disabled: boolean;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <View style={styles.photoRow}>
@@ -401,7 +408,7 @@ function PhotoRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   progress: { gap: spacing.sm },
   progressTitle: { fontSize: font.lg, fontWeight: '600', color: colors.text },
@@ -453,4 +460,4 @@ const styles = StyleSheet.create({
   },
   boxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   kitText: { flex: 1, fontSize: font.md, lineHeight: 20, color: colors.text },
-});
+}));

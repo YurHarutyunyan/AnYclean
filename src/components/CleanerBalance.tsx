@@ -1,7 +1,7 @@
 // The cleaner's money: balance, what is still waiting for clients, the last ledger entries, her payout account
 // and the withdraw button.
 import { useCallback, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { formatAMD } from '@shared/pricing';
@@ -15,7 +15,7 @@ import { FEE_PERCENT, normalizeIban, withdrawBlock } from '@/lib/earnings';
 import { successFeedback } from '@/lib/haptics';
 import { formatDateTime } from '@/lib/orderFormat';
 import { usePolling } from '@/lib/usePolling';
-import { colors, font, spacing } from '@/theme';
+import { font, makeStyles, spacing } from '@/theme';
 
 /** A signed amount with a real minus sign; `plus` forces the + on positive amounts. */
 export const signedAMD = (n: number, plus = false) =>
@@ -28,6 +28,7 @@ const POLL_MS = 60_000;
 const SHOWN_ENTRIES = 10;
 
 export function CleanerBalance() {
+  const styles = useStyles();
   const { t } = useTranslation();
   const [data, setData] = useState<Balance | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -91,6 +92,7 @@ export function CleanerBalance() {
 
 /** The payout account and the withdraw button with its confirmation step. */
 function Withdraw({ data, onChange }: { data: Balance; onChange: (b: Balance) => void }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [iban, setIban] = useState('');
@@ -199,6 +201,7 @@ function Withdraw({ data, onChange }: { data: Balance; onChange: (b: Balance) =>
 }
 
 function EntryRow({ entry: e }: { entry: LedgerEntry }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const hasOrder = e.price !== null && e.fee !== null && e.share !== null;
   return (
@@ -230,7 +233,7 @@ function EntryRow({ entry: e }: { entry: LedgerEntry }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   card: { gap: spacing.md },
   label: { fontSize: font.sm, color: colors.textMuted },
@@ -243,4 +246,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
   rowTitle: { fontSize: font.md, fontWeight: '600', color: colors.text },
   rowAmount: { fontSize: font.md, fontWeight: '600', color: colors.text },
-});
+}));

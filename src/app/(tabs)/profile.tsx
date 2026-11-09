@@ -14,7 +14,7 @@ import { Card, Field, IconBadge, Section } from '@/components/ui';
 import { type LegalDoc, openLegal, openSupport } from '@/lib/legal';
 import { isValidEmail, MIN_PASSWORD_LENGTH, normalizeUsername } from '@shared/validation';
 import { useAuth } from '@/store/authStore';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 const DOCS: { doc: LegalDoc; icon: IconName }[] = [
   { doc: 'terms', icon: 'receipt' },
@@ -28,6 +28,7 @@ export default function Profile() {
 
 /** A guest: the sign-in card, then help and the legal pages (no account actions). */
 function GuestProfile() {
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -38,6 +39,8 @@ function GuestProfile() {
 }
 
 function Account() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const user = useAuth((s) => s.user);
   const signOut = useAuth((s) => s.signOut);
@@ -94,6 +97,8 @@ function Account() {
 
 /** The legal pages and the way to reach support. */
 function HelpSections() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <>
@@ -139,6 +144,8 @@ function HelpSections() {
  * forgotten password is reset). Opens in place, like the delete card.
  */
 function PasswordSection() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const hasPassword = useAuth((s) => s.user?.hasPassword);
   const currentEmail = useAuth((s) => s.user?.email);
@@ -259,6 +266,8 @@ function PasswordSection() {
 
 /** Chooses (or changes) the login name, for accounts that came through a Telegram code. Opens in place. */
 function LoginName() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const username = useAuth((s) => s.user?.username);
   const setUsername = useAuth((s) => s.setUsername);
@@ -354,6 +363,7 @@ function LoginName() {
 
 /** Two taps to delete, without a native dialog (Alert isn't available on web). */
 function DeleteAccount() {
+  const styles = useStyles();
   const { t } = useTranslation();
   const deleteAccount = useAuth((s) => s.deleteAccount);
   const [confirming, setConfirming] = useState(false);
@@ -406,7 +416,7 @@ function DeleteAccount() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
   profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -443,4 +453,4 @@ const styles = StyleSheet.create({
   // Stacked: the labels run long in Armenian and Russian.
   buttons: { gap: spacing.sm },
   danger: { backgroundColor: colors.danger },
-});
+}));

@@ -1,9 +1,9 @@
 import { useRef } from 'react';
-import { ActivityIndicator, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleProp, View, ViewStyle } from 'react-native';
 
 import { Text } from '@/components/Text';
 import { Icon, IconName } from '@/components/Icon';
-import { colors, continuous, radius, spacing } from '@/theme';
+import { continuous, makeStyles, radius, spacing, useColors } from '@/theme';
 
 type Props = {
   label: string;
@@ -19,6 +19,8 @@ type Props = {
 };
 
 export function Button({ label, onPress, variant = 'primary', icon, disabled, loading, accessibilityLabel, style }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const primary = variant === 'primary';
   const inactive = disabled || loading;
   const fg = inactive ? colors.text : primary ? colors.onPrimary : colors.primaryDark;
@@ -60,7 +62,7 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, lo
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   base: {
     minHeight: 52,
     paddingVertical: spacing.sm,
@@ -80,4 +82,4 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.8 },
   // Long Russian and Armenian labels wrap onto a second line instead of being cut.
   label: { fontSize: 16, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
-});
+}));

@@ -3,7 +3,7 @@
 // or the operator's decision.
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { MAX_DISPUTE_PHOTOS, MIN_DISPUTE_TEXT, type OrderDetail } from '@shared/types';
@@ -15,12 +15,13 @@ import { Text } from '@/components/Text';
 import { Card, Field, SectionTitle } from '@/components/ui';
 import { api, type PhotoFile, photoUrl } from '@/lib/api';
 import { selectionFeedback, successFeedback } from '@/lib/haptics';
-import { colors, font, radius, spacing } from '@/theme';
+import { font, makeStyles, radius, spacing, useColors } from '@/theme';
 
 const THUMB = 76;
 
 /** The cleaner's photos of the work, shown once the job is done. */
 export function WorkGallery({ order }: { order: OrderDetail }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const photos = order.workPhotos ?? { before: [], after: [] };
   if (photos.before.length + photos.after.length === 0) return null;
@@ -51,6 +52,8 @@ export function WorkGallery({ order }: { order: OrderDetail }) {
 
 /** Five stars; `value` 0 = none chosen. */
 export function Stars({ value, onChange }: { value: number; onChange?: (n: number) => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <View style={styles.stars} accessibilityRole="adjustable" accessibilityValue={{ min: 0, max: 5, now: value }}>
@@ -75,6 +78,7 @@ export function Stars({ value, onChange }: { value: number; onChange?: (n: numbe
 
 /** Answers pending: rate and confirm, or report a problem. */
 export function CheckCard({ order, onAnswered }: { order: OrderDetail; onAnswered: (o: OrderDetail) => void }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
@@ -152,6 +156,7 @@ export function CheckCard({ order, onAnswered }: { order: OrderDetail; onAnswere
 
 /** After the answer: waiting for the operator, the operator's decision, or thanks. */
 export function ResultState({ order }: { order: OrderDetail }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const state = order.clientConfirmation;
   const dispute = order.dispute;
@@ -184,7 +189,7 @@ export function ResultState({ order }: { order: OrderDetail }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   label: { fontSize: font.sm, fontWeight: '600', color: colors.textMuted },
   hint: { fontSize: font.sm, color: colors.textMuted, lineHeight: 19 },
   value: { fontSize: font.md, color: colors.text, lineHeight: 21 },
@@ -192,4 +197,4 @@ const styles = StyleSheet.create({
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.md, backgroundColor: colors.border },
   stars: { flexDirection: 'row', gap: spacing.xs },
   star: { padding: spacing.xs },
-});
+}));

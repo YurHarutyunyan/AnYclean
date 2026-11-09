@@ -1,7 +1,7 @@
 // History tab: all the client's orders (a guest is asked to sign in) as cards, the ones happening now first, then the past ones a page at a time.
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/Button';
@@ -14,9 +14,10 @@ import { isOffline } from '@/lib/errorMessage';
 import { useOrderList } from '@/lib/useOrderList';
 import { isFinal } from '@shared/types';
 import { useAuth } from '@/store/authStore';
-import { colors, font, spacing } from '@/theme';
+import { font, makeStyles, spacing, useColors } from '@/theme';
 
 export default function History() {
+  const styles = useStyles();
   const { t } = useTranslation();
   const user = useAuth((s) => s.user);
   if (user) return <OrderList />;
@@ -28,6 +29,8 @@ export default function History() {
 }
 
 function OrderList() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const { orders, hasMore, error, loading, load, moreError, loadingMore, loadMore } = useOrderList();
   const [refreshing, setRefreshing] = useState(false);
@@ -113,13 +116,16 @@ function OrderList() {
   );
 }
 
-const Gap = () => <View style={styles.gap} />;
+function Gap() {
+  const styles = useStyles();
+  return <View style={styles.gap} />;
+}
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   group: { gap: spacing.md, marginBottom: spacing.md },
   gap: { height: spacing.md },
   empty: { gap: spacing.xs },
   emptyTitle: { fontSize: font.md, fontWeight: '600', color: colors.text },
   emptyText: { fontSize: font.md, lineHeight: 21, color: colors.textMuted },
-});
+}));

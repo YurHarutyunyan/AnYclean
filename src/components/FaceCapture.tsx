@@ -31,7 +31,7 @@ import {
 } from '@/lib/faceCapture';
 import { type FaceKit } from '@/lib/faceKit';
 import { successFeedback } from '@/lib/haptics';
-import { colors, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { lightColors as colors, font, radius, spacing, TOUCH_TARGET } from '@/theme';
 
 /** What the screen hands back: the final photo and the fields to send with it (see shared/guided.ts). */
 export type FaceCaptureResult = { uri: string; how: Record<string, string> };

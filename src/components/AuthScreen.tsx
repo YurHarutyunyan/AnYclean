@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -9,7 +9,7 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { ErrorNotice } from '@/components/states';
-import { colors, continuous, font, fonts, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { continuous, font, fonts, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 type Props = {
   title: string;
@@ -41,6 +41,8 @@ export function AuthScreen({
   links = [],
   footnote,
 }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
@@ -98,7 +100,7 @@ export function AuthScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: spacing.lg, gap: spacing.lg },
   topBar: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginBottom: -spacing.sm },
@@ -123,4 +125,4 @@ const styles = StyleSheet.create({
   },
   noticeText: { flex: 1, fontSize: font.sm, color: colors.primaryDark, lineHeight: 18 },
   linkText: { fontSize: font.md, color: colors.primary, fontWeight: '600' },
-});
+}));

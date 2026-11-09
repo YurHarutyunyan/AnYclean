@@ -2,11 +2,13 @@
 // back to the one already open underneath, or a fresh one when the app or web page was reopened by the link.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
-import { colors } from '@/theme';
+import { makeStyles, useColors } from '@/theme';
 
 export default function PaymentReturn() {
+  const colors = useColors();
+  const styles = useStyles();
   const { order } = useLocalSearchParams<{ order?: string }>();
 
   useEffect(() => {
@@ -26,6 +28,6 @@ export default function PaymentReturn() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
-});
+}));

@@ -1,7 +1,7 @@
 // The Profile's "Payment card": the saved card (brand, last four digits, expiry) with Remove, or a form to add one.
 // The number and CVC are only in this component's state until saved, then cleared; nothing is stored on the phone.
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/Button';
@@ -10,12 +10,13 @@ import { Text } from '@/components/Text';
 import { Card, Field, IconBadge, Section } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatCardNumber, formatExpiry, parseExpiry, validateCard, type CardFormErrors } from '@/lib/card';
-import { colors, font, spacing } from '@/theme';
+import { font, makeStyles, spacing } from '@/theme';
 import type { SavedCard } from '@shared/types';
 
 export const TEST_CARD_HINT_NUMBER = '4242 4242 4242 4242';
 
 export function CardSection() {
+  const styles = useStyles();
   const { t } = useTranslation();
   // undefined while loading, null when none is saved.
   const [card, setCard] = useState<SavedCard | null | undefined>(undefined);
@@ -219,7 +220,7 @@ function savedLabel(t: (key: string, o?: Record<string, string>) => string, card
   return t('card.savedLabel', { brand: t(`card.brands.${card.brand}`), last4: card.last4 });
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: { gap: spacing.md },
   flex: { flex: 1 },
   pair: { flexDirection: 'row', gap: spacing.md },
@@ -228,4 +229,4 @@ const styles = StyleSheet.create({
   muted: { fontSize: font.md, lineHeight: 21, color: colors.textMuted },
   hint: { fontSize: font.sm, color: colors.textMuted },
   buttons: { gap: spacing.sm },
-});
+}));

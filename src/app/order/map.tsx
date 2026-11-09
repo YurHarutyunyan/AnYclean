@@ -3,7 +3,7 @@
 import * as ExpoLocation from 'expo-location';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -23,12 +23,14 @@ import { Field, IconBadge } from '@/components/ui';
 import { placeLabel } from '@/lib/orderFormat';
 import { YEREVAN_CENTER } from '@/lib/mapHtml';
 import { usePickedPlace } from '@/store/pickedPlace';
-import { colors, continuous, font, radius, shadow, spacing } from '@/theme';
+import { continuous, font, makeStyles, radius, shadow, spacing, useColors } from '@/theme';
 
 /** How close (in degrees, about a metre) a looked-up place must be to the pin to count as the same spot. */
 const SAME_SPOT = 1e-5;
 
 export default function MapScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t, i18n } = useTranslation();
   const { locate, target } = useLocalSearchParams<{ locate?: string; target?: string }>();
   const forHome = target === 'home';
@@ -158,7 +160,7 @@ export default function MapScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   panel: {
     backgroundColor: colors.surface,
@@ -185,4 +187,4 @@ const styles = StyleSheet.create({
   },
   noticeText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.dangerDark },
   buttons: { flexDirection: 'row', gap: spacing.sm },
-});
+}));

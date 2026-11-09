@@ -8,7 +8,7 @@ import { Button } from '@/components/Button';
 import { Icon, type IconName } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { errorMessage, isOffline } from '@/lib/errorMessage';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 /** Gently pulses its children while something loads; holds still when the system asks for reduced motion. */
 function Pulse({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -49,11 +49,13 @@ function Pulse({ children, style }: { children: React.ReactNode; style?: StylePr
 
 /** A grey bar standing in for a line of text. */
 export function SkeletonLine({ width = '100%', height = 12 }: { width?: number | `${number}%`; height?: number }) {
+  const styles = useStyles();
   return <View style={[styles.line, { width, height, borderRadius: height / 2 }]} />;
 }
 
 /** Placeholder rows shaped like the order list, shown on the first load. */
 export function ListSkeleton({ rows = 2, style }: { rows?: number; style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles();
   return (
     <Pulse style={[styles.group, style]}>
       {Array.from({ length: rows }, (_, i) => (
@@ -71,6 +73,7 @@ export function ListSkeleton({ rows = 2, style }: { rows?: number; style?: Style
 
 /** Placeholder for a whole detail screen: a hero and two cards. */
 export function DetailSkeleton() {
+  const styles = useStyles();
   return (
     <Pulse style={styles.detail}>
       <View style={styles.heroBlock}>
@@ -104,6 +107,8 @@ export function ErrorState({
   retrying?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const offline = isOffline(error);
   return (
@@ -140,6 +145,8 @@ type NoticeProps = {
 
 /** A one-line strip for errors next to a button, or over content that stays on screen. */
 export function Notice({ text, tone = 'danger', icon, action, style }: NoticeProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const danger = tone === 'danger';
   const fg = danger ? colors.dangerDark : colors.primaryDark;
   return (
@@ -194,7 +201,7 @@ export function ErrorNotice({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   pressed: { opacity: 0.6 },
   line: { backgroundColor: colors.border },
   group: {
@@ -267,4 +274,4 @@ const styles = StyleSheet.create({
   noticeText: { flex: 1, fontSize: font.sm, lineHeight: 18 },
   noticeAction: { minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: spacing.sm },
   noticeActionText: { fontSize: font.sm, fontWeight: '600', textDecorationLine: 'underline' },
-});
+}));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { FavouriteCleaner } from '@shared/types';
@@ -9,13 +9,15 @@ import { Text } from '@/components/Text';
 import { Card } from '@/components/ui';
 import { api } from '@/lib/api';
 import { selectionFeedback } from '@/lib/haptics';
-import { colors, font, spacing, TOUCH_TARGET } from '@/theme';
+import { font, makeStyles, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 /**
  * The heart on a finished job: keep her as a favourite (and take her off again), so the next order can ask for
  * her first. Hidden until the list is known; the server refuses a sixth favourite (`favourites_full`).
  */
 export function FavouriteHeart({ cleaner }: { cleaner: { id: number; name: string } }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [favourites, setFavourites] = useState<FavouriteCleaner[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,10 +72,10 @@ export function FavouriteHeart({ cleaner }: { cleaner: { id: number; name: strin
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   card: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   label: { fontSize: font.md, fontWeight: '600', color: colors.text },
   heart: { width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-});
+}));

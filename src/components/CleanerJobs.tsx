@@ -2,7 +2,7 @@
 // expire; jobs are confirmed or declined, then On my way → Start → Finish. The client's order screen and
 // notifications follow each step. Loads when the screen comes into view and every 15 s while it stays open.
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { DISTRICT_NAMES } from '@shared/districts';
@@ -20,7 +20,7 @@ import { successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
 import { syncTracking, type TrackingMode } from '@/lib/tracking';
 import { usePolling } from '@/lib/usePolling';
-import { colors, font, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
+import { font, makeStyles, radius, spacing, statusColorsFor, TOUCH_TARGET, useColors } from '@/theme';
 
 const NEXT_STEP: Partial<Record<CleanerJob['status'], CleanerJobStep>> = {
   assigned: 'on_the_way',
@@ -38,6 +38,8 @@ const mapUrl = (job: CleanerJob) =>
 const POLL_MS = 15_000;
 
 export function CleanerJobs() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [jobs, setJobs] = useState<CleanerJob[] | null>(null);
   const [offers, setOffers] = useState<JobOffer[]>([]);
@@ -143,6 +145,8 @@ function OfferCard({
   /** The offer was taken or ran out meanwhile: reload. */
   onGone: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [error, setError] = useState<unknown>(null);
   // Accept and Decline are one choice: while one is being sent, the other waits.
@@ -200,6 +204,8 @@ function OfferCard({
 
 /** Where, what and how much: the same for an offer and a job. */
 function JobDetails({ job }: { job: CleanerJob }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t, i18n } = useTranslation();
   const lang = i18n.language as 'en' | 'hy' | 'ru';
   const earnings = jobEarnings(job);
@@ -243,13 +249,15 @@ function JobCard({
   onChange: (job: CleanerJob) => void;
   tracking: TrackingMode;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [error, setError] = useState<unknown>(null);
   // The buttons of a card are alternatives: while one request is out, the others wait.
   const [sending, setSending] = useState(false);
   // Finishing tells the client the job is done and asks for a rating, so it takes a second tap.
   const [confirmFinish, setConfirmFinish] = useState(false);
-  const status = statusColors[job.status];
+  const status = statusColorsFor(colors)[job.status];
   const next = NEXT_STEP[job.status];
   const declined = job.confirmation === 'declined';
   const needsAnswer = job.status === 'assigned' && job.confirmation === 'pending';
@@ -356,6 +364,8 @@ function JobCard({
 
 /** Time since she started, ticking every second. */
 function Elapsed({ since }: { since: string }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -370,7 +380,7 @@ function Elapsed({ since }: { since: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   pressed: { opacity: 0.7 },
   empty: { fontSize: font.md, color: colors.textMuted, lineHeight: 21 },
@@ -408,4 +418,4 @@ const styles = StyleSheet.create({
     minHeight: TOUCH_TARGET,
   },
   refreshText: { fontSize: font.sm, fontWeight: '600', color: colors.primary },
-});
+}));

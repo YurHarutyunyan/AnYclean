@@ -2,7 +2,7 @@
 // add-ons with what they cover.
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/Button';
@@ -11,9 +11,11 @@ import { Text } from '@/components/Text';
 import { Card, IconBadge } from '@/components/ui';
 import { ADDON_INFO, NOT_INCLUDED, type Service } from '@/lib/services';
 import { formatAMD } from '@shared/pricing';
-import { colors, font, spacing } from '@/theme';
+import { font, makeStyles, spacing, useColors } from '@/theme';
 
 export function ServiceCard({ service, variant }: { service: Service; variant: 'summary' | 'full' }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [open, setOpen] = useState<string | null>(null);
   const full = variant === 'full';
@@ -98,6 +100,7 @@ export function ServiceCard({ service, variant }: { service: Service; variant: '
 
 // "from <price>" and the Order button; on the full card they sit right under the title.
 function Footer({ service }: { service: Service }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <View style={styles.footer}>
@@ -109,6 +112,8 @@ function Footer({ service }: { service: Service }) {
 
 // A titled section of the card that expands and collapses.
 function Collapsible({ title, initiallyOpen = false, children }: { title: string; initiallyOpen?: boolean; children: ReactNode }) {
+  const colors = useColors();
+  const styles = useStyles();
   const [open, setOpen] = useState(initiallyOpen);
   return (
     <View style={styles.section}>
@@ -126,7 +131,7 @@ function Collapsible({ title, initiallyOpen = false, children }: { title: string
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: { gap: spacing.md },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   title: { flex: 1, fontSize: font.lg, fontWeight: '600', color: colors.text },
@@ -146,4 +151,4 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   price: { fontSize: font.md, fontWeight: '600', color: colors.text, fontVariant: ['tabular-nums'] },
-});
+}));

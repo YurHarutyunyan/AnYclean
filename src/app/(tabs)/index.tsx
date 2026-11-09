@@ -1,9 +1,7 @@
 // Home tab: the greeting, for a guest the sign-in card, and one big button that opens the order form. Active orders are on History,
 // a cleaner's jobs on Profile, the services on Services.
-import { router, useFocusEffect } from 'expo-router';
-import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -14,18 +12,13 @@ import { Icon } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { Text } from '@/components/Text';
 import { useAuth } from '@/store/authStore';
-import { colors, continuous, font, radius, spacing } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, useColors } from '@/theme';
 
 export default function Home() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const user = useAuth((s) => s.user);
-  // Light status bar text on the dark green, back to dark when another tab is shown.
-  useFocusEffect(
-    useCallback(() => {
-      setStatusBarStyle('light');
-      return () => setStatusBarStyle('dark');
-    }, []),
-  );
 
   return (
     // The tab bar is below; this screen draws its own top bar, so the top safe area is handled here.
@@ -57,11 +50,11 @@ export default function Home() {
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.forest },
+const useStyles = makeStyles((colors) => ({
+  flex: { flex: 1, backgroundColor: colors.homeBg },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  greeting: { flex: 1, fontSize: font.lg, fontWeight: '600', color: colors.onPrimary },
+  greeting: { flex: 1, fontSize: font.lg, fontWeight: '600', color: colors.text },
   order: {
     backgroundColor: colors.mint,
     borderRadius: radius.xl,
@@ -73,4 +66,4 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
   orderTitle: { fontSize: font.xl, fontWeight: '700', color: colors.onMint },
   orderHint: { fontSize: font.md, lineHeight: 21, color: colors.onMint, opacity: 0.85 },
-});
+}));

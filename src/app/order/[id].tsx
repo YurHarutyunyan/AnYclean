@@ -24,11 +24,13 @@ import { enablePush } from '@/lib/push';
 import { usePolling } from '@/lib/usePolling';
 import { selectionFeedback, successFeedback } from '@/lib/haptics';
 import { formatDateTime, formatElapsed, formatWhen, STATUS_ICONS } from '@/lib/orderFormat';
-import { colors, continuous, font, fonts, radius, spacing, statusColors, TOUCH_TARGET } from '@/theme';
+import { continuous, font, fonts, makeStyles, radius, spacing, statusColorsFor, TOUCH_TARGET, useColors } from '@/theme';
 
 const POLL_MS = 5000;
 
 export default function OrderStatus() {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   // `pay` starts the card payment right away (set by the new order form);
   // `photos=failed` says some photos from the form didn't upload.
@@ -123,7 +125,7 @@ export default function OrderStatus() {
       ) : null}
 
       <View style={[styles.hero, order.status === 'cancelled' && { backgroundColor: colors.border }]}>
-        <View style={[styles.heroIcon, { backgroundColor: statusColors[order.status].fg }]}>
+        <View style={[styles.heroIcon, { backgroundColor: statusColorsFor(colors)[order.status].fg }]}>
           {order.status === 'searching' ? (
             <ActivityIndicator color={colors.onPrimary} />
           ) : (
@@ -241,6 +243,8 @@ function PaymentCard({
   autoPay?: boolean;
   onAutoPay?: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -330,6 +334,7 @@ function PaymentCard({
 }
 
 function PaymentNote({ icon, color, text }: { icon: 'cash' | 'card' | 'checkCircle'; color: string; text: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.paymentNote}>
       <Icon name={icon} size={18} color={color} />
@@ -344,6 +349,8 @@ function eventTime(order: OrderDetail, status: OrderDetail['status']): string | 
 }
 
 function Elapsed({ since }: { since?: string }) {
+  const colors = useColors();
+  const styles = useStyles();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -359,6 +366,8 @@ function Elapsed({ since }: { since?: string }) {
 }
 
 function Timeline({ order }: { order: OrderDetail }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const steps =
     order.status === 'cancelled'
@@ -399,6 +408,8 @@ function DetailRow({
   label: string;
   value: string;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.detailRow}>
       <Icon name={icon} size={18} color={colors.primaryDark} />
@@ -414,6 +425,7 @@ function DetailRow({
 
 /** Repeat booking: how often, the next cleaning, and stopping it (two taps, like cancelling). */
 function RepeatCard({ order, onChanged }: { order: OrderDetail; onChanged: (o: OrderDetail) => void }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -467,6 +479,8 @@ function RepeatCard({ order, onChanged }: { order: OrderDetail; onChanged: (o: O
 
 /** Two taps to cancel, without a native dialog (Alert isn't available on web). Says whether it's still free. */
 function CancelButton({ order, onCancelled }: { order: OrderDetail; onCancelled: (o: OrderDetail) => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   const orderId = order.id;
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
@@ -540,6 +554,8 @@ function DoneCards({ order, onChanged }: { order: OrderDetail; onChanged: (o: Or
 }
 
 function RateCard({ order, onRated }: { order: OrderDetail; onRated: (o: OrderDetail) => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
@@ -602,7 +618,7 @@ function RateCard({ order, onRated }: { order: OrderDetail; onRated: (o: OrderDe
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   hero: {
@@ -693,4 +709,4 @@ const styles = StyleSheet.create({
   lateNoteText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.text },
   stars: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs },
   star: { width: TOUCH_TARGET + 4, height: TOUCH_TARGET + 4, alignItems: 'center', justifyContent: 'center' },
-});
+}));

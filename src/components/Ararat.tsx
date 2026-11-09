@@ -2,9 +2,10 @@
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { colors } from '@/theme';
+import { useColors } from '@/theme';
 
 export function Ararat({ height = 96 }: { height?: number }) {
+  const colors = useColors();
   // Decorative: hidden from screen readers.
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>

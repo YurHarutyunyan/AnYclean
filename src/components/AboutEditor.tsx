@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { ABOUT_MAX, ABOUT_SHOWN, type CleanerSelf } from '@shared/types';
@@ -9,10 +9,11 @@ import { Text } from '@/components/Text';
 import { Field } from '@/components/ui';
 import { api } from '@/lib/api';
 import { successFeedback } from '@/lib/haptics';
-import { colors, font, spacing } from '@/theme';
+import { font, makeStyles, spacing } from '@/theme';
 
 /** A few words about herself that clients see on her card (the first ABOUT_SHOWN characters), with a counter. */
 export function AboutEditor({ cleaner, onChange }: { cleaner: CleanerSelf; onChange: (c: CleanerSelf) => void }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const [about, setAbout] = useState(cleaner.about.slice(0, ABOUT_MAX));
   const [saved, setSaved] = useState(false);
@@ -60,7 +61,7 @@ export function AboutEditor({ cleaner, onChange }: { cleaner: CleanerSelf; onCha
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   box: { gap: spacing.sm },
   counter: { fontSize: font.sm, color: colors.textMuted, textAlign: 'right' },
-});
+}));

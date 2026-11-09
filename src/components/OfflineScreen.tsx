@@ -7,9 +7,11 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
-import { colors, continuous, font, fonts, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
+import { continuous, font, fonts, makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
 export function OfflineScreen({ onRetry }: { onRetry: () => Promise<void> }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <SafeAreaView style={styles.outer}>
@@ -27,7 +29,7 @@ export function OfflineScreen({ onRetry }: { onRetry: () => Promise<void> }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   outer: {
     flex: 1,
     width: '100%',
@@ -59,4 +61,4 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, fontSize: font.xl, color: colors.text, textAlign: 'center' },
   text: { fontSize: font.md, lineHeight: 22, color: colors.textMuted, textAlign: 'center' },
   button: { alignSelf: 'stretch', marginTop: spacing.sm },
-});
+}));

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { District } from '@shared/districts';
@@ -11,7 +11,7 @@ import { selectionFeedback } from '@/lib/haptics';
 import { useBookableDates } from '@/lib/useBookableDates';
 import { useDayLabel } from '@/lib/useDayLabel';
 import { useSlots } from '@/lib/useSlots';
-import { colors, font, spacing, TOUCH_TARGET } from '@/theme';
+import { font, makeStyles, spacing, TOUCH_TARGET } from '@/theme';
 
 type Props = {
   date: string;
@@ -34,6 +34,7 @@ type Props = {
  * stays open: the server still checks when the order is sent.
  */
 export function SlotPicker({ date, onDateChange, time, onTimeChange, job, exclude, refreshKey, noSlotsText }: Props) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const dayLabel = useDayLabel();
   const dates = useBookableDates();
@@ -118,7 +119,7 @@ export function SlotPicker({ date, onDateChange, time, onTimeChange, job, exclud
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   pressed: { opacity: 0.7 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -128,4 +129,4 @@ const styles = StyleSheet.create({
   note: { fontSize: font.sm, color: colors.textMuted, lineHeight: 18 },
   action: { fontSize: font.sm, fontWeight: '600', color: colors.primary },
   retry: { minHeight: TOUCH_TARGET, justifyContent: 'center' },
-});
+}));

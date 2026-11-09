@@ -10,7 +10,7 @@
 //                                                   `failed: true` if the lookup itself failed, e.g. offline)
 // and accepts { type: 'center', lat, lng } to move the map.
 import type { Location } from '@shared/districts';
-import { colors } from '@/theme';
+import { lightColors as colors } from '@/theme';
 
 export const YANDEX_MAPS_KEY = process.env.EXPO_PUBLIC_YANDEX_MAPS_KEY || '';
 /** Yandex gives the Geocoder its own key; one key with both products linked also works. */

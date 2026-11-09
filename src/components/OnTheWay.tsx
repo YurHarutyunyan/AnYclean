@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { CleanerOnTheWay, OrderDetail } from '@shared/types';
@@ -8,7 +8,7 @@ import { Text } from '@/components/Text';
 import { TrackMap } from '@/components/TrackMap';
 import { Card, IconBadge } from '@/components/ui';
 import { formatAge, formatClock, formatDateTime, OLD_POSITION_MINUTES } from '@/lib/orderFormat';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 /** Her phone has not reported a position for this long: she may be out of signal (or the app was closed). */
 export const STALE_AFTER_MINUTES = 5;
@@ -35,6 +35,7 @@ export function OnTheWay({ order }: { order: OrderDetail }) {
 }
 
 function WithPosition({ order, way, lang }: { order: OrderDetail; way: CleanerOnTheWay; lang: string }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   // Ticks so "last seen N min ago" stays right between polls.
   const [now, setNow] = useState(() => Date.now());
@@ -88,6 +89,8 @@ function WithPosition({ order, way, lang }: { order: OrderDetail; way: CleanerOn
 
 /** Her last position is days (or hours) old: nothing on a map or an estimate is true any more, so say so and offer a call. */
 function NoRecentPosition({ order, ago }: { order: OrderDetail; ago: number }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const cleaner = order.cleaner;
   return (
@@ -116,6 +119,7 @@ function NoRecentPosition({ order, ago }: { order: OrderDetail; ago: number }) {
 
 /** She pressed "On my way" but her phone has not posted a position (yet): a guess, clearly labelled as one. */
 function WithoutPosition({ order, lang }: { order: OrderDetail; lang: string }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const est = order.cleanerEstimate ?? null;
   const home = est?.basis === 'home' && est.etaMinutes !== null;
@@ -162,7 +166,7 @@ function WithoutPosition({ order, lang }: { order: OrderDetail; lang: string }) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   onTheWay: { gap: spacing.md },
   trackMap: { height: 200, borderRadius: radius.md, overflow: 'hidden', ...continuous },
   callButton: {
@@ -180,4 +184,4 @@ const styles = StyleSheet.create({
   sub: { fontSize: font.sm, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   stale: { padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.dangerSoft, ...continuous },
   staleText: { fontSize: font.sm, lineHeight: 18, color: colors.dangerDark },
-});
+}));

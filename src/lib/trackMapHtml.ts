@@ -3,7 +3,7 @@
 // { type: 'cleaner', lat, lng } to move the cleaner's dot and reframe. Display only: no lookups, no messages back.
 import type { Location } from '@shared/districts';
 import { YANDEX_MAPS_KEY } from '@/lib/mapHtml';
-import { colors } from '@/theme';
+import { lightColors as colors } from '@/theme';
 
 // One line each: they go inside JavaScript string literals in the page.
 const PIN =

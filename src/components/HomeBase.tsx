@@ -7,9 +7,11 @@ import type { CleanerHome } from '@shared/types';
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { IconBadge, Section } from '@/components/ui';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 export function HomeBase({ home, error }: { home: CleanerHome | null; error?: string }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <Section title={t('cleaner.homeTitle')} hint={t('cleaner.homeHint')}>
@@ -30,7 +32,7 @@ export function HomeBase({ home, error }: { home: CleanerHome | null; error?: st
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   pressed: { opacity: 0.7 },
   row: {
@@ -51,4 +53,4 @@ const styles = StyleSheet.create({
   label: { fontSize: font.md, fontWeight: '600', color: colors.text },
   sub: { fontSize: font.sm, color: colors.textMuted, marginTop: 2 },
   error: { fontSize: font.sm, color: colors.danger },
-});
+}));

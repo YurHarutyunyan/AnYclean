@@ -1,16 +1,17 @@
 // "You are a guest": the card that sends someone who isn't signed in to the sign-in / register screen.
 import { router } from 'expo-router';
-import { StyleSheet } from 'react-native';
+
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/Button';
 import { type IconName } from '@/components/Icon';
 import { Text } from '@/components/Text';
 import { Card, IconBadge } from '@/components/ui';
-import { colors, font, spacing } from '@/theme';
+import { font, makeStyles, spacing } from '@/theme';
 
 // `icon` and `note` (one more helpful line) are for the empty-state screens (Orders, Profile).
 export function GuestCard({ title, hint, icon, note }: { title?: string; hint?: string; icon?: IconName; note?: string }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <Card style={styles.card}>
@@ -25,8 +26,8 @@ export function GuestCard({ title, hint, icon, note }: { title?: string; hint?: 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: { gap: spacing.sm },
   title: { fontSize: font.md, fontWeight: '600', color: colors.text },
   hint: { fontSize: font.md, lineHeight: 21, color: colors.textMuted },
-});
+}));

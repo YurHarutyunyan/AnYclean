@@ -15,7 +15,7 @@ import { Text } from '@/components/Text';
 import { Card, Chip, Section, Stepper } from '@/components/ui';
 import { todayKey } from '@/lib/dates';
 import { useDayLabel } from '@/lib/useDayLabel';
-import { colors, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { font, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 const clock = (h: number) => `${String(h).padStart(2, '0')}:00`;
 const MAX_RANGES_PER_DAY = 6;
@@ -46,6 +46,8 @@ type Props = {
 };
 
 export function FreeTimeEditor({ periods, onAdd, onRemove }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const dayLabel = useDayLabel();
   const today = todayKey();
@@ -274,6 +276,8 @@ function RangesEditor({
   problem?: string;
   onCopy?: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const set = (i: number, patch: Partial<HourRange>) =>
     onChange(ranges.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -357,7 +361,7 @@ function RangesEditor({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   empty: { fontSize: font.md, color: colors.textMuted, lineHeight: 21 },
   list: { paddingVertical: 0 },
   day: { paddingVertical: spacing.sm, gap: spacing.xs },
@@ -394,4 +398,4 @@ const styles = StyleSheet.create({
   linkText: { fontSize: font.md, fontWeight: '600', color: colors.primary },
   problem: { fontSize: font.sm, color: colors.danger },
   summary: { fontSize: font.sm, color: colors.textMuted },
-});
+}));

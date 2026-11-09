@@ -2,7 +2,7 @@
 // approves) go on and off duty.
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { type LayoutChangeEvent, ScrollView, type ScrollViewInstance, StyleSheet, Switch, View } from 'react-native';
+import { type LayoutChangeEvent, ScrollView, type ScrollViewInstance, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { District } from '@shared/districts';
@@ -22,9 +22,10 @@ import { api } from '@/lib/api';
 import { successFeedback } from '@/lib/haptics';
 import { useAuth } from '@/store/authStore';
 import { usePickedPlace } from '@/store/pickedPlace';
-import { colors, font, spacing } from '@/theme';
+import { font, makeStyles, spacing, useColors } from '@/theme';
 
 export default function CleanerScreen() {
+  const styles = useStyles();
   const { t } = useTranslation();
   // undefined while loading; null when the user never applied.
   const [cleaner, setCleaner] = useState<CleanerSelf | null | undefined>(undefined);
@@ -76,6 +77,7 @@ export default function CleanerScreen() {
 
 /** The application: her home pin, where she works and a few words about herself. Free times come right after. */
 function Apply({ rejected, onApplied }: { rejected: boolean; onApplied: (c: CleanerSelf) => void }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const picked = usePickedPlace((s) => s.home);
   const setPicked = usePickedPlace((s) => s.setHome);
@@ -142,6 +144,8 @@ function Working({
   onChange: (c: CleanerSelf) => void;
   scrollTo: (y: number) => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const phone = useAuth((s) => s.user?.phone);
   const [districts, setDistricts] = useState(cleaner.districts);
@@ -293,7 +297,7 @@ function Working({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   stack: { gap: spacing.xl },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
@@ -306,4 +310,4 @@ const styles = StyleSheet.create({
   dutyTitle: { fontSize: font.lg, fontWeight: '600', color: colors.text },
   dutyHint: { fontSize: font.sm, lineHeight: 18, color: colors.textMuted, marginTop: 2 },
   submit: { gap: spacing.md },
-});
+}));

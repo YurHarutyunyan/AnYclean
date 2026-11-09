@@ -9,9 +9,10 @@ import { Text } from '@/components/Text';
 import { IconBadge } from '@/components/ui';
 import { loadNoWorkerSeen, saveNoWorkerSeen } from '@/lib/noWorkerStorage';
 import { useFocusOnOpen } from '@/lib/useFocusOnOpen';
-import { colors, continuous, font, radius, shadow, spacing } from '@/theme';
+import { continuous, font, makeStyles, radius, shadow, spacing } from '@/theme';
 
 export function NoWorkerDialog({ orderId }: { orderId: number }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const titleRef = useFocusOnOpen(open);
@@ -50,7 +51,7 @@ export function NoWorkerDialog({ orderId }: { orderId: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   backdrop: { flex: 1, backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
   card: {
     width: '100%',
@@ -65,4 +66,4 @@ const styles = StyleSheet.create({
   title: { fontSize: font.xl, fontWeight: '700', color: colors.text },
   text: { fontSize: font.md, lineHeight: 22, color: colors.textMuted },
   buttons: { marginTop: spacing.sm },
-});
+}));

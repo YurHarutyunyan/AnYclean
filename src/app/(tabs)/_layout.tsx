@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { colors, cyrillicFonts, fonts } from '@/theme';
+import { cyrillicFonts, fonts, useColors } from '@/theme';
 
 export const TABS: { name: string; icon: IconName }[] = [
   { name: 'index', icon: 'home' },
@@ -21,6 +21,7 @@ export const TAB_BAR_CONTENT_HEIGHT = 60;
 export const TAB_LABEL_SIZE = 12;
 
 export default function TabLayout() {
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const ru = i18n.language === 'ru';

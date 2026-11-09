@@ -3,7 +3,7 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { MAX_WORK_PHOTOS, type WorkPhotoKind } from '@shared/types';
@@ -13,7 +13,7 @@ import { ErrorNotice } from '@/components/states';
 import { Text } from '@/components/Text';
 import { api, type PhotoFile, photoUrl } from '@/lib/api';
 import { successFeedback } from '@/lib/haptics';
-import { colors, font, radius, spacing } from '@/theme';
+import { font, makeStyles, radius, spacing, useColors } from '@/theme';
 
 const THUMB = 76;
 
@@ -35,6 +35,8 @@ export function WorkPhotoSection({
   required?: boolean;
   onUploaded: (path: string) => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [local, setLocal] = useState<Local[]>([]);
   const [sending, setSending] = useState(false);
@@ -108,11 +110,11 @@ export function WorkPhotoSection({
                   hitSlop={11}
                   style={styles.remove}
                 >
-                  <Icon name="close" size={12} color={colors.onPrimary} />
+                  <Icon name="close" size={12} color={colors.white} />
                 </Pressable>
               ) : (
                 <View style={styles.progress} accessibilityLabel={t('jobs.photos.uploading')}>
-                  <ActivityIndicator color={colors.onPrimary} />
+                  <ActivityIndicator color={colors.white} />
                 </View>
               )}
             </View>
@@ -151,7 +153,7 @@ export function WorkPhotoSection({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   section: { gap: spacing.sm },
   title: { fontSize: font.md, fontWeight: '600', color: colors.text },
   hint: { fontSize: font.sm, color: colors.textMuted },
@@ -182,4 +184,4 @@ const styles = StyleSheet.create({
   },
   failed: { gap: spacing.sm },
   failedText: { fontSize: font.sm, color: colors.danger },
-});
+}));

@@ -1,10 +1,10 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { FavouriteCleaner } from '@shared/types';
 import { Text } from '@/components/Text';
 import { Chip } from '@/components/ui';
-import { colors, font, spacing } from '@/theme';
+import { font, makeStyles, spacing } from '@/theme';
 
 /**
  * "Prefer: [Anna] [Mariam] [Any cleaner]" on the order form: which favourite is offered the job first.
@@ -19,6 +19,7 @@ export function PreferredCleaner({
   value: number | null;
   onChange: (id: number | null) => void;
 }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   if (favourites.length === 0) return null;
   return (
@@ -34,8 +35,8 @@ export function PreferredCleaner({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   box: { gap: spacing.sm },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   note: { fontSize: font.sm, color: colors.textMuted, lineHeight: 18 },
-});
+}));

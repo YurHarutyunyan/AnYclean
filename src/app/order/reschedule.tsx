@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { FREE_CANCEL_HOURS, isLateChange } from '@shared/policy';
@@ -17,10 +17,11 @@ import { bookableDates, slotOf, slotToISO } from '@/lib/dates';
 import { successFeedback } from '@/lib/haptics';
 import { formatWhen } from '@/lib/orderFormat';
 import { useDayLabel } from '@/lib/useDayLabel';
-import { colors, continuous, font, radius, spacing } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, useColors } from '@/theme';
 
 /** "Change time": the same day and time picker as the new order form, for an order not yet under way. */
 export default function Reschedule() {
+  const styles = useStyles();
   const { t } = useTranslation();
   const dayLabel = useDayLabel();
   const id = Number(useLocalSearchParams<{ id: string }>().id);
@@ -151,6 +152,8 @@ export default function Reschedule() {
 }
 
 function Note({ icon, text, warn }: { icon: IconName; text: string; warn?: boolean }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={[styles.noteBox, warn && styles.warn]}>
       <Icon name={icon} size={18} color={warn ? colors.amber : colors.textMuted} />
@@ -159,7 +162,7 @@ function Note({ icon, text, warn }: { icon: IconName; text: string; warn?: boole
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   loading: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   current: { fontSize: font.lg, fontWeight: '600', color: colors.text },
   note: { fontSize: font.sm, color: colors.textMuted, lineHeight: 18 },
@@ -177,4 +180,4 @@ const styles = StyleSheet.create({
   noteText: { flex: 1, fontSize: font.sm, lineHeight: 18, color: colors.text },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   price: { fontSize: font.xl, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
-});
+}));

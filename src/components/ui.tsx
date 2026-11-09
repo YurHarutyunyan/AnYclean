@@ -15,13 +15,15 @@ import { useTranslation } from 'react-i18next';
 import { Icon, IconName } from '@/components/Icon';
 import { Text, TextInput } from '@/components/Text';
 import { selectionFeedback } from '@/lib/haptics';
-import { colors, continuous, font, radius, spacing, TOUCH_TARGET } from '@/theme';
+import { continuous, font, makeStyles, radius, spacing, TOUCH_TARGET, useColors } from '@/theme';
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles();
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
 export function SectionTitle({ children, hint }: { children: ReactNode; hint?: string }) {
+  const styles = useStyles();
   return (
     <View style={{ gap: 2 }}>
       <Text style={styles.sectionTitle} accessibilityRole="header">
@@ -44,6 +46,7 @@ export function Section({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
   return (
     <View style={[styles.section, style]}>
       <SectionTitle hint={hint}>{title}</SectionTitle>
@@ -54,6 +57,8 @@ export function Section({
 
 /** Rounded square holding an icon, used at the start of list rows. */
 export function IconBadge({ name, tone = 'soft' }: { name: IconName; tone?: 'soft' | 'solid' }) {
+  const colors = useColors();
+  const styles = useStyles();
   const solid = tone === 'solid';
   return (
     <View style={[styles.badge, solid && { backgroundColor: colors.primary }]}>
@@ -83,6 +88,7 @@ export function Chip({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -130,6 +136,8 @@ export function Stepper({
   /** How the value is shown, e.g. "3 h". */
   format?: (v: number) => string;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const change = (v: number) => {
     selectionFeedback();
@@ -165,6 +173,8 @@ function StepperButton({
   disabled: boolean;
   onPress: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -189,6 +199,8 @@ type FieldProps = TextInputProps & {
 };
 
 export function Field({ label, error, hint, ref, inputStyle, ...input }: FieldProps) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={{ gap: spacing.xs }}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -229,6 +241,8 @@ type CodeInputProps = Omit<TextInputProps, 'value' | 'onChangeText'> & {
  * A single real input lies over the boxes, which keeps paste, SMS autofill and the keyboard working as usual.
  */
 export function CodeInput({ label, value, onChangeText, length, invalid, checking, ref, ...input }: CodeInputProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
   const half = Math.ceil(length / 2);
@@ -290,7 +304,7 @@ export function CodeInput({ label, value, onChangeText, length, invalid, checkin
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   section: { gap: spacing.md },
   card: {
     backgroundColor: colors.surface,
@@ -394,4 +408,4 @@ const styles = StyleSheet.create({
     color: 'transparent',
   },
   error: { color: colors.danger, fontSize: font.sm },
-});
+}));

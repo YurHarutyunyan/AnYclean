@@ -1,12 +1,12 @@
 import { Stack } from 'expo-router';
 import { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/Text';
 import { Button } from '@/components/Button';
 import { ErrorNotice } from '@/components/states';
-import { colors, font, shadow, spacing } from '@/theme';
+import { font, makeStyles, shadow, spacing } from '@/theme';
 
 type Props = {
   title: string;
@@ -34,6 +34,7 @@ export function FormScreen({
   error,
   footerExtra,
 }: Props) {
+  const styles = useStyles();
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
       {/* The screen name lives in the native navigation bar. */}
@@ -55,7 +56,7 @@ export function FormScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   content: { padding: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl + spacing.lg, gap: spacing.xxl },
   footer: {
@@ -67,4 +68,4 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   hint: { color: colors.textMuted, fontSize: font.sm, textAlign: 'center' },
-});
+}));

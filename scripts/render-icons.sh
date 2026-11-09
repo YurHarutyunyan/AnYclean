@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Renders the app icon, Android adaptive layers, favicon and splash from assets/source/*.svg
-# with headless Google Chrome, then fixes up the PNGs with Python Pillow (alpha, exact sizes).
+# Makes the app icon, favicon and Android adaptive layers from the cleaner illustration
+# (assets/source/cleaner-illustration.png: her face, raised hand and the window, cropped square), and renders the
+# splash from assets/source/splash-icon.svg with headless Google Chrome. Python Pillow does the cropping and fix-ups.
 # Usage: bash scripts/render-icons.sh   (from the project root)
 set -euo pipefail
 
@@ -24,32 +25,33 @@ EOF
     --window-size="$size,$size" --screenshot="$out" "file://$TMP/page.html" >/dev/null 2>&1
 }
 
-render "$SRC/icon.svg"                    assets/icon.png 1024
-render "$SRC/icon.svg"                    assets/favicon.png 48
-render "$SRC/android-icon-foreground.svg" assets/android-icon-foreground.png 1024
-render "$SRC/android-icon-background.svg" assets/android-icon-background.png 1024
-render "$SRC/android-icon-monochrome.svg" assets/android-icon-monochrome.png 1024
-render "$SRC/splash-icon.svg"             assets/splash-icon.png 1024
+render "$SRC/splash-icon.svg" assets/splash-icon.png 1024
 
-# Contact sheet: the icon at 1024, 180 and 48 px, plus the adaptive icon masked as a circle.
-for s in 180 48; do render "$SRC/icon.svg" "$TMP/icon-$s.png" "$s"; done
-
-python3 - "$TMP" <<'EOF'
-import sys
+python3 - <<'EOF'
 from PIL import Image, ImageDraw
 
-tmp = sys.argv[1]
-# iOS rejects icons with an alpha channel.
-Image.open('assets/icon.png').convert('RGB').save('assets/icon.png', optimize=True)
-Image.open('assets/android-icon-background.png').convert('RGB').save('assets/android-icon-background.png', optimize=True)
-for name in ['favicon', 'android-icon-foreground', 'android-icon-monochrome', 'splash-icon']:
-    path = f'assets/{name}.png'
-    Image.open(path).convert('RGBA').save(path, optimize=True)
+src = Image.open('assets/source/cleaner-illustration.png').convert('RGB')
+# The square that reads at icon size: face, gloved hand with the cloth, spray bottle and window (source pixels).
+LEFT, TOP, SIDE = 150, 30, 800
+square = src.crop((LEFT, TOP, LEFT + SIDE, TOP + SIDE))
+# iOS rejects icons with an alpha channel, so RGB.
+square.resize((1024, 1024), Image.LANCZOS).save('assets/icon.png', optimize=True)
+square.resize((48, 48), Image.LANCZOS).save('assets/favicon.png', optimize=True)
+
+# Android adaptive icon: launchers show only the middle 72/108 of the layer, so the same square goes in the
+# middle, with the rest of the illustration around it and its near-black backdrop where the picture ends.
+DARK = (8, 12, 10)
+full = round(SIDE * 108 / 72)
+layer = Image.new('RGB', (full, full), DARK)
+layer.paste(src, (full // 2 - (LEFT + SIDE // 2), full // 2 - (TOP + SIDE // 2)))
+layer.resize((1024, 1024), Image.LANCZOS).save('assets/android-icon-foreground.png', optimize=True)
+Image.new('RGB', (1024, 1024), DARK).save('assets/android-icon-background.png', optimize=True)
+Image.open('assets/splash-icon.png').convert('RGBA').save('assets/splash-icon.png', optimize=True)
 
 paper = (245, 246, 249)
 big = Image.open('assets/icon.png')
-i180 = Image.open(f'{tmp}/icon-180.png').convert('RGB')
-i48 = Image.open(f'{tmp}/icon-48.png').convert('RGB')
+i180 = big.resize((180, 180), Image.LANCZOS)
+i48 = big.resize((48, 48), Image.LANCZOS)
 
 def rounded(img, r):
     mask = Image.new('L', img.size, 0)
@@ -62,11 +64,6 @@ fg = Image.open('assets/android-icon-foreground.png').convert('RGBA')
 adaptive = Image.alpha_composite(bg, fg)
 inset = round(1024 * 18 / 108)
 adaptive = adaptive.crop((inset, inset, 1024 - inset, 1024 - inset)).resize((180, 180), Image.LANCZOS)
-mono_fg = Image.open('assets/android-icon-monochrome.png').convert('RGBA')
-mono = Image.new('RGBA', (1024, 1024), (225, 226, 240, 255))
-tint = Image.new('RGBA', (1024, 1024), (6, 61, 44, 255))
-mono.paste(tint, (0, 0), mono_fg.split()[3])
-mono = mono.crop((inset, inset, 1024 - inset, 1024 - inset)).resize((180, 180), Image.LANCZOS)
 splash = Image.new('RGBA', (1024, 1024), (6, 61, 44, 255))
 splash = Image.alpha_composite(splash, Image.open('assets/splash-icon.png').convert('RGBA')).resize((180, 180), Image.LANCZOS)
 
@@ -78,15 +75,14 @@ x += 1024 + pad * 2
 y = pad
 sheet.paste(i180, (x, y), rounded(i180, 40)[1])
 sheet.paste(i48, (x + 180 + pad, y + 66), rounded(i48, 11)[1])
-# Android: adaptive icon and themed (monochrome) icon under a circle mask, then the splash.
+# Android: the adaptive icon under a circle mask, then the splash.
 y += 180 + pad
 circle = Image.new('L', (180, 180), 0)
 ImageDraw.Draw(circle).ellipse([0, 0, 179, 179], fill=255)
 sheet.paste(adaptive, (x, y), circle)
-sheet.paste(mono, (x + 180 + pad, y), circle)
 y += 180 + pad
 sheet.paste(splash, (x, y))
 sheet.save('assets/source/contact-sheet.png', optimize=True)
 EOF
 
-echo "Rendered: assets/icon.png favicon.png android-icon-*.png splash-icon.png, assets/source/contact-sheet.png"
+echo "Made: assets/icon.png favicon.png android-icon-*.png splash-icon.png, assets/source/contact-sheet.png"

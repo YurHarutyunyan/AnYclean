@@ -86,12 +86,12 @@ export const rangeOf = (areaM2: number) => AREA_RANGES.find((r) => areaM2 <= r.m
 /** Whether a stored area is a range's max (what a picked range is saved as). */
 export const isRangeMax = (areaM2: number) => AREA_RANGES.some((r) => r.max === areaM2);
 
-/** The area as shown: "68" for an exact one, "51–75" for a picked range, "≤35" for the first range (no unit). */
+/** The area as shown: "68" for an exact one, "51–75" for a picked range, "0–35" for the first one (no unit). */
 export function areaText(areaM2: number, exact = true): string {
   if (exact) return String(areaM2);
   const r = rangeOf(areaM2);
   if (!r) return String(areaM2);
-  return r.min === MIN_AREA_M2 ? `≤${r.max}` : `${r.min}–${r.max}`;
+  return r.min === MIN_AREA_M2 ? `0–${r.max}` : `${r.min}–${r.max}`;
 }
 
 /** The area typed by the client as a whole number of m², or null when it isn't one in MIN_AREA_M2..MAX_AREA_M2. */

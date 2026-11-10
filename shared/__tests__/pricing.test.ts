@@ -7,6 +7,7 @@ import {
   formatAMD,
   isAllowedPrice,
   isWeekendInYerevan,
+  areaText,
   parseAreaM2,
   pricedSize,
   snapPrice,
@@ -76,6 +77,12 @@ describe('area', () => {
     expect(estimatedHours('4plus', NONE, 160)).toBe(6);
     expect(estimatedHours('4plus', NONE, 161)).toBe(7);
     expect(isAllowedPrice(p.total)).toBe(true);
+  });
+
+  it('shows a picked range as from–to, the first from 0', () => {
+    expect(areaText(35, false)).toBe('0–35');
+    expect(areaText(75, false)).toBe('51–75');
+    expect(areaText(68)).toBe('68');
   });
 
   it('reads only a whole number of m² in range', () => {

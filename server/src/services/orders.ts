@@ -34,6 +34,7 @@ import {
   type CreateOrderBody,
   type DisputeOutcome,
   type EtaSource,
+  type EventActor,
   type OrderDetail,
   type OrderEta,
   type OrderEvent,
@@ -611,12 +612,32 @@ export function shownAbout(about: string): string {
   return `${(space > ABOUT_SHOWN / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
+const CLEANER_KINDS: EventKind[] = ['by_cleaner', 'offer_accepted', 'cleaner_declined'];
+const SYSTEM_KINDS: EventKind[] = ['expired', 'auto_confirmed', 'repeat', 'repeat_no_capacity'];
+const CLIENT_KINDS: EventKind[] = ['rescheduled', 'late_cancel', 'confirmed', 'disputed', 'edited'];
+
+/**
+ * Who made an event, for the client's order history. The events table keeps only the dispatcher's id, so the rest
+ * follows from what happened: the cleaner's own steps, the server's (expiry, auto-confirm, repeats), the client's
+ * (booking, cancelling, moving, editing, checking the result). A plain status change nobody claimed came from the
+ * dispatch CLI or the server.
+ */
+export function eventActor(e: Pick<OrderEvent, 'status' | 'kind'>, dispatcherId: number | null): EventActor {
+  if (dispatcherId !== null || e.kind === 'dispute_resolved') return 'team';
+  if (e.kind && CLEANER_KINDS.includes(e.kind)) return 'cleaner';
+  if (e.kind && SYSTEM_KINDS.includes(e.kind)) return 'system';
+  if (e.kind && CLIENT_KINDS.includes(e.kind)) return 'client';
+  return e.status === 'searching' || e.status === 'cancelled' ? 'client' : 'system';
+}
+
 function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): OrderDetail {
   const id = r.id;
   const cleaner = r.cleaner_id ? orderCleaner(db, r.cleaner_id) : null;
-  const events = db
-    .prepare('SELECT status, at, kind, detail FROM order_events WHERE order_id = ? ORDER BY id')
-    .all(id) as OrderDetail['events'];
+  const events = (
+    db
+      .prepare('SELECT status, at, kind, detail, dispatcher_id FROM order_events WHERE order_id = ? ORDER BY id')
+      .all(id) as (OrderEvent & { dispatcher_id: number | null })[]
+  ).map(({ dispatcher_id, ...e }) => ({ ...e, actor: eventActor(e, dispatcher_id) }));
   const photos = (
     db.prepare('SELECT id, storage_key FROM order_photos WHERE order_id = ? ORDER BY id').all(id) as {
       id: number;

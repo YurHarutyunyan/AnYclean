@@ -362,6 +362,15 @@ The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`
   order is created as cash, noted in its history.
   `POST /orders/:id/repeat/stop` stops the repeat (orders already created stay). Deleting the account deletes repeats.
 - Cleaners are not texted when a client moves or cancels a job: the dispatcher sees it in the order history.
+- `POST /orders/:id/edit { address?, notes?, phone?, apartmentSize?, windows? }` changes an order's details. Address
+  text, notes and contact phone change until the order is done or cancelled (the map pin stays; another place is a
+  new order). Size and window washing change only while it is waiting for a cleaner or assigned, with the same rules
+  as moving it (`slot_unavailable`, `card_price_change`, keep the cleaner if she is free for the new length, else back
+  to "needs a cleaner"); a promo order keeps its size (`409 promo_price_change`). Each change is recorded as an
+  `edited` event with the old and new values, and the cleaner on the job gets a "Job details changed" push.
+- Every event in `GET /orders/:id` carries `actor` (`client`, `team`, `cleaner`, `system`), worked out from the
+  dispatcher id and the event kind (`eventActor` in services/orders.ts), so the app's Order history says who made
+  each change and when.
 
 ## Earnings, fee and payouts
 

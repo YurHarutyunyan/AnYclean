@@ -183,6 +183,39 @@ describe('order screen: states', () => {
     await screen.pressText('reschedule.open');
     expect(router.push).toHaveBeenCalledWith({ pathname: '/order/reschedule', params: { id: '7' } });
   });
+
+  it('opens the edit screen until the order is done or cancelled', async () => {
+    const screen = await show(order({ status: 'in_progress' }));
+    await screen.pressText('edit.open');
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/order/edit', params: { id: '7' } });
+    const done = await show(order({ status: 'done' }));
+    expect(done.text()).not.toContain('edit.open');
+  });
+
+  it('lists the order history newest first, with who made each change', async () => {
+    const screen = await show(
+      order({
+        status: 'assigned',
+        events: [
+          { status: 'searching', at: '2026-10-27T08:00:00Z', kind: null, detail: null, actor: 'client' },
+          { status: 'assigned', at: '2026-10-27T09:00:00Z', kind: null, detail: null, actor: 'team' },
+          {
+            status: 'assigned',
+            at: '2026-10-27T10:00:00Z',
+            kind: 'edited',
+            detail: JSON.stringify({ notes: ['Dog', 'Cat'], windows: [false, true] }),
+            actor: 'client',
+          },
+        ],
+      }),
+    );
+    const text = screen.text();
+    expect(text).toContain('changes.title');
+    expect(text).toContain('changes.edited: changes.fields.notes; order.addons.windows: changes.added');
+    expect(text).toContain('changes.by.team');
+    expect(text).toContain('changes.by.client');
+    expect(text.indexOf('changes.edited')).toBeLessThan(text.indexOf('changes.by.team'));
+  });
 });
 
 describe('order screen: loading failures', () => {

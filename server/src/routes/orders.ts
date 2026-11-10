@@ -26,6 +26,7 @@ import { deletePhotoFiles } from '../services/photos';
 import { assertCanDispute, confirmOrder, disputeOrder } from '../services/quality';
 import { stopRepeat } from '../services/repeats';
 import { rescheduleOrder } from '../services/reschedule';
+import { editOrder } from '../services/edit';
 import { startDispatch } from '../services/dispatch';
 import { assertSlotAvailable } from '../services/slots';
 import { readImageUpload } from '../services/uploads';
@@ -69,6 +70,17 @@ const pagingSchema = z.object({
 });
 
 const rescheduleSchema = z.object({ scheduledAt: z.iso.datetime({ offset: true }) });
+
+/** The details the client can change after booking (see services/edit.ts); at least one. */
+const editSchema = z
+  .object({
+    address: z.string().trim().min(MIN_ADDRESS_LENGTH).max(300).optional(),
+    notes: z.string().trim().max(1000).optional(),
+    phone: z.string().max(40).optional(),
+    apartmentSize: z.enum(APARTMENT_SIZES).optional(),
+    windows: z.boolean().optional(),
+  })
+  .strict();
 
 const ratingSchema = z.object({
   stars: z.number().int().min(1).max(5),
@@ -218,6 +230,11 @@ export const orderRoutes = (
       const id = positiveId(c.req.param('id'));
       const { scheduledAt } = rescheduleSchema.parse(await c.req.json());
       rescheduleOrder(c.var.db, c.var.user.id, id, scheduledAt);
+      return c.json(clientOrder(c, id));
+    })
+    .post('/:id/edit', async (c) => {
+      const id = positiveId(c.req.param('id'));
+      editOrder(c.var.db, c.var.user.id, id, editSchema.parse(await c.req.json()));
       return c.json(clientOrder(c, id));
     })
     .post('/:id/repeat/stop', (c) => {

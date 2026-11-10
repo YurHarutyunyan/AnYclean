@@ -2,12 +2,22 @@ import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { Text } from '@/components/Text';
 import { FREE_CANCEL_HOURS, isLateChange, REPEAT_CREATE_DAYS_AHEAD } from '@shared/policy';
 import { formatAMD } from '@shared/pricing';
-import { CANCELLABLE, isFinal, type OrderDetail, STATUS_FLOW } from '@shared/types';
+import {
+  CANCELLABLE,
+  type EditableField,
+  type EditChanges,
+  type EventKind,
+  isFinal,
+  type OrderDetail,
+  type OrderEvent,
+  STATUS_FLOW,
+} from '@shared/types';
 import { CleanerCard } from '@/components/CleanerCard';
 import { FavouriteHeart } from '@/components/FavouriteHeart';
 import { Button } from '@/components/Button';
@@ -209,6 +219,20 @@ export default function OrderStatus() {
 
       {order.repeat ? <RepeatCard order={order} onChanged={applyAction} /> : null}
 
+      <Card style={{ gap: spacing.md }}>
+        <SectionTitle>{t('changes.title')}</SectionTitle>
+        <History order={order} />
+      </Card>
+
+      {!final ? (
+        <Button
+          label={t('edit.open')}
+          variant="secondary"
+          icon="edit"
+          onPress={() => router.push({ pathname: '/order/edit', params: { id: String(order.id) } })}
+        />
+      ) : null}
+
       {CANCELLABLE.includes(order.status) ? (
         <Button
           label={t('reschedule.open')}
@@ -398,6 +422,64 @@ function Timeline({ order }: { order: OrderDetail }) {
     </View>
   );
 }
+
+/** One line per change: what happened, who did it and when, newest first. */
+function History({ order }: { order: OrderDetail }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const lines = [...order.events].reverse();
+  return (
+    <View style={{ gap: spacing.md }}>
+      {lines.map((e, i) => (
+        <View key={`${e.at}-${i}`} style={{ gap: 2 }}>
+          <Text style={styles.value}>{historyText(t, order, e)}</Text>
+          <Text style={styles.sub}>
+            {e.actor ? `${t(`changes.by.${e.actor}`)} · ` : ''}
+            {formatDateTime(t, e.at)}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** What an event did, in the client's words. */
+function historyText(t: TFunction, order: OrderDetail, e: OrderEvent): string {
+  if (e.kind === 'edited') {
+    let changes: EditChanges = {};
+    try {
+      changes = JSON.parse(e.detail ?? '{}');
+    } catch {
+      // An unreadable detail still says that the order was changed.
+    }
+    const fields = Object.keys(changes) as EditableField[];
+    const parts = fields.map((f) => {
+      const [, to] = changes[f]!;
+      if (f === 'apartmentSize') return `${t('changes.fields.apartmentSize')}: ${t(`order.sizesLong.${String(to)}`)}`;
+      if (f === 'windows') return `${t('order.addons.windows')}: ${t(to ? 'changes.added' : 'changes.removed')}`;
+      if (f === 'phone' || f === 'address') return `${t(`changes.fields.${f}`)}: ${String(to ?? '')}`;
+      return t(`changes.fields.${f}`);
+    });
+    return parts.length ? `${t('changes.edited')}: ${parts.join('; ')}` : t('changes.edited');
+  }
+  if (e.kind === 'rescheduled') {
+    return t('changes.rescheduled', { from: formatWhen(t, e.detail) });
+  }
+  if (e.kind && HISTORY_KINDS.includes(e.kind)) return t(`changes.kinds.${e.kind}`);
+  return t(`status.${e.status}.short`);
+}
+
+const HISTORY_KINDS: EventKind[] = [
+  'late_cancel',
+  'repeat',
+  'repeat_no_capacity',
+  'cleaner_declined',
+  'expired',
+  'confirmed',
+  'auto_confirmed',
+  'disputed',
+  'dispute_resolved',
+];
 
 function DetailRow({
   icon,

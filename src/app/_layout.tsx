@@ -171,6 +171,7 @@ export default function RootLayout() {
             <Stack.Protected guard={!!user}>
               <Stack.Screen name="order/[id]" />
               <Stack.Screen name="order/reschedule" />
+              <Stack.Screen name="order/edit" />
               <Stack.Screen name="account" options={{ headerShown: false, animation: 'none' }} />
               <Stack.Screen name="cleaner" />
               <Stack.Screen name="payment-return" options={{ headerShown: false, animation: 'none' }} />

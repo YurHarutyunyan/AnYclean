@@ -361,7 +361,8 @@
     "no_payout_account": "Add your payout account first.",
     "payout_pending": "A withdrawal request is already open.",
     "invalid_iban": "Enter an IBAN that starts with AM and has 18 digits",
-    "too_many_requests": "Too many attempts. Try again in an hour."
+    "too_many_requests": "Too many attempts. Try again in an hour.",
+    "promo_price_change": "This order has a promo price, so its size and window washing can't change. Cancel it and book again, or call us."
   },
   "account": {
     "title": "Account",
@@ -948,6 +949,47 @@
       "negative": "Your balance is negative. It clears with your next card jobs or when you hand money in.",
       "noAccount": "Add your payout account first.",
       "pending": "A withdrawal request is already open."
+    }
+  },
+  "edit": {
+    "open": "Edit order",
+    "title": "Edit order",
+    "submit": "Save changes",
+    "nothingChanged": "Change something to save.",
+    "addressShort": "Write the full address: street, building and apartment.",
+    "addressHint": "Fix the street, entrance or apartment here. The map pin stays; for another place, book a new order.",
+    "phoneKeep": "Leave empty to keep the current number",
+    "jobLocked": "The size and window washing can change only until the cleaner sets off.",
+    "historyNote": "Every change is saved in the order history, with who made it and when. Your cleaner is told about it."
+  },
+  "changes": {
+    "title": "Order history",
+    "edited": "Changed",
+    "added": "added",
+    "removed": "removed",
+    "rescheduled": "Time changed (was {{from}})",
+    "fields": {
+      "address": "Address",
+      "notes": "Comments",
+      "phone": "Phone",
+      "apartmentSize": "Size"
+    },
+    "by": {
+      "client": "You",
+      "team": "Maven team",
+      "cleaner": "Cleaner",
+      "system": "Automatically"
+    },
+    "kinds": {
+      "late_cancel": "Cancelled less than 24 hours before",
+      "repeat": "Created by your repeat booking",
+      "repeat_no_capacity": "Created by your repeat booking",
+      "cleaner_declined": "The cleaner can't come: looking for another one",
+      "expired": "Cancelled automatically",
+      "confirmed": "You confirmed the result",
+      "auto_confirmed": "Confirmed automatically",
+      "disputed": "You reported a problem",
+      "dispute_resolved": "Your report was answered"
     }
   }
 }

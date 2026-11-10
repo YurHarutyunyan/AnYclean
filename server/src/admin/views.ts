@@ -162,12 +162,42 @@ const RESULT_LABELS: Record<ClientConfirmation, string> = {
   disputed_upheld: 'Disputed: the client was right',
 };
 
+const EDIT_FIELD_LABELS: Record<string, string> = {
+  address: 'address',
+  notes: 'notes',
+  phone: 'phone',
+  apartmentSize: 'size',
+  windows: 'window washing',
+};
+
+/** "size 1 room → 2 rooms; notes «…» → «…»" from an edited event's detail (JSON `{ field: [old, new] }`). */
+const editedLabel = (detail: string | null) => {
+  let changes: Record<string, [unknown, unknown]> = {};
+  try {
+    changes = JSON.parse(detail ?? '{}');
+  } catch {
+    return detail ?? '';
+  }
+  const show = (field: string, v: unknown) =>
+    field === 'apartmentSize'
+      ? (SIZE_LABELS[String(v)] ?? String(v))
+      : typeof v === 'boolean'
+        ? v ? 'yes' : 'no'
+        : v === null || v === ''
+          ? '(empty)'
+          : `«${String(v)}»`;
+  return Object.entries(changes)
+    .map(([f, [from, to]]) => `${EDIT_FIELD_LABELS[f] ?? f} ${show(f, from)} → ${show(f, to)}`)
+    .join('; ');
+};
+
 /** One line of the order's history: the status, and what the client or a repeat did. */
 const eventLabel = (e: OrderEvent) => {
   if (e.kind === 'rescheduled') {
     const result = e.status === 'assigned' ? 'cleaner kept, asked to confirm again' : 'needs a cleaner again';
     return `Moved by the client from ${when(e.detail)}: ${result}`;
   }
+  if (e.kind === 'edited') return `Changed by the client: ${editedLabel(e.detail)}`;
   if (e.kind === 'offer_accepted') return `Assigned automatically: she accepted the offer (${e.detail} km away)`;
   if (e.kind === 'cleaner_declined') return `${e.detail ?? 'The cleaner'} can't come: the order is being offered again`;
   if (e.kind === 'expired') {

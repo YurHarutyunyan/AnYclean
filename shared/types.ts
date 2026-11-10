@@ -26,6 +26,24 @@ export const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 /** Orders the client can still cancel or move to another time (see shared/policy.ts). */
 export const CANCELLABLE: OrderStatus[] = ['searching', 'assigned'];
 
+/**
+ * What the client can change on an order (`POST /orders/:id/edit`). The address text, notes and contact phone change
+ * at any time until the order is done or cancelled. The size and window washing change the price and length of the
+ * job, so like the time they change only while the order is still CANCELLABLE.
+ */
+export const EDITABLE_FIELDS = ['address', 'notes', 'phone', 'apartmentSize', 'windows'] as const;
+export type EditableField = (typeof EDITABLE_FIELDS)[number];
+export const JOB_FIELDS: EditableField[] = ['apartmentSize', 'windows'];
+
+/** What `POST /orders/:id/edit` takes; a field left out stays as it is. */
+export type EditOrderBody = {
+  address?: string;
+  notes?: string;
+  phone?: string;
+  apartmentSize?: ApartmentSize;
+  windows?: boolean;
+};
+
 export function isFinal(status: OrderStatus): boolean {
   return status === 'done' || status === 'cancelled';
 }
@@ -203,7 +221,8 @@ export type OrderSummary = {
  * the order went back to searching; `detail` is her name), `expired` (the server cancelled the order; `detail` is
  * `unpaid`: a card order not paid in time, or `no_cleaner`: nobody took it before its start time), `confirmed` (the
  * client confirmed the result), `auto_confirmed` (no answer within CONFIRMATION_HOURS), `disputed` (the client reported
- * a problem), `dispute_resolved` (the dispatcher decided; `detail` is the DisputeOutcome).
+ * a problem), `dispute_resolved` (the dispatcher decided; `detail` is the DisputeOutcome), `edited` (the client changed
+ * the order's details; `detail` is JSON `{ field: [old, new] }` for each EditableField that changed).
  */
 export const EVENT_KINDS = [
   'rescheduled',
@@ -218,11 +237,27 @@ export const EVENT_KINDS = [
   'auto_confirmed',
   'disputed',
   'dispute_resolved',
+  'edited',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
-/** `status` is the order's status after the event. */
-export type OrderEvent = { status: OrderStatus; at: string; kind: EventKind | null; detail: string | null };
+/** Who made a change: the client herself, our team (a dispatcher in the panel), the cleaner, or the server on its own. */
+export type EventActor = 'client' | 'team' | 'cleaner' | 'system';
+
+/** One change in an edited event's detail: the value before and after. */
+export type EditChanges = Partial<Record<EditableField, [string | boolean | null, string | boolean | null]>>;
+
+/**
+ * `status` is the order's status after the event. `actor`: who made it (sent to the client; older servers leave it
+ * out).
+ */
+export type OrderEvent = {
+  status: OrderStatus;
+  at: string;
+  kind: EventKind | null;
+  detail: string | null;
+  actor?: EventActor;
+};
 
 /** A repeat booking: a new order is created automatically, REPEAT_CREATE_DAYS_AHEAD days before each cleaning. */
 export type Repeat = {

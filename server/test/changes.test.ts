@@ -129,7 +129,7 @@ describe('rescheduling', () => {
     assert.equal(row(id).scheduled_at, iso(at(TUE, 14)));
     assert.deepEqual(
       { ...lastEvent(id), at: undefined },
-      { status: 'searching', kind: 'rescheduled', detail: iso(at(TUE, 10)), at: undefined },
+      { status: 'searching', kind: 'rescheduled', detail: iso(at(TUE, 10)), at: undefined, actor: 'client' },
     );
     assert.equal(row(id).late_change, null);
     // Same time again: nothing happens.

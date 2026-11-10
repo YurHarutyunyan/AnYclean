@@ -13,6 +13,7 @@ import type {
   CleanerJobStep,
   CleanerSelf,
   CreateOrderBody,
+  EditOrderBody,
   JobOffer,
   NewFreePeriods,
   OrderDetail,
@@ -315,6 +316,11 @@ export const api = {
   /** Moves the order to another time. Fails with `slot_unavailable` or `card_price_change`. */
   rescheduleOrder: (id: number, scheduledAt: string) =>
     request<OrderDetail>('POST', `/orders/${id}/reschedule`, { scheduledAt }),
+  /**
+   * Changes the order's details (fields left out stay). Size and window washing only before the cleaner sets off;
+   * fails with `invalid_transition`, `slot_unavailable`, `card_price_change`, `promo_price_change` or `phone_taken`.
+   */
+  editOrder: (id: number, changes: EditOrderBody) => request<OrderDetail>('POST', `/orders/${id}/edit`, changes),
   /** Stops the repeat booking this order belongs to. */
   stopRepeat: (id: number) => request<OrderDetail>('POST', `/orders/${id}/repeat/stop`),
   rateOrder: (id: number, stars: number, comment: string) =>

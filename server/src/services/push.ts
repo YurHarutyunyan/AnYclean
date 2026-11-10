@@ -337,6 +337,7 @@ export type StaffEvent =
   | 'job_assigned'
   | 'job_cancelled'
   | 'job_moved'
+  | 'job_changed'
   | 'job_removed'
   | 'job_confirmed'
   | 'job_disputed'
@@ -370,6 +371,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
     job_moved: {
       title: 'Աշխատանքի ժամը փոխվել է',
       body: (a) => `Պատվեր #${a.id}՝ նոր ժամը ${a.date ? `${a.date}, ${a.time}` : 'հնարավորինս շուտ'}։ Խնդրում ենք նորից հաստատել։`,
+    },
+    job_changed: {
+      title: 'Պատվերը փոխվել է',
+      body: (a) => `Պատվեր #${a.id}՝ հաճախորդը փոխել է մանրամասները։ Բացեք՝ տեսնելու համար։`,
     },
     application_approved: {
       title: 'Բարի գալուստ Maven',
@@ -407,6 +412,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       title: 'Время работы изменено',
       body: (a) => `Заказ №${a.id}: новое время ${a.date ? `${a.date} в ${a.time}` : 'как можно скорее'}. Подтвердите ещё раз.`,
     },
+    job_changed: {
+      title: 'Заказ изменён',
+      body: (a) => `Заказ №${a.id}: клиент изменил детали. Откройте, чтобы посмотреть.`,
+    },
     application_approved: {
       title: 'Добро пожаловать в Maven',
       body: () => 'Ваша заявка одобрена. Добавьте своё свободное время, и мы будем присылать вам работу.',
@@ -442,6 +451,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
     job_moved: {
       title: 'Job time changed',
       body: (a) => `Order #${a.id}: new time ${a.date ? `${a.date} at ${a.time}` : 'as soon as possible'}. Please confirm again.`,
+    },
+    job_changed: {
+      title: 'Job details changed',
+      body: (a) => `Order #${a.id}: the client changed the details. Open it to see them.`,
     },
     application_approved: {
       title: 'Welcome to Maven',
@@ -595,7 +608,8 @@ const staffText = (event: StaffEvent, args: TextArgs) => (lang: PushLanguage) =>
 
 /**
  * Tells a cleaner who uses the app about a job offered to her, or one she is no longer on (the client cancelled
- * it, a move or the dispatcher gave it to someone else), or the client's verdict on her work. The order's own
+ * it, a move or the dispatcher gave it to someone else), a change the client made to its details (`job_changed`), or
+ * the client's verdict on her work. The order's own
  * changes reach her through notifyOrder.
  * Never throws.
  */
@@ -603,7 +617,14 @@ export function notifyCleaner(
   db: DB,
   cleanerId: number,
   orderId: number,
-  event: 'job_offer' | 'job_offer_preferred' | 'job_cancelled' | 'job_removed' | 'job_confirmed' | 'job_disputed',
+  event:
+    | 'job_offer'
+    | 'job_offer_preferred'
+    | 'job_cancelled'
+    | 'job_changed'
+    | 'job_removed'
+    | 'job_confirmed'
+    | 'job_disputed',
 ) {
   if (!transports.get(db)) return;
   try {

@@ -24,7 +24,7 @@ import { type PushMessage, type PushTicket, type PushTransport, pushIdle } from 
 import { autoConfirmDue } from '../src/services/quality';
 import { imageFile } from './images';
 import { signedIn } from './panel';
-import { undoAreaMigration, undoDraftReminderMigration, undoReserveMigration, undoSavedCardMigration, undoSettlementMigration } from './rollback';
+import { undoAreaMigration, undoRemeasureMigration, undoDraftReminderMigration, undoReserveMigration, undoSavedCardMigration, undoSettlementMigration } from './rollback';
 
 class FakePush implements PushTransport {
   sent: PushMessage[] = [];
@@ -395,6 +395,7 @@ describe('earnings and stats', () => {
 describe('the migration on an existing database', () => {
   it('marks orders confirmed before it as settled with their amounts, without ledger entries', () => {
     const old = openDb(':memory:');
+    undoRemeasureMigration(old);
     undoAreaMigration(old);
     undoDraftReminderMigration(old);
     undoReserveMigration(old);

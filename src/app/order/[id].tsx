@@ -337,6 +337,16 @@ function PaymentCard({
       </View>
       {cash ? (
         <PaymentNote icon="cash" color={colors.textMuted} text={t('order.paymentNote')} />
+      ) : paid && order.extraCash ? (
+        <PaymentNote icon="cash" color={colors.textMuted} text={t('payment.extraCash', { amount: formatAMD(order.extraCash) })} />
+      ) : paid && order.refundOwed ? (
+        <PaymentNote
+          icon="card"
+          color={colors.textMuted}
+          text={t(order.partialRefundedAt ? 'payment.partialRefunded' : 'payment.partialRefundDue', {
+            amount: formatAMD(order.refundOwed),
+          })}
+        />
       ) : paid ? (
         <PaymentNote icon="checkCircle" color={colors.freshDark} text={t('payment.paid')} />
       ) : refundDue ? (
@@ -473,6 +483,22 @@ function historyText(t: TFunction, order: OrderDetail, e: OrderEvent): string {
   }
   if (e.kind === 'rescheduled') {
     return t('changes.rescheduled', { from: formatWhen(t, e.detail) });
+  }
+  if (e.kind === 'remeasured') {
+    try {
+      const d = JSON.parse(e.detail ?? '{}') as { apartmentSize?: [string, string]; areaM2?: [number, number]; total?: [number, number] };
+      if (d.apartmentSize && d.areaM2 && d.total) {
+        return t('changes.remeasured', {
+          size: t(`order.sizesLong.${d.apartmentSize[1]}`),
+          area: t('order.areaValue', { count: d.areaM2[1] }),
+          from: formatAMD(d.total[0]),
+          to: formatAMD(d.total[1]),
+        });
+      }
+    } catch {
+      // Fall back to the plain label.
+    }
+    return t('changes.remeasuredShort');
   }
   if (e.kind && HISTORY_KINDS.includes(e.kind)) return t(`changes.kinds.${e.kind}`);
   return t(`status.${e.status}.short`);

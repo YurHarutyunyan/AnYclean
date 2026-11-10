@@ -1,3 +1,4 @@
+import { cashToCollect } from '../../../shared/pricing';
 // A cleaner's own jobs in the app: what's assigned to her, confirming or declining, and moving a job along
 // (on the way, started, finished). The client's order screen and push notifications follow these changes.
 import {
@@ -40,6 +41,7 @@ export type JobRow = {
   cleaner_confirmation: JobConfirmation | null;
   payment_method: 'cash' | 'card';
   total: number;
+  card_charged: number | null;
   started_at: string | null;
   finished_at: string | null;
   client_confirmation: ClientConfirmation | null;
@@ -56,7 +58,7 @@ function cleanerId(db: DB, userId: number): number {
 
 export const JOB_COLUMNS = `orders.id, orders.status, orders.scheduled_at, orders.created_at, orders.hours, orders.address,
   orders.district, orders.latitude, orders.longitude, orders.apartment_size, orders.area_m2, orders.deep, orders.windows,
-  orders.cleaner_confirmation, orders.payment_method, orders.total, orders.client_confirmation,
+  orders.cleaner_confirmation, orders.payment_method, orders.total, orders.card_charged, orders.client_confirmation,
   (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'in_progress') AS started_at,
   (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'done') AS finished_at`;
 
@@ -73,7 +75,7 @@ export const toJob = (r: JobRow): CleanerJob => ({
   deep: r.deep === 1,
   windows: r.windows === 1,
   confirmation: r.cleaner_confirmation,
-  cashToCollect: r.payment_method === 'cash' ? r.total : 0,
+  cashToCollect: cashToCollect({ method: r.payment_method, total: r.total, cardCharged: r.card_charged }),
   total: r.total,
   startedAt: r.started_at,
   finishedAt: r.finished_at,

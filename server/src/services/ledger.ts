@@ -2,7 +2,7 @@
 // (SERVICE_FEE of the stored total) is split from the cleaner's amount and ledger entries are posted. Card money lands
 // in our account, so the cleaner is credited her amount; she keeps cash, so a cash order only debits the fee.
 // A cleaner withdraws her positive balance by request (payouts); a negative balance is cleared by a cash handover.
-import { MIN_PAYOUT, serviceFee } from '../../../shared/pricing';
+import { cleanerPosting, MIN_PAYOUT, serviceFee } from '../../../shared/pricing';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { alertPayoutRequested } from './ownerAlerts';
@@ -16,6 +16,7 @@ type SettleRow = {
   cleaner_id: number | null;
   total: number;
   payment_method: 'cash' | 'card';
+  card_charged: number | null;
   status: string;
   client_confirmation: string | null;
   settled_at: string | null;
@@ -35,7 +36,7 @@ function post(db: DB, cleanerId: number, kind: LedgerKind, amount: number, note:
  */
 export function settleOrder(db: DB, orderId: number) {
   const r = db
-    .prepare('SELECT id, cleaner_id, total, payment_method, status, client_confirmation, settled_at FROM orders WHERE id = ?')
+    .prepare('SELECT id, cleaner_id, total, payment_method, card_charged, status, client_confirmation, settled_at FROM orders WHERE id = ?')
     .get(orderId) as SettleRow | undefined;
   if (!r || r.settled_at || r.status !== 'done' || r.client_confirmation !== 'confirmed' || r.cleaner_id === null) return;
   const cleanerId = r.cleaner_id;
@@ -45,8 +46,10 @@ export function settleOrder(db: DB, orderId: number) {
     db.prepare(
       "UPDATE orders SET fee_amount = ?, cleaner_amount = ?, settled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND settled_at IS NULL",
     ).run(fee, share, orderId);
-    if (r.payment_method === 'card') post(db, cleanerId, 'card_credit', share, '', { orderId });
-    else post(db, cleanerId, 'cash_fee', -fee, '', { orderId });
+    // Card: her share; cash: minus our fee, as she holds the cash. A card order raised on site: her share less the
+    // cash extra she took.
+    const amount = cleanerPosting({ method: r.payment_method, total: r.total, cardCharged: r.card_charged });
+    post(db, cleanerId, r.payment_method === 'card' ? 'card_credit' : 'cash_fee', amount, '', { orderId });
   })();
 }
 
@@ -75,11 +78,11 @@ export const balanceOf = (db: DB, cleanerId: number): number =>
 export function pendingOf(db: DB, cleanerId: number): number {
   const rows = db
     .prepare(
-      `SELECT total, payment_method AS method FROM orders
+      `SELECT total, payment_method AS method, card_charged AS cardCharged FROM orders
        WHERE cleaner_id = ? AND status = 'done' AND client_confirmation IN ('pending', 'disputed')`,
     )
-    .all(cleanerId) as { total: number; method: 'cash' | 'card' }[];
-  return rows.reduce((sum, r) => sum + (r.method === 'card' ? r.total - serviceFee(r.total) : -serviceFee(r.total)), 0);
+    .all(cleanerId) as { total: number; method: 'cash' | 'card'; cardCharged: number | null }[];
+  return rows.reduce((sum, r) => sum + cleanerPosting(r), 0);
 }
 
 export type LedgerEntry = {

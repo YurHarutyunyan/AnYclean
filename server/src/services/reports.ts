@@ -104,8 +104,11 @@ export type RefundRow = {
   refundedBy: string | null;
 };
 
-/** Cancelled card orders whose money still has to go back (oldest first), and the last refunds made. */
-export function refunds(db: DB, recent = 20): { due: RefundRow[]; done: RefundRow[] } {
+/**
+ * Cancelled card orders whose money still has to go back (oldest first), the last refunds made, and paid card orders
+ * whose price was lowered on site (`partial`: `total` is the amount to send back).
+ */
+export function refunds(db: DB, recent = 20): { due: RefundRow[]; done: RefundRow[]; partial: RefundRow[] } {
   const query = (where: string, order: string) =>
     db
       .prepare(
@@ -122,6 +125,18 @@ export function refunds(db: DB, recent = 20): { due: RefundRow[]; done: RefundRo
   return {
     due: query("orders.payment_status = 'refund_due'", 'orders.id'),
     done: query("orders.payment_status = 'refunded'", `orders.refunded_at DESC LIMIT ${Math.floor(recent)}`),
+    partial: (
+      db
+        .prepare(
+          `SELECT orders.id, orders.address, orders.card_charged - orders.total AS total, orders.payment_id AS paymentId,
+             NULL AS refundedAt, users.name AS clientName, COALESCE(orders.contact_phone, users.phone) AS clientPhone,
+             NULL AS refundedBy, NULL AS cancelledAt
+           FROM orders JOIN users ON users.id = orders.client_id
+           WHERE orders.payment_status = 'paid' AND orders.card_charged > orders.total AND orders.partial_refunded_at IS NULL
+           ORDER BY orders.id`,
+        )
+        .all() as RefundRow[]
+    ),
   };
 }
 

@@ -26,6 +26,28 @@ export const SERVICE_FEE = 0.15;
 /** The fee on a price in whole dram (rounded, not snapped); the cleaner's amount is `total - serviceFee(total)`. */
 export const serviceFee = (total: number) => Math.round((total * Math.round(SERVICE_FEE * 100)) / 100);
 
+/**
+ * The cash the cleaner takes from the client. A cash order: its whole price. A card order: nothing, unless its price
+ * was raised on site after it was paid (`cardCharged` is what the card paid then): the difference is paid in cash.
+ */
+export function cashToCollect(o: { method: 'cash' | 'card'; total: number; cardCharged?: number | null }): number {
+  if (o.method === 'cash') return o.total;
+  return o.cardCharged == null ? 0 : Math.max(0, o.total - o.cardCharged);
+}
+
+/** What goes back to the client's card when a paid card order's price was lowered on site. */
+export function refundOwed(o: { method: 'cash' | 'card'; total: number; cardCharged?: number | null }): number {
+  return o.method === 'card' && o.cardCharged != null ? Math.max(0, o.cardCharged - o.total) : 0;
+}
+
+/**
+ * What a finished order adds to the cleaner's balance: her share of the price, minus the cash she already holds
+ * (a cash order: minus our fee; a card order: her share; a card order raised on site: her share less the cash extra).
+ */
+export function cleanerPosting(o: { method: 'cash' | 'card'; total: number; cardCharged?: number | null }): number {
+  return o.total - serviceFee(o.total) - cashToCollect(o);
+}
+
 /** The least a cleaner can withdraw in one payout, in dram. */
 export const MIN_PAYOUT = 5_000;
 

@@ -13,7 +13,7 @@ import { distanceKm, etaMinutes, POSITION_FRESH_MINUTES } from '../../../shared/
 import { parseGuide, type PhotoGuide } from '../../../shared/guided';
 import { isKitItem, type KitItem } from '../../../shared/kit';
 import { isLateChange, type RepeatEvery } from '../../../shared/policy';
-import { calculatePrice, type ApartmentSize, type Price } from '../../../shared/pricing';
+import { calculatePrice, cashToCollect, refundOwed, type ApartmentSize, type Price } from '../../../shared/pricing';
 import {
   ABOUT_SHOWN,
   ALLOWED_TRANSITIONS,
@@ -121,6 +121,9 @@ export type OrderRow = {
   promo_code: string | null;
   discount: number;
   original_total: number | null;
+  settled_at: string | null;
+  card_charged: number | null;
+  partial_refunded_at: string | null;
 };
 
 /** The client moved or cancelled the order less than FREE_CANCEL_HOURS before the start. */
@@ -649,8 +652,12 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): O
     }[]
   ).map((p) => photoUrl(p.id, p.storage_key));
   const { workPhotos, disputePhotos } = workPhotosOf(db, id, workUrl);
+  const money = { method: r.payment_method, total: r.total, cardCharged: r.card_charged };
   return {
     ...toSummary(r),
+    extraCash: r.payment_method === 'card' ? cashToCollect(money) : 0,
+    refundOwed: refundOwed(money),
+    partialRefundedAt: r.partial_refunded_at,
     apartmentSize: r.apartment_size,
     areaM2: r.area_m2,
     deep: r.deep === 1,

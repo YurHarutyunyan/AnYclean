@@ -5,7 +5,18 @@ import type { HtmlEscapedString } from 'hono/utils/html';
 import { addDays } from '../../../shared/booking';
 import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
 import type { PhotoGuide } from '../../../shared/guided';
-import { formatAMD, MIN_PAYOUT, pricedSize, SERVICE_FEE, serviceFee } from '../../../shared/pricing';
+import {
+  APARTMENT_SIZES,
+  AREA_TOLERANCE,
+  formatAMD,
+  MAX_AREA_M2,
+  MIN_AREA_M2,
+  MIN_PAYOUT,
+  pricedSize,
+  SERVICE_FEE,
+  serviceFee,
+} from '../../../shared/pricing';
+import { REMEASURE_STATUSES } from '../services/remeasure';
 import type { PromoOrder, PromoRow } from '../services/promo';
 import { STATS_WINDOWS, type Stats } from '../services/stats';
 import { FREE_CANCEL_HOURS } from '../../../shared/policy';
@@ -90,7 +101,7 @@ const dayTitle = (dateKey: string) => dayFormat.format(new Date(`${dateKey}T12:0
  * A one-click money action, asking first; `from` says which page to come back to.
  * The question goes into inline JavaScript, so it is built only from numbers (never names).
  */
-const moneyButton = (orderId: number, path: 'refunded', label: string, question: string, from: string) =>
+const moneyButton = (orderId: number, path: 'refunded' | 'partial-refunded', label: string, question: string, from: string) =>
   html`<form class="inline" method="post" action="/admin/orders/${orderId}/${path}" onsubmit="return confirm('${question}')">
     <input type="hidden" name="from" value="${from}" /><button class="secondary">${label}</button>
   </form>`;
@@ -120,7 +131,24 @@ const paymentBlock = (o: DispatchOrder) => {
   if (o.paymentStatus === 'refunded') {
     return html`Paid by card, <span class="ok">refunded ${when(o.refundedAt)}${o.refundedBy ? ` by ${o.refundedBy}` : ''}</span>`;
   }
-  if (o.paymentStatus === 'paid') return 'Paid by card';
+  if (o.paymentStatus === 'paid') {
+    // The price was recalculated on site after the card paid.
+    if (o.extraCash) {
+      return html`Paid by card
+        <div class="busy">+ ${formatAMD(o.extraCash)} in cash to the cleaner (price raised on site)</div>`;
+    }
+    if (o.refundOwed) {
+      return o.partialRefundedAt
+        ? html`Paid by card
+            <div class="ok">${formatAMD(o.refundOwed)} sent back to the card ${when(o.partialRefundedAt)}</div>`
+        : html`Paid by card
+            <div class="busy">Price lowered on site: refund ${formatAMD(o.refundOwed)} to the card</div>
+            <div style="margin-top:6px">
+              ${moneyButton(o.id, 'partial-refunded', 'Mark sent back', `Sent ${formatAMD(o.refundOwed)} back for order #${o.id}?`, '')}
+            </div>`;
+    }
+    return 'Paid by card';
+  }
   return html`<span class="busy">Card, ${o.paymentStatus === 'failed' ? 'payment failed' : 'not paid yet'}</span>`;
 };
 
@@ -194,6 +222,45 @@ const editedLabel = (detail: string | null) => {
     .join('; ');
 };
 
+/** "size 2 rooms → 3 rooms; area 70 m² → 95 m²; total 20 700 ֏ → 25 800 ֏" from a remeasured event's detail. */
+const remeasuredLabel = (detail: string | null) => {
+  try {
+    const d = JSON.parse(detail ?? '{}') as { total?: [number, number] };
+    const rest = { ...d } as Record<string, unknown>;
+    delete rest.total;
+    const parts = [editedLabel(JSON.stringify(rest))];
+    if (d.total) parts.push(`total ${formatAMD(d.total[0])} → ${formatAMD(d.total[1])}`);
+    return parts.filter(Boolean).join('; ');
+  } catch {
+    return detail ?? '';
+  }
+};
+
+/** Enter what the cleaner measured: recalculates the price unless it is within the tolerance the client was promised. */
+function remeasureCard(o: DispatchOrder): Html | string {
+  if (!REMEASURE_STATUSES.includes(o.status) || o.clientConfirmation === 'confirmed') return '';
+  const pct = Math.round(AREA_TOLERANCE * 100);
+  return html`<div class="card">
+    <h2 style="margin-top:0">Measured on site</h2>
+    <p class="muted">
+      The client gave ${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}${o.areaM2 ? `, ${o.areaM2} m²` : ', no area'}. Up to
+      ${pct}% off the area is accepted at the booked price; beyond it the price follows the measurement. Agree it with the
+      client by phone first: they are told by push.
+    </p>
+    <form method="post" action="/admin/orders/${o.id}/remeasure">
+      <label>Rooms
+        <select name="apartmentSize">
+          ${APARTMENT_SIZES.map((s) => html`<option value="${s}" ${s === o.apartmentSize ? 'selected' : ''}>${SIZE_LABELS[s]}</option>`)}
+        </select>
+      </label>
+      <label>Area, m²
+        <input name="areaM2" type="number" min="${MIN_AREA_M2}" max="${MAX_AREA_M2}" step="1" required value="${o.areaM2 ?? ''}" />
+      </label>
+      <button>Recalculate the price</button>
+    </form>
+  </div>`;
+}
+
 /** One line of the order's history: the status, and what the client or a repeat did. */
 const eventLabel = (e: OrderEvent) => {
   if (e.kind === 'rescheduled') {
@@ -201,6 +268,7 @@ const eventLabel = (e: OrderEvent) => {
     return `Moved by the client from ${when(e.detail)}: ${result}`;
   }
   if (e.kind === 'edited') return `Changed by the client: ${editedLabel(e.detail)}`;
+  if (e.kind === 'remeasured') return `Measured on site: ${remeasuredLabel(e.detail)}`;
   if (e.kind === 'offer_accepted') return `Assigned automatically: she accepted the offer (${e.detail} km away)`;
   if (e.kind === 'cleaner_declined') return `${e.detail ?? 'The cleaner'} can't come: the order is being offered again`;
   if (e.kind === 'expired') {
@@ -750,6 +818,7 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
           }
         </div>
       </div>
+      ${remeasureCard(o)}
       ${o.status === 'searching' || offers.length ? offersCard(o, offers) : ''}
       ${
         canAssign
@@ -1167,7 +1236,7 @@ export function todayPage(day: string, s: { cleaners: CleanerDay[]; unassigned: 
   );
 }
 
-export function refundsPage(r: { due: RefundRow[]; done: RefundRow[] }, flash?: string): Html {
+export function refundsPage(r: { due: RefundRow[]; done: RefundRow[]; partial?: RefundRow[] }, flash?: string): Html {
   const total = r.due.reduce((sum, o) => sum + o.total, 0);
   return layout(
     'Refunds',
@@ -1207,6 +1276,33 @@ export function refundsPage(r: { due: RefundRow[]; done: RefundRow[] }, flash?: 
                 <td></td>
               </tr>
             </table>`
+      }
+      ${
+        r.partial?.length
+          ? html`<h2>Price lowered on site</h2>
+              <p class="muted">Paid by card, then measured smaller: send the difference back, then mark it sent.</p>
+              <table>
+                <tr>
+                  <th>#</th>
+                  <th>Client</th>
+                  <th class="hide-sm">Payment id</th>
+                  <th class="num">To send back</th>
+                  <th></th>
+                </tr>
+                ${r.partial.map(
+                  (o) =>
+                    html`<tr>
+                      <td><a href="/admin/orders/${o.id}">${o.id}</a></td>
+                      <td>${o.clientName}<br /><a href="tel:${o.clientPhone}">${o.clientPhone}</a></td>
+                      <td class="hide-sm"><code>${o.paymentId ?? ''}</code></td>
+                      <td class="num">${formatAMD(o.total)}</td>
+                      <td>
+                        ${moneyButton(o.id, 'partial-refunded', 'Mark sent back', `Sent ${formatAMD(o.total)} back for order #${o.id}?`, 'refunds')}
+                      </td>
+                    </tr>`,
+                )}
+              </table>`
+          : ''
       }
       ${
         r.done.length

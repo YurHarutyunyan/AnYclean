@@ -25,20 +25,24 @@ export function withdrawBlock(b: CleanerBalance): WithdrawBlock | null {
 }
 
 /**
- * What a job pays her. Cash: the price is what she collects. Card: the job doesn't carry its price, so it is worked
- * out from the size and add-ons (a promo code would make the real amount lower).
+ * What a job pays her. Cash: the price is what she collects. Card: her share; `extraCash` is what she also collects
+ * when the price was raised on site after the card paid. Older servers send no total: a card job's price is then
+ * worked out from the size and add-ons (a promo code would make the real amount lower).
  */
 export function jobEarnings(job: CleanerJob) {
-  const cash = job.cashToCollect > 0;
-  const price = cash
-    ? job.cashToCollect
-    : job.total ??
+  const price =
+    job.total ??
+    (job.cashToCollect > 0
+      ? job.cashToCollect
+      :
       calculatePrice({
         size: job.apartmentSize,
         areaM2: job.areaM2,
         addons: { deep: job.deep, windows: job.windows },
         scheduledAt: job.scheduledAt,
-      }).total;
+      }).total);
+  const cash = job.cashToCollect > 0 && job.cashToCollect >= price;
+  const extraCash = !cash ? job.cashToCollect : 0;
   const fee = serviceFee(price);
-  return { cash, price, fee, share: price - fee };
+  return { cash, price, fee, share: price - fee, extraCash };
 }

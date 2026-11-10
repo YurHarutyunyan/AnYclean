@@ -498,7 +498,10 @@
     "failed": "The payment didn't go through. Try again.",
     "payNow": "Pay {{price}} by card",
     "refundDue": "Paid by card. The order was cancelled, so we'll refund you.",
-    "refunded": "Paid by card. The order was cancelled and the money was sent back to your card. Banks can take a few days to show it."
+    "refunded": "Paid by card. The order was cancelled and the money was sent back to your card. Banks can take a few days to show it.",
+    "extraCash": "Paid by card. The measured area was larger, so pay the remaining {{amount}} to the cleaner in cash.",
+    "partialRefundDue": "Paid by card. The measured area was smaller, so we'll refund {{amount}} to your card.",
+    "partialRefunded": "Paid by card. {{amount}} was sent back to your card after measuring. Banks can take a few days to show it."
   },
   "push": {
     "channel": "Order updates"
@@ -766,7 +769,8 @@
       "disputed": "Disputed"
     },
     "collectCashFee": "Collect {{amount}} in cash. Our fee −{{fee}} ({{percent}}%) is taken from your balance",
-    "cardEarn": "Paid by card. You earn {{amount}} ({{percent}}%) after the client confirms"
+    "cardEarn": "Paid by card. You earn {{amount}} ({{percent}}%) after the client confirms",
+    "cardPlusCash": "Paid by card, and collect {{cash}} in cash for the larger area. You earn {{amount}} ({{percent}}%) after the client confirms"
   },
   "offers": {
     "title": "Job offers",
@@ -999,6 +1003,8 @@
       "auto_confirmed": "Confirmed automatically",
       "disputed": "You reported a problem",
       "dispute_resolved": "Your report was answered"
-    }
+    },
+    "remeasured": "Measured on site: {{size}}, {{area}}. Price {{from}} → {{to}}",
+    "remeasuredShort": "Price recalculated after measuring on site"
   }
 }

@@ -351,6 +351,21 @@ describe('order screen: card payment', () => {
   const card = (over: Partial<OrderDetail> = {}) =>
     order({ paymentMethod: 'card', paymentStatus: 'pending', ...over });
 
+  it('after measuring on site: the cash extra, or the refund to the card, and the history line', async () => {
+    const remeasured = {
+      status: 'in_progress' as const,
+      at: '2026-11-04T07:00:00Z',
+      kind: 'remeasured' as const,
+      detail: JSON.stringify({ apartmentSize: ['2', '3'], areaM2: [70, 95], total: [20700, 25800] }),
+      actor: 'team' as const,
+    };
+    const raised = await show(card({ paymentStatus: 'paid', extraCash: 5100, events: [remeasured] }));
+    expect(raised.text()).toContain('payment.extraCash');
+    expect(raised.text()).toContain('changes.remeasured');
+    const lowered = await show(card({ paymentStatus: 'paid', refundOwed: 4900 }));
+    expect(lowered.text()).toContain('payment.partialRefundDue');
+  });
+
   it('shows what is due and a pay button; paying refreshes the order', async () => {
     const screen = await show(card());
     expect(screen.text()).toContain('payment.pending');

@@ -519,6 +519,14 @@ ALTER TABLE cleaners ADD COLUMN draft_reminded_at TEXT;
 ALTER TABLE orders ADD COLUMN area_m2 INTEGER;
 ALTER TABLE repeat_schedules ADD COLUMN area_m2 INTEGER;
 `,
+  // The price recalculated on site after measuring (services/remeasure.ts). card_charged: what a paid card order was
+  // charged before its price changed (the difference is paid in cash, or refunded); partial_refunded_*: the team sent
+  // a lower price's difference back to the card.
+  `
+ALTER TABLE orders ADD COLUMN card_charged INTEGER;
+ALTER TABLE orders ADD COLUMN partial_refunded_at TEXT;
+ALTER TABLE orders ADD COLUMN partial_refunded_by INTEGER REFERENCES dispatchers(id);
+`,
 ];
 
 /** Rebuilds `users` with a nullable phone and the username columns (see the migration list). */

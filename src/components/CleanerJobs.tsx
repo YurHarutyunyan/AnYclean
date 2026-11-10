@@ -235,7 +235,13 @@ function JobDetails({ job }: { job: CleanerJob }) {
       <Text style={styles.line}>
         {earnings.cash
           ? t('jobs.collectCashFee', { amount: formatAMD(earnings.price), fee: formatAMD(earnings.fee), percent: FEE_PERCENT })
-          : t('jobs.cardEarn', { amount: formatAMD(earnings.share), percent: 100 - FEE_PERCENT })}
+          : earnings.extraCash > 0
+            ? t('jobs.cardPlusCash', {
+                cash: formatAMD(earnings.extraCash),
+                amount: formatAMD(earnings.share),
+                percent: 100 - FEE_PERCENT,
+              })
+            : t('jobs.cardEarn', { amount: formatAMD(earnings.share), percent: 100 - FEE_PERCENT })}
       </Text>
     </>
   );

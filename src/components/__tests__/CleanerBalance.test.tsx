@@ -145,7 +145,7 @@ describe('earnings helpers', () => {
 
   const job = { apartmentSize: '1', deep: false, windows: false, scheduledAt: '2026-10-06T08:00:00Z' } as CleanerJob;
   it('works out the fee for a cash job from what she collects', () => {
-    expect(jobEarnings({ ...job, cashToCollect: 20_000 })).toEqual({ cash: true, price: 20_000, fee: 3_000, share: 17_000 });
+    expect(jobEarnings({ ...job, cashToCollect: 20_000 })).toEqual({ cash: true, price: 20_000, fee: 3_000, share: 17_000, extraCash: 0 });
   });
   it('works out the share for a card job from its price', () => {
     const e = jobEarnings({ ...job, cashToCollect: 0 });

@@ -241,6 +241,7 @@ export const EVENT_KINDS = [
   'disputed',
   'dispute_resolved',
   'edited',
+  'remeasured',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -316,6 +317,13 @@ export type OrderEta = {
 };
 
 export type OrderDetail = OrderSummary & {
+  /**
+   * After the price was recalculated on site on a paid card order: the difference paid to the cleaner in cash
+   * (higher price), or refunded to the card (lower price; `partialRefundedAt` once sent). Older servers omit them.
+   */
+  extraCash?: number;
+  refundOwed?: number;
+  partialRefundedAt?: string | null;
   apartmentSize: ApartmentSize;
   /** The area the client gave (m²); null on orders made before it was asked, absent from older servers. */
   areaM2?: number | null;

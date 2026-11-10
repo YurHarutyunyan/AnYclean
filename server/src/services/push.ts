@@ -17,7 +17,7 @@ export type PushLanguage = (typeof PUSH_LANGUAGES)[number];
  * `not_left_yet`: the dispatcher took "on the way" back, the cleaner hasn't left, and
  * `no_worker_nearby`: nobody was found near the client, so a cleaner from the reserve is being asked (sent once per search), and
  * `done` asks the client to check the result; `confirm_reminder` repeats it 12 h later, `dispute_resolved` tells her the
- * dispatcher answered her report.
+ * dispatcher answered her report, `remeasured`: the price changed after measuring on site.
  */
 export type PushEvent =
   | 'assigned'
@@ -35,6 +35,7 @@ export type PushEvent =
   | 'not_left_yet'
   | 'confirm_reminder'
   | 'dispute_resolved'
+  | 'remeasured'
   | 'no_worker_nearby';
 
 /** The app's Android notification channel (created in src/lib/push.ts). */
@@ -176,6 +177,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Հաջորդ մաքրումն ամրագրված է',
       body: (a) => `Պատվեր #${a.id}՝ ${a.date}, ժամը ${a.time}։ Խնդրում ենք վճարել քարտով հավելվածում։`,
     },
+    remeasured: {
+      title: 'Գինը վերահաշվարկվել է',
+      body: (a) => `Պատվեր #${a.id}՝ տեղում չափելուց հետո նոր գինը ${dram(a.amount)} է։ Մանրամասները՝ հավելվածում։`,
+    },
     no_worker_nearby: {
       title: 'Մոտակայքում հավաքարար չգտանք',
       body: (a) => `Պատվեր #${a.id}՝ ձեր մոտ հավաքարար չգտանք։ Մենք ձեզ կուղարկենք հավաքարար մեր պահուստից։`,
@@ -239,6 +244,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
     repeat_pay: {
       title: 'Следующая уборка забронирована',
       body: (a) => `Заказ №${a.id} на ${a.date} в ${a.time}. Пожалуйста, оплатите картой в приложении.`,
+    },
+    remeasured: {
+      title: 'Цена пересчитана',
+      body: (a) => `Заказ №${a.id}: после замера на месте новая цена — ${dram(a.amount)}. Подробности в приложении.`,
     },
     no_worker_nearby: {
       title: 'Рядом с вами клинер не найден',
@@ -304,6 +313,10 @@ const TEXTS: Record<PushLanguage, Record<PushEvent, Text>> = {
       title: 'Next cleaning booked',
       body: (a) => `Order #${a.id} on ${a.date} ${a.time}. Please pay by card in the app.`,
     },
+    remeasured: {
+      title: 'Price recalculated',
+      body: (a) => `Order #${a.id}: after measuring on site, the new price is ${dram(a.amount)}. See the details in the app.`,
+    },
     no_worker_nearby: {
       title: 'No cleaner found near you',
       body: (a) => `Order #${a.id}: no cleaner found near you. We are sending you a cleaner from our reserve.`,
@@ -338,6 +351,7 @@ export type StaffEvent =
   | 'job_cancelled'
   | 'job_moved'
   | 'job_changed'
+  | 'job_remeasured'
   | 'job_removed'
   | 'job_confirmed'
   | 'job_disputed'
@@ -386,6 +400,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: (a) => `Maven-ով վաստակելը սկսելուն ձեզ մնացել է ${a.steps} քայլ։ Ավարտեք հայտը։`,
     },
     payout_paid: { title: 'Վճարումը կատարված է', body: (a) => `${dram(a.amount)} գումարը փոխանցվել է ձեր հաշվեհամարին։` },
+    job_remeasured: {
+      title: 'Գինը վերահաշվարկվել է',
+      body: (a) => `Պատվեր #${a.id}՝ չափումից հետո նոր գինը ${dram(a.amount)} է։ Բացեք՝ տեսնելու, թե որքան կանխիկ վերցնել։`,
+    },
     payout_rejected: { title: 'Վճարման հայտը մերժված է', body: (a) => `${dram(a.amount)} գումարը վերադարձվել է ձեր մնացորդին։ Զանգահարեք մեզ։` },
   },
   ru: {
@@ -426,6 +444,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: (a) => `До начала заработка с Maven вам осталось ${a.steps} ${ruSteps(a.steps ?? 0)}. Завершите заявку.`,
     },
     payout_paid: { title: 'Выплата отправлена', body: (a) => `${dram(a.amount)} переведено на ваш счёт.` },
+    job_remeasured: {
+      title: 'Цена пересчитана',
+      body: (a) => `Заказ №${a.id}: после замера новая цена — ${dram(a.amount)}. Откройте, чтобы увидеть, сколько взять наличными.`,
+    },
     payout_rejected: { title: 'Выплата отклонена', body: (a) => `${dram(a.amount)} вернулись на ваш баланс. Позвоните нам.` },
   },
   en: {
@@ -466,6 +488,10 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: (a) => `You are ${a.steps} ${a.steps === 1 ? 'step' : 'steps'} from starting to earn with Maven. Finish your application.`,
     },
     payout_paid: { title: 'Payout sent', body: (a) => `${dram(a.amount)} was transferred to your account.` },
+    job_remeasured: {
+      title: 'Price recalculated',
+      body: (a) => `Order #${a.id}: after measuring, the new price is ${dram(a.amount)}. Open the app to see how much cash to take.`,
+    },
     payout_rejected: { title: 'Payout rejected', body: (a) => `${dram(a.amount)} is back in your balance. Please call us.` },
   },
 };
@@ -524,6 +550,7 @@ type OrderInfo = {
   cleaner_user_id: number | null;
   payment_status: string;
   scheduled_at: string | null;
+  total: number;
 };
 
 /** What a change to the order means for the cleaner on it, if she uses the app. */
@@ -531,6 +558,7 @@ const CLEANER_EVENTS: Partial<Record<PushEvent, StaffEvent>> = {
   assigned: 'job_assigned',
   cancelled: 'job_cancelled',
   rescheduled: 'job_moved',
+  remeasured: 'job_remeasured',
 };
 
 /**
@@ -579,7 +607,7 @@ export function notifyOrder(db: DB, orderId: number, event: PushEvent, { skipCle
   try {
     const order = db
       .prepare(
-        `SELECT orders.client_id, orders.payment_status, orders.scheduled_at, cleaners.name AS cleaner_name,
+        `SELECT orders.client_id, orders.payment_status, orders.scheduled_at, orders.total, cleaners.name AS cleaner_name,
            cleaners.user_id AS cleaner_user_id
          FROM orders LEFT JOIN cleaners ON cleaners.id = orders.cleaner_id WHERE orders.id = ?`,
       )
@@ -589,6 +617,7 @@ export function notifyOrder(db: DB, orderId: number, event: PushEvent, { skipCle
       id: orderId,
       cleaner: order.cleaner_name,
       refund: order.payment_status === 'refund_due',
+      amount: order.total,
       ...yerevanDateTime(order.scheduled_at),
     };
     sendToUser(db, order.client_id, (lang) => pushText(lang, event, args), { url: `/order/${orderId}`, orderId });

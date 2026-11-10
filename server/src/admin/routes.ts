@@ -53,6 +53,8 @@ import { offerHistory, releaseStaleOffers, startDispatch, startHasPassed } from 
 import { findClient, setClientPassword } from '../services/clients';
 import { countOpenDisputes, openDisputes, resolveDispute } from '../services/quality';
 import { reliabilityOf } from '../services/reliability';
+import { markPartialRefunded, remeasureOrder } from '../services/remeasure';
+import { APARTMENT_SIZES, MAX_AREA_M2, MIN_AREA_M2 } from '../../../shared/pricing';
 import { createPromo, listPromos, type PromoKind, promoOrders, setPromoActive } from '../services/promo';
 import { computeStats, DEFAULT_STATS_DAYS, STATS_WINDOWS } from '../services/stats';
 import { daySchedule, earnings, recentCashReceipts, refunds } from '../services/reports';
@@ -103,6 +105,10 @@ const ERRORS: Record<string, string> = {
   verification_incomplete: 'She has not sent all verification photos yet (selfie, ID front and kit).',
   not_disputed: 'This order has no open report from the client (it may already be settled).',
   not_refund_due:'This order has no refund waiting (it may already be marked refunded).',
+  within_tolerance:
+    'The measurement is within the tolerance the client was promised (same rooms, area close enough): the price stays.',
+  payment_pending: 'A card payment for this order is under way. Wait until it is paid or failed.',
+  invalid_area: `Enter the area as a whole number of m², from ${MIN_AREA_M2} to ${MAX_AREA_M2}.`,
   payout_not_open: 'That payout request was already paid or rejected (the page may be out of date).',
   invalid_period: 'Pick a start date on or before the end date.',
   invalid_username: 'A login name is 2–32 letters, digits, dots, dashes or underscores.',
@@ -343,6 +349,29 @@ export function adminRoutes(
             if (answer !== 'confirmed' && answer !== 'declined') throw new HttpError(400, 'invalid_input');
             setConfirmation(c.var.db, orderId, answer);
           }),
+          303,
+        );
+      })
+      // The cleaner measured the apartment: the price follows the measurement (see services/remeasure.ts).
+      .post('/orders/:id/remeasure', async (c) => {
+        const orderId = positiveId(c.req.param('id'));
+        const { apartmentSize, areaM2 } = await c.req.parseBody();
+        return c.redirect(
+          await action(`/admin/orders/${orderId}`, () => {
+            const size = APARTMENT_SIZES.find((s) => s === apartmentSize);
+            const area = Number(areaM2);
+            if (!size) throw new HttpError(400, 'invalid_input');
+            if (!Number.isInteger(area) || area < MIN_AREA_M2 || area > MAX_AREA_M2) throw new HttpError(400, 'invalid_area');
+            remeasureOrder(c.var.db, orderId, { apartmentSize: size, areaM2: area }, c.var.dispatcher.id);
+          }),
+          303,
+        );
+      })
+      .post('/orders/:id/partial-refunded', async (c) => {
+        const orderId = positiveId(c.req.param('id'));
+        const { from } = await c.req.parseBody();
+        return c.redirect(
+          await action(backTo(from, orderId), () => markPartialRefunded(c.var.db, orderId, c.var.dispatcher.id)),
           303,
         );
       })

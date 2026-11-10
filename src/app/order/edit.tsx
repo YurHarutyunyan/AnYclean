@@ -9,13 +9,11 @@ import {
   BASE_PRICES,
   calculatePrice,
   formatAMD,
-  MAX_AREA_M2,
-  MIN_AREA_M2,
-  parseAreaM2,
 } from '@shared/pricing';
 import { CANCELLABLE, type EditOrderBody, type OrderDetail } from '@shared/types';
 import { isValidPhone, MIN_ADDRESS_LENGTH } from '@shared/validation';
 import { AreaNote } from '@/components/AreaNote';
+import { areaInitial, type AreaRange, areaValue, FlatAreaPicker } from '@/components/FlatAreaPicker';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
@@ -42,6 +40,7 @@ export default function EditOrder() {
   const [notes, setNotes] = useState('');
   const [phone, setPhone] = useState('');
   const [size, setSize] = useState<ApartmentSize>('2');
+  const [areaRange, setAreaRange] = useState<AreaRange | null>(null);
   const [area, setArea] = useState('');
   const [windows, setWindows] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -56,7 +55,9 @@ export default function EditOrder() {
         setAddress(o.address);
         setNotes(o.notes);
         setSize(o.apartmentSize);
-        setArea(o.areaM2 ? String(o.areaM2) : '');
+        const initial = areaInitial(o.areaM2, o.areaExact !== false);
+        setAreaRange(initial.range);
+        setArea(initial.text);
         setWindows(o.windows);
       },
       (err) => current && setLoadError(err),
@@ -87,9 +88,15 @@ export default function EditOrder() {
   if (phone.trim()) changes.phone = phone.trim();
   if (jobEditable && size !== order.apartmentSize) changes.apartmentSize = size;
   // Orders made before the area was asked have none: it is optional here, but a typed one must be valid.
-  const areaM2 = parseAreaM2(area);
-  const areaBad = !!area.trim() && areaM2 === null;
-  if (jobEditable && areaM2 !== null && areaM2 !== (order.areaM2 ?? null)) changes.areaM2 = areaM2;
+  const areaPick = areaValue(areaRange, area);
+  const areaM2 = areaPick.areaM2;
+  const areaBad = areaPick.invalid || (areaRange === 'over' && areaM2 === null);
+  const areaChanged =
+    areaM2 !== null && (areaM2 !== (order.areaM2 ?? null) || areaPick.exact !== (order.areaExact !== false));
+  if (jobEditable && areaChanged) {
+    changes.areaM2 = areaM2;
+    changes.areaExact = areaPick.exact;
+  }
   if (jobEditable && windows !== order.windows) changes.windows = windows;
   const unchanged = Object.keys(changes).length === 0;
   const addressShort = address.trim().length < MIN_ADDRESS_LENGTH;
@@ -147,18 +154,8 @@ export default function EditOrder() {
             </View>
           ))}
         </View>
-        <Field
-          label={t('order.area')}
-          placeholder={t('order.areaPlaceholder')}
-          value={area}
-          onChangeText={setArea}
-          editable={jobEditable}
-          keyboardType="number-pad"
-          inputMode="numeric"
-          maxLength={4}
-          error={areaBad ? t('order.areaInvalid', { min: MIN_AREA_M2, max: MAX_AREA_M2 }) : undefined}
-          hint={jobEditable ? t('order.areaHint') : undefined}
-        />
+        <FlatAreaPicker range={areaRange} text={area} onRange={setAreaRange} onText={setArea} disabled={!jobEditable} />
+        {jobEditable ? <Text style={styles.note}>{t('order.areaHint')}</Text> : null}
         {jobEditable && areaM2 ? <AreaNote size={size} areaM2={areaM2} /> : null}
         <Card style={styles.row}>
           <IconBadge name="windows" tone={windows ? 'solid' : 'soft'} />

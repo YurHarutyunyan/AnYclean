@@ -42,6 +42,8 @@ export type EditOrderBody = {
   phone?: string;
   apartmentSize?: ApartmentSize;
   areaM2?: number;
+  /** With `areaM2`: false when it is a picked range's max (see AREA_RANGES). Default true. */
+  areaExact?: boolean;
   windows?: boolean;
 };
 
@@ -139,6 +141,8 @@ export type CleanerJob = {
   apartmentSize: ApartmentSize;
   /** The area the client gave (m²); null on orders made before it was asked, absent from older servers. */
   areaM2?: number | null;
+  /** false: `areaM2` is the max of a range the client picked, not a measured figure. */
+  areaExact?: boolean;
   deep: boolean;
   windows: boolean;
   confirmation: JobConfirmation | null;
@@ -327,6 +331,8 @@ export type OrderDetail = OrderSummary & {
   apartmentSize: ApartmentSize;
   /** The area the client gave (m²); null on orders made before it was asked, absent from older servers. */
   areaM2?: number | null;
+  /** false: `areaM2` is the max of a range the client picked, not a measured figure. */
+  areaExact?: boolean;
   deep: boolean;
   windows: boolean;
   notes: string;
@@ -399,6 +405,8 @@ export type CreateOrderBody = {
   apartmentSize: ApartmentSize;
   /** The apartment's area in m² (MIN_AREA_M2..MAX_AREA_M2). The app always sends it; older builds don't. */
   areaM2?: number | null;
+  /** false: `areaM2` is the max of a range the client picked (see AREA_RANGES). Default true. */
+  areaExact?: boolean;
   deep: boolean;
   windows: boolean;
   notes: string;

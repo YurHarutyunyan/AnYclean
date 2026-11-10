@@ -527,6 +527,11 @@ ALTER TABLE orders ADD COLUMN card_charged INTEGER;
 ALTER TABLE orders ADD COLUMN partial_refunded_at TEXT;
 ALTER TABLE orders ADD COLUMN partial_refunded_by INTEGER REFERENCES dispatchers(id);
 `,
+  // area_exact = 0: the client picked an area range, and area_m2 is its max (shared/pricing AREA_RANGES).
+  `
+ALTER TABLE orders ADD COLUMN area_exact INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE repeat_schedules ADD COLUMN area_exact INTEGER NOT NULL DEFAULT 1;
+`,
 ];
 
 /** Rebuilds `users` with a nullable phone and the username columns (see the migration list). */

@@ -13,11 +13,9 @@ import {
   BASE_PRICES,
   calculatePrice,
   formatAMD,
-  MAX_AREA_M2,
-  MIN_AREA_M2,
-  parseAreaM2,
 } from '@shared/pricing';
 import { AreaNote } from '@/components/AreaNote';
+import { areaInitial, type AreaRange, areaValue, FlatAreaPicker } from '@/components/FlatAreaPicker';
 import { Text } from '@/components/Text';
 import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
 import type { CreateOrderBody, FavouriteCleaner, PaymentMethod, SavedCard } from '@shared/types';
@@ -80,6 +78,8 @@ export default function NewOrder() {
   // Bumped to ask for free times again after the server said the picked one was just taken.
   const [slotsRefresh, setSlotsRefresh] = useState(0);
   const [size, setSize] = useState<ApartmentSize | null>(saved?.size ?? null);
+  // The area: a picked range, or the exact m² typed beside it (which wins).
+  const [areaRange, setAreaRange] = useState<AreaRange | null>(saved?.areaRange ?? null);
   const [area, setArea] = useState(saved?.area ?? '');
   const [general, setGeneral] = useState(saved?.general ?? service === 'general');
   const [windows, setWindows] = useState(saved?.windows ?? false);
@@ -121,6 +121,10 @@ export default function NewOrder() {
     touch('area');
     setArea(v);
   };
+  const changeAreaRange = (v: AreaRange) => {
+    touch('area');
+    setAreaRange(v);
+  };
   const changeAsap = (v: boolean) => {
     touch('asap');
     setAsap(v);
@@ -134,7 +138,8 @@ export default function NewOrder() {
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const addons: Addons = { deep: general, windows };
-  const areaM2 = parseAreaM2(area);
+  const areaPick = areaValue(areaRange, area);
+  const areaM2 = areaPick.areaM2;
   const price = size ? calculatePrice({ size, areaM2, addons, scheduledAt }) : null;
   // A card order copied by "Book again" turns into cash when card payments are off.
   const paymentMethod: PaymentMethod = cardAvailable ? payment : 'cash';
@@ -159,7 +164,11 @@ export default function NewOrder() {
         }
         if (!addressOwn) setAddress(o.address);
         if (!mine.has('size')) setSize(o.apartmentSize);
-        if (!mine.has('area') && o.areaM2) setArea(String(o.areaM2));
+        if (!mine.has('area') && o.areaM2) {
+          const initial = areaInitial(o.areaM2, o.areaExact !== false);
+          setAreaRange(initial.range);
+          setArea(initial.text);
+        }
         if (!mine.has('addons')) setWindows(o.windows);
         // The earlier order decides which service it is, unless the link named one.
         if (!service) setGeneral(o.deep);
@@ -250,7 +259,7 @@ export default function NewOrder() {
     // Anyone can fill in the form and see prices; the account is asked for only now. The form is kept for after.
     if (!user) {
       useOrderDraft.getState().save({
-        address, details, payment, asap, date, time, repeat, size, area, general, windows, notes, phone, preferred, place,
+        address, details, payment, asap, date, time, repeat, size, area, areaRange, general, windows, notes, phone, preferred, place,
       });
       router.push('/login');
       return;
@@ -266,6 +275,7 @@ export default function NewOrder() {
         scheduledAt,
         apartmentSize: size,
         areaM2,
+        areaExact: areaPick.exact,
         deep: addons.deep,
         windows: addons.windows,
         notes: notes.trim(),
@@ -345,17 +355,8 @@ export default function NewOrder() {
             </View>
           ))}
         </View>
-        <Field
-          label={t('order.area')}
-          placeholder={t('order.areaPlaceholder')}
-          value={area}
-          onChangeText={changeArea}
-          keyboardType="number-pad"
-          inputMode="numeric"
-          maxLength={4}
-          error={area.trim() && areaM2 === null ? t('order.areaInvalid', { min: MIN_AREA_M2, max: MAX_AREA_M2 }) : undefined}
-          hint={t('order.areaHint')}
-        />
+        <FlatAreaPicker range={areaRange} text={area} onRange={changeAreaRange} onText={changeArea} />
+        <Text style={styles.note}>{t('order.areaHint')}</Text>
         {size && areaM2 ? <AreaNote size={size} areaM2={areaM2} /> : null}
 
         <Card style={styles.extras}>

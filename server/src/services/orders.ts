@@ -68,6 +68,7 @@ export type OrderRow = {
   scheduled_at: string | null;
   apartment_size: ApartmentSize;
   area_m2: number | null;
+  area_exact: number;
   hours: number;
   deep: number;
   windows: number;
@@ -247,9 +248,9 @@ export function insertOrder(
   const { lastInsertRowid } = db
     .prepare(
       `INSERT INTO orders (client_id, address, latitude, longitude, district, city, scheduled_at, apartment_size,
-         area_m2, hours, deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status,
+         area_m2, area_exact, hours, deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status,
          payment_method, payment_status, repeat_id, repeat_no_capacity)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching', ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching', ?, ?, ?, ?)`,
     )
     .run(
       clientId,
@@ -261,6 +262,7 @@ export function insertOrder(
       input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null,
       input.apartmentSize,
       input.areaM2 ?? null,
+      input.areaExact === false ? 0 : 1,
       price.hours,
       input.deep ? 1 : 0,
       input.windows ? 1 : 0,
@@ -291,8 +293,8 @@ function insertRepeat(db: DB, clientId: number, input: NewOrder & { scheduledAt:
   const { lastInsertRowid } = db
     .prepare(
       `INSERT INTO repeat_schedules (client_id, every_days, next_at, address, latitude, longitude, district, city,
-         apartment_size, area_m2, deep, windows, notes, payment_method)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         apartment_size, area_m2, area_exact, deep, windows, notes, payment_method)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       clientId,
@@ -305,6 +307,7 @@ function insertRepeat(db: DB, clientId: number, input: NewOrder & { scheduledAt:
       input.city || null,
       input.apartmentSize,
       input.areaM2 ?? null,
+      input.areaExact === false ? 0 : 1,
       input.deep ? 1 : 0,
       input.windows ? 1 : 0,
       input.notes,
@@ -660,6 +663,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): O
     partialRefundedAt: r.partial_refunded_at,
     apartmentSize: r.apartment_size,
     areaM2: r.area_m2,
+    areaExact: r.area_exact === 1,
     deep: r.deep === 1,
     windows: r.windows === 1,
     notes: r.notes,

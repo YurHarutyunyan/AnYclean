@@ -78,6 +78,12 @@ describe('the tolerance', () => {
     assert.equal(withinTolerance(given, { apartmentSize: '2', areaM2: 81 }), false);
     assert.equal(withinTolerance(given, { apartmentSize: '3', areaM2: 70 }), false);
     assert.equal(withinTolerance({ apartmentSize: '2', areaM2: null }, { apartmentSize: '2', areaM2: 70 }), false);
+    // A picked range (51–75): from 15% under its min to 15% over its max.
+    const range = { apartmentSize: '2' as const, areaM2: 75, areaExact: false };
+    assert.equal(withinTolerance(range, { apartmentSize: '2', areaM2: 44 }), true);
+    assert.equal(withinTolerance(range, { apartmentSize: '2', areaM2: 86 }), true);
+    assert.equal(withinTolerance(range, { apartmentSize: '2', areaM2: 87 }), false);
+    assert.equal(withinTolerance(range, { apartmentSize: '2', areaM2: 43 }), false);
   });
 });
 
@@ -103,7 +109,7 @@ describe('recalculating on site', () => {
     assert.equal(event.actor, 'team');
     assert.deepEqual(JSON.parse(event.detail!), {
       apartmentSize: ['2', '2'],
-      areaM2: [70, 95],
+      areaM2: ['70', '95'],
       total: [BASE_PRICES['2'], BASE_PRICES['3']],
     });
     // Smaller also counts: the price goes down.

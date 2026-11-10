@@ -184,13 +184,16 @@
     "needPhone": "Enter your phone number",
     "phoneTitle": "Your phone number",
     "area": "Area, m²",
-    "areaPlaceholder": "e.g. 65",
     "areaHint": "An approximate area is enough: it is used only to calculate the price. A difference of up to 15% is fine; if the actual area differs by more, the price will be recalculated on site.",
     "areaInvalid": "Enter a whole number from {{min}} to {{max}} m²",
     "areaPricedAs": "For this area, the price is that of {{size}}.",
     "areaPricedLarge": "For this area, the price is that of 4+ rooms plus {{extra}} m² over {{cap}} m².",
-    "needArea": "Enter the apartment area",
-    "areaValue": "{{count}} m²"
+    "needArea": "Choose the apartment area",
+    "areaText": "{{area}} m²",
+    "areaExact": "Exact, m²",
+    "areaExactPlaceholder": "e.g. 65",
+    "areaRangeLabel": "{{range}} m²",
+    "areaOverNeedsExact": "Over {{cap}} m²: enter the exact area"
   },
   "time": {
     "today": "Today",

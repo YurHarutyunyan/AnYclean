@@ -1,7 +1,7 @@
 // The price recalculated on site: the cleaner measures the apartment and tells the dispatcher, who enters it in the
 // panel. The client was told an approximate area is fine within AREA_TOLERANCE; beyond it the price follows the
 // measurement. If the client disagrees, the dispatcher sorts it out with her by phone before entering it.
-import { AREA_TOLERANCE, type ApartmentSize, calculatePrice, snapPrice } from '../../../shared/pricing';
+import { AREA_TOLERANCE, type ApartmentSize, areaText, calculatePrice, rangeOf, snapPrice } from '../../../shared/pricing';
 import type { OrderStatus } from '../../../shared/types';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
@@ -15,10 +15,18 @@ export const REMEASURE_STATUSES: OrderStatus[] = ['assigned', 'on_the_way', 'in_
 
 export type Measurement = { apartmentSize: ApartmentSize; areaM2: number };
 
-/** Whether the measured apartment is within what the client was promised (same rooms, area within the tolerance). */
-export function withinTolerance(given: { apartmentSize: ApartmentSize; areaM2: number | null }, measured: Measurement) {
+/**
+ * Whether the measured apartment is within what the client was promised: the same rooms, and the area within the
+ * tolerance of the figure given, or of the range picked (from its min less the tolerance to its max plus it).
+ */
+export function withinTolerance(
+  given: { apartmentSize: ApartmentSize; areaM2: number | null; areaExact?: boolean },
+  measured: Measurement,
+) {
   if (given.apartmentSize !== measured.apartmentSize || given.areaM2 === null) return false;
-  return Math.abs(measured.areaM2 - given.areaM2) <= given.areaM2 * AREA_TOLERANCE;
+  const range = given.areaExact === false ? rangeOf(given.areaM2) : null;
+  const [min, max] = range ? [range.min, range.max] : [given.areaM2, given.areaM2];
+  return measured.areaM2 >= min * (1 - AREA_TOLERANCE) && measured.areaM2 <= max * (1 + AREA_TOLERANCE);
 }
 
 /**
@@ -36,7 +44,7 @@ export function withinTolerance(given: { apartmentSize: ApartmentSize; areaM2: n
 export function remeasureOrder(db: DB, id: number, m: Measurement, dispatcherId: number) {
   const r = getRow(db, id);
   if (!REMEASURE_STATUSES.includes(r.status) || r.settled_at) throw new HttpError(409, 'invalid_transition');
-  if (withinTolerance({ apartmentSize: r.apartment_size, areaM2: r.area_m2 }, m)) {
+  if (withinTolerance({ apartmentSize: r.apartment_size, areaM2: r.area_m2, areaExact: r.area_exact === 1 }, m)) {
     throw new HttpError(409, 'within_tolerance');
   }
   if (r.payment_method === 'card' && (r.payment_status === 'pending' || isPaymentStarting(db, id))) {
@@ -55,12 +63,12 @@ export function remeasureOrder(db: DB, id: number, m: Measurement, dispatcherId:
   const cardCharged = r.payment_method === 'card' && r.payment_status === 'paid' ? (r.card_charged ?? r.total) : null;
   const detail = {
     apartmentSize: [r.apartment_size, m.apartmentSize],
-    areaM2: [r.area_m2, m.areaM2],
+    areaM2: [r.area_m2 === null ? null : areaText(r.area_m2, r.area_exact === 1), areaText(m.areaM2)],
     total: [r.total, total],
   };
   db.transaction(() => {
     db.prepare(
-      `UPDATE orders SET apartment_size = ?, area_m2 = ?, hours = ?, base_price = ?, deep_price = ?, windows_price = ?,
+      `UPDATE orders SET apartment_size = ?, area_m2 = ?, area_exact = 1, hours = ?, base_price = ?, deep_price = ?, windows_price = ?,
          weekend_surcharge = ?, total = ?, original_total = CASE WHEN promo_code IS NULL THEN original_total ELSE ? END,
          discount = CASE WHEN promo_code IS NULL THEN discount ELSE ? END, card_charged = ?
        WHERE id = ?`,

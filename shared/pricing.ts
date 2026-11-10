@@ -70,6 +70,30 @@ export const MAX_AREA_M2 = 1000;
 /** How far the area given may be off before the price is recalculated on site (shown to the client). */
 export const AREA_TOLERANCE = 0.15;
 
+/**
+ * The area ranges the client picks from, one per size: [min, max] m². The last (4+) range's max is its cap; above it
+ * the client types the exact area. A picked range is stored as its max with `areaExact` false.
+ */
+export const AREA_RANGES: { size: ApartmentSize; min: number; max: number }[] = APARTMENT_SIZES.map((size, i) => ({
+  size,
+  min: i === 0 ? MIN_AREA_M2 : AREA_CAPS[APARTMENT_SIZES[i - 1]] + 1,
+  max: AREA_CAPS[size],
+}));
+
+/** The range an area falls in (null above the last cap). */
+export const rangeOf = (areaM2: number) => AREA_RANGES.find((r) => areaM2 <= r.max) ?? null;
+
+/** Whether a stored area is a range's max (what a picked range is saved as). */
+export const isRangeMax = (areaM2: number) => AREA_RANGES.some((r) => r.max === areaM2);
+
+/** The area as shown: "68" for an exact one, "51–75" for a picked range, "≤35" for the first range (no unit). */
+export function areaText(areaM2: number, exact = true): string {
+  if (exact) return String(areaM2);
+  const r = rangeOf(areaM2);
+  if (!r) return String(areaM2);
+  return r.min === MIN_AREA_M2 ? `≤${r.max}` : `${r.min}–${r.max}`;
+}
+
 /** The area typed by the client as a whole number of m², or null when it isn't one in MIN_AREA_M2..MAX_AREA_M2. */
 export function parseAreaM2(text: string): number | null {
   const t = text.trim();

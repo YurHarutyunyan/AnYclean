@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { DISTRICTS, isInArmenia } from '../../../shared/districts';
 import { isRepeatEvery, type RepeatEvery } from '../../../shared/policy';
-import { APARTMENT_SIZES, calculatePrice, MAX_AREA_M2, MIN_AREA_M2 } from '../../../shared/pricing';
+import { APARTMENT_SIZES, calculatePrice, isRangeMax, MAX_AREA_M2, MIN_AREA_M2 } from '../../../shared/pricing';
 import { MAX_DISPUTE_PHOTOS, PAYMENT_METHODS } from '../../../shared/types';
 import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
 import { type AppEnv, clientAddress, requireUser } from '../auth';
@@ -48,6 +48,8 @@ const createSchema = z.object({
   apartmentSize: z.enum(APARTMENT_SIZES),
   // Older app builds don't send the area: they are priced by the rooms alone.
   areaM2: areaSchema.nullable().default(null),
+  // false: the client picked a range, and areaM2 is that range's max.
+  areaExact: z.boolean().default(true),
   deep: z.boolean(),
   windows: z.boolean(),
   notes: z.string().trim().max(1000).default(''),
@@ -57,6 +59,10 @@ const createSchema = z.object({
   promoCode: z.string().trim().max(40).nullish(),
   phone: z.string().max(40).nullish(),
 });
+
+/** A picked range is stored as its max: anything else is not a range. */
+const rangeOk = (b: { areaM2?: number | null; areaExact?: boolean }) =>
+  b.areaExact !== false || (b.areaM2 != null && isRangeMax(b.areaM2));
 
 const promoSchema = createSchema
   .pick({ apartmentSize: true, areaM2: true, deep: true, windows: true, scheduledAt: true })
@@ -83,6 +89,7 @@ const editSchema = z
     phone: z.string().max(40).optional(),
     apartmentSize: z.enum(APARTMENT_SIZES).optional(),
     areaM2: areaSchema.optional(),
+    areaExact: z.boolean().optional(),
     windows: z.boolean().optional(),
   })
   .strict();
@@ -167,7 +174,7 @@ export const orderRoutes = (
       if (key && key.length > MAX_IDEMPOTENCY_KEY_LENGTH) throw new HttpError(400, 'invalid_input');
       const earlier = key ? findKeyedOrder(c.var.db, c.var.user.id, key) : null;
       if (earlier) return c.json(clientOrder(c, earlier), 201);
-      const body = createSchema.parse(raw);
+      const body = createSchema.refine(rangeOk, { message: 'invalid_input' }).parse(raw);
       if (body.paymentMethod === 'card' && !payments) throw new HttpError(400, 'card_unavailable');
       assertSlotAvailable(c.var.db, body);
       const id = createOrder(c.var.db, c.var.user.id, body);
@@ -240,7 +247,7 @@ export const orderRoutes = (
     })
     .post('/:id/edit', async (c) => {
       const id = positiveId(c.req.param('id'));
-      editOrder(c.var.db, c.var.user.id, id, editSchema.parse(await c.req.json()));
+      editOrder(c.var.db, c.var.user.id, id, editSchema.refine(rangeOk, { message: 'invalid_input' }).parse(await c.req.json()));
       return c.json(clientOrder(c, id));
     })
     .post('/:id/repeat/stop', (c) => {

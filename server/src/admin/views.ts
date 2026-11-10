@@ -8,6 +8,7 @@ import type { PhotoGuide } from '../../../shared/guided';
 import {
   APARTMENT_SIZES,
   AREA_TOLERANCE,
+  areaText,
   formatAMD,
   MAX_AREA_M2,
   MIN_AREA_M2,
@@ -210,8 +211,8 @@ const editedLabel = (detail: string | null) => {
   const show = (field: string, v: unknown) =>
     field === 'apartmentSize'
       ? (SIZE_LABELS[String(v)] ?? String(v))
-      : field === 'areaM2' && typeof v === 'number'
-        ? `${v} m²`
+      : field === 'areaM2' && v !== null && v !== ''
+        ? `${String(v)} m²`
         : typeof v === 'boolean'
         ? v ? 'yes' : 'no'
         : v === null || v === ''
@@ -243,7 +244,7 @@ function remeasureCard(o: DispatchOrder): Html | string {
   return html`<div class="card">
     <h2 style="margin-top:0">Measured on site</h2>
     <p class="muted">
-      The client gave ${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}${o.areaM2 ? `, ${o.areaM2} m²` : ', no area'}. Up to
+      The client gave ${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}${o.areaM2 ? `, ${areaText(o.areaM2, o.areaExact !== false)} m²` : ', no area'}. Up to
       ${pct}% off the area is accepted at the booked price; beyond it the price follows the measurement. Agree it with the
       client by phone first: they are told by push.
     </p>
@@ -254,7 +255,7 @@ function remeasureCard(o: DispatchOrder): Html | string {
         </select>
       </label>
       <label>Area, m²
-        <input name="areaM2" type="number" min="${MIN_AREA_M2}" max="${MAX_AREA_M2}" step="1" required value="${o.areaM2 ?? ''}" />
+        <input name="areaM2" type="number" min="${MIN_AREA_M2}" max="${MAX_AREA_M2}" step="1" required value="${o.areaM2 && o.areaExact !== false ? o.areaM2 : ''}" />
       </label>
       <button>Recalculate the price</button>
     </form>
@@ -700,7 +701,7 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
             </dd>
             <dt>Home</dt>
             <dd>
-              ${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}${o.areaM2 ? `, ${o.areaM2} m²` : ''}, ${o.hours} h${extras ? `, ${extras}` : ''}${pricedSize(o.apartmentSize, o.areaM2) !== o.apartmentSize ? html` <span class="muted">(priced as ${SIZE_LABELS[pricedSize(o.apartmentSize, o.areaM2)]} by area)</span>` : ''}
+              ${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}${o.areaM2 ? `, ${areaText(o.areaM2, o.areaExact !== false)} m²` : ''}, ${o.hours} h${extras ? `, ${extras}` : ''}${pricedSize(o.apartmentSize, o.areaM2) !== o.apartmentSize ? html` <span class="muted">(priced as ${SIZE_LABELS[pricedSize(o.apartmentSize, o.areaM2)]} by area)</span>` : ''}
             </dd>
             <dt>Total</dt>
             <dd>

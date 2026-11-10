@@ -1,5 +1,5 @@
 // The client changing her order's details after booking. Moving it to another time is services/reschedule.ts.
-import { calculatePrice } from '../../../shared/pricing';
+import { areaText, calculatePrice } from '../../../shared/pricing';
 import { normalizePhone } from '../../../shared/validation';
 import {
   CANCELLABLE,
@@ -58,7 +58,12 @@ export function editOrder(
   const size = input.apartmentSize ?? r.apartment_size;
   if (size !== r.apartment_size) changes.apartmentSize = [r.apartment_size, size];
   const areaM2 = input.areaM2 ?? r.area_m2;
-  if (areaM2 !== r.area_m2) changes.areaM2 = [r.area_m2, areaM2];
+  const areaExact = input.areaM2 !== undefined ? input.areaExact !== false : r.area_exact === 1;
+  // Kept as the area's text ("68" or "51–75"), as both are shown in the history.
+  const shown = (m: number | null, exact: boolean) => (m === null ? null : areaText(m, exact));
+  if (areaM2 !== r.area_m2 || areaExact !== (r.area_exact === 1)) {
+    changes.areaM2 = [shown(r.area_m2, r.area_exact === 1), shown(areaM2, areaExact)];
+  }
   const windows = input.windows ?? r.windows === 1;
   if (windows !== (r.windows === 1)) changes.windows = [r.windows === 1, windows];
 
@@ -101,13 +106,14 @@ export function editOrder(
     );
     if (jobChanged) {
       db.prepare(
-        `UPDATE orders SET apartment_size = ?, area_m2 = ?, windows = ?, hours = ?, base_price = ?, deep_price = ?,
+        `UPDATE orders SET apartment_size = ?, area_m2 = ?, area_exact = ?, windows = ?, hours = ?, base_price = ?, deep_price = ?,
            windows_price = ?, weekend_surcharge = ?, total = ?, status = ?, cleaner_id = ?,
            cleaner_confirmation = CASE WHEN ? THEN cleaner_confirmation ELSE NULL END
          WHERE id = ?`,
       ).run(
         size,
         areaM2,
+        areaExact ? 1 : 0,
         windows ? 1 : 0,
         price.hours,
         price.base,

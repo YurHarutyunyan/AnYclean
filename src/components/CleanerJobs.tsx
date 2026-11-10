@@ -6,7 +6,7 @@ import { Linking, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { DISTRICT_NAMES } from '@shared/districts';
-import { formatAMD } from '@shared/pricing';
+import { formatAMD, areaText } from '@shared/pricing';
 import type { CleanerJob, CleanerJobStep, JobOffer, WorkPhotoKind } from '@shared/types';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
@@ -229,7 +229,7 @@ function JobDetails({ job }: { job: CleanerJob }) {
       </Pressable>
       <Text style={styles.line}>
         {t(`jobs.size.${job.apartmentSize}`)}
-        {job.areaM2 ? ` · ${t('order.areaValue', { count: job.areaM2 })}` : ''} · {t('order.durationValue', { count: job.hours })}
+        {job.areaM2 ? ` · ${t('order.areaText', { area: areaText(job.areaM2, job.areaExact !== false) })}` : ''} · {t('order.durationValue', { count: job.hours })}
         {extras.length ? ` · ${extras.join(', ')}` : ''}
       </Text>
       <Text style={styles.line}>

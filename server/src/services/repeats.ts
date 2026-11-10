@@ -25,6 +25,7 @@ type ScheduleRow = {
   city: string | null;
   apartment_size: ApartmentSize;
   area_m2: number | null;
+  area_exact: number;
   deep: number;
   windows: number;
   notes: string;
@@ -71,6 +72,7 @@ export function createRepeatOrders(
           scheduledAt: new Date(next).toISOString(),
           apartmentSize: s.apartment_size,
           areaM2: s.area_m2,
+          areaExact: s.area_exact === 1,
           deep: s.deep === 1,
           windows: s.windows === 1,
           notes: s.notes,

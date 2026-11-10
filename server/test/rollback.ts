@@ -54,7 +54,13 @@ export function undoReserveMigration(db: DB) {
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
 }
 
-/** Takes the on-site remeasure migration off a database (one version back); it is the newest. */
+/** Takes the area range migration off a database (one version back); it is the newest. */
+export function undoAreaRangeMigration(db: DB) {
+  db.exec('ALTER TABLE orders DROP COLUMN area_exact; ALTER TABLE repeat_schedules DROP COLUMN area_exact');
+  db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
+}
+
+/** Takes the on-site remeasure migration off a database (one version back); it comes after the area one. */
 export function undoRemeasureMigration(db: DB) {
   for (const c of ['card_charged', 'partial_refunded_at', 'partial_refunded_by']) db.exec(`ALTER TABLE orders DROP COLUMN ${c}`);
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
@@ -72,8 +78,9 @@ export function undoDraftReminderMigration(db: DB) {
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
 }
 
-/** Takes every migration newer than the older tests' own off a database: remeasure, area, draft reminders, reserve, saved card, settlement, contact phone, usernames, favourites, then promo codes. */
+/** Takes every migration newer than the older tests' own off a database: area range, remeasure, area, draft reminders, reserve, saved card, settlement, contact phone, usernames, favourites, then promo codes. */
 export function undoLaterMigrations(db: DB) {
+  undoAreaRangeMigration(db);
   undoRemeasureMigration(db);
   undoAreaMigration(db);
   undoDraftReminderMigration(db);

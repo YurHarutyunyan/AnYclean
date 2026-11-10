@@ -77,7 +77,7 @@ afterEach(() => jest.useRealTimers());
 
 const fillBasics = async (screen: Awaited<ReturnType<typeof render>>) => {
   await screen.pressText('order.sizes.2');
-  await screen.type('order.area', '40');
+  await screen.type('order.areaExact', '40');
   await screen.type('map.street', 'Abovyan 12');
 };
 
@@ -93,7 +93,7 @@ describe('new order: price and validation', () => {
     expect(screen.text()).not.toMatch(new RegExp('order\\.durationValue\\s+' + shown('2')));
 
     await screen.pressText('order.sizes.2');
-    await screen.type('order.area', '40');
+    await screen.type('order.areaExact', '40');
     expect(screen.text()).toMatch(new RegExp('order\\.durationValue\\s+' + shown('2')));
   });
 
@@ -105,7 +105,7 @@ describe('new order: price and validation', () => {
     expect(prices.length).toBeGreaterThan(5);
     for (const n of prices) expect(isAllowedPrice(n)).toBe(true);
     await screen.pressText('order.sizes.1');
-    await screen.type('order.area', '40');
+    await screen.type('order.areaExact', '40');
     await screen.toggle('order.addons.windows', true);
     const total = calculatePrice({ size: '1', addons: { deep: false, windows: true }, scheduledAt: null }).total;
     expect(isAllowedPrice(total)).toBe(true);
@@ -114,7 +114,7 @@ describe('new order: price and validation', () => {
   it('adds windows to the total, and takes them off again', async () => {
     const screen = await render(<NewOrder />);
     await screen.pressText('order.sizes.1');
-    await screen.type('order.area', '40');
+    await screen.type('order.areaExact', '40');
     await screen.toggle('order.addons.windows', true);
     expect(screen.text()).toMatch(new RegExp('durationValue\\s+' + shown('1', { deep: false, windows: true })));
     await screen.toggle('order.addons.windows', false);
@@ -138,10 +138,10 @@ describe('new order: price and validation', () => {
 
     await screen.pressText('order.sizes.2');
     expect(screen.text()).toContain('order.needArea');
-    await screen.type('order.area', '5');
+    await screen.type('order.areaExact', '5');
     expect(screen.text()).toContain('order.areaInvalid');
     expect(screen.isDisabled(submit)).toBe(true);
-    await screen.type('order.area', '40');
+    await screen.type('order.areaExact', '40');
     expect(screen.text()).toContain('order.needAddress');
 
     await screen.type('map.street', 'Ab');
@@ -188,7 +188,7 @@ describe('new order: the grey Order button', () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
 
     await screen.pressText('order.sizes.2');
-    await screen.type('order.area', '40');
+    await screen.type('order.areaExact', '40');
     expect(screen.isDisabled(submit)).toBe(true);
     await screen.pressAnyway(submit);
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 900 - 16 }));
@@ -201,15 +201,36 @@ describe('new order: the area', () => {
   it('says when the area sets a larger price than the rooms, and the total follows it', async () => {
     const screen = await render(<NewOrder />);
     await screen.pressText('order.sizes.2');
-    await screen.type('order.area', '60');
+    await screen.type('order.areaExact', '60');
     expect(screen.text()).toContain('order.areaHint');
     expect(screen.text()).not.toContain('order.areaPricedAs');
-    await screen.type('order.area', '92');
+    await screen.type('order.areaExact', '92');
     expect(screen.text()).toContain('order.areaPricedAs');
     const total = calculatePrice({ size: '2', areaM2: 92, addons: { deep: false, windows: false }, scheduledAt: null }).total;
     expect(screen.text()).toMatch(new RegExp(formatAMD(total).replace(/ /g, '\\s')));
-    await screen.type('order.area', '160');
+    await screen.type('order.areaExact', '160');
     expect(screen.text()).toContain('order.areaPricedLarge');
+  });
+
+  it('takes a picked range as its max, sends it as a range, and a typed figure replaces it', async () => {
+    const screen = await render(<NewOrder />);
+    await screen.pressText('order.sizes.2');
+    await screen.pressText('76–100');
+    expect(screen.text()).toContain('order.areaPricedAs');
+    await screen.type('map.street', 'Abovyan 12');
+    await screen.type('auth.phone', '091 12 34 56');
+    await screen.press(submit);
+    expect(mocked.createOrder.mock.calls[0][0]).toMatchObject({ apartmentSize: '2', areaM2: 100, areaExact: false });
+  });
+
+  it('asks for the exact figure above the last range', async () => {
+    const screen = await render(<NewOrder />);
+    await screen.pressText('order.sizes.4plus');
+    await screen.pressText('130+');
+    expect(screen.text()).toContain('order.areaOverNeedsExact');
+    expect(screen.text()).toContain('order.needArea');
+    await screen.type('order.areaExact', '150');
+    expect(screen.text()).not.toContain('order.areaOverNeedsExact');
   });
 });
 
@@ -278,7 +299,7 @@ describe('new order: booking', () => {
     expect(screen.root.container.queryAll((n) => n.props.value === 'Tumanyan 5').length).toBeGreaterThan(0);
 
     await screen.pressText('order.sizes.3');
-    await screen.type('order.area', '40');
+    await screen.type('order.areaExact', '40');
     await screen.pressText('order.schedule');
     expect(picker.job).toMatchObject({ district: 'kentron' });
     await screen.pressText('order.asap');
@@ -407,7 +428,7 @@ describe('new order: failures', () => {
     await fillBasics(screen);
     await screen.press(submit);
     await screen.pressText('order.sizes.3');
-    await screen.type('order.area', '40');
+    await screen.type('order.areaExact', '40');
     await screen.press(submit);
     expect(mocked.createOrder.mock.calls[1][1]).not.toBe(mocked.createOrder.mock.calls[0][1]);
   });
@@ -456,7 +477,7 @@ describe('new order: cleaning and general cleaning', () => {
     expect(screen.text()).toContain('order.addons.deep');
     expect(screen.has('order.addons.deep')).toBe(false); // a fixed row, not a switch
     await screen.pressText('order.sizes.1');
-    await screen.type('order.area', '40');
+    await screen.type('order.areaExact', '40');
     expect(screen.text()).toMatch(new RegExp('durationValue\\s+' + shown('1', { deep: true, windows: false })));
     await screen.toggle('order.addons.windows', true);
     expect(screen.text()).toMatch(new RegExp('durationValue\\s+' + shown('1', { deep: true, windows: true })));
@@ -555,7 +576,7 @@ describe('new order: as a guest', () => {
   it('shows the form and prices, asks the server for nothing that needs an account, and sends nobody to sign in yet', async () => {
     const screen = await render(<NewOrder />);
     await screen.pressText('order.sizes.2');
-    await screen.type('order.area', '40');
+    await screen.type('order.areaExact', '40');
     expect(screen.has('order.sizesLong.2, ' + formatAMD(BASE_PRICES['2']))).toBe(true);
     expect(screen.has('auth.phone')).toBe(true); // guests fill in the phone too
     expect(mocked.favourites).not.toHaveBeenCalled();

@@ -16,7 +16,7 @@ import {
 } from '../src/services/orders';
 import { type CleanerNotifier, handleReply, sendReminders } from '../src/services/reminders';
 import { signedIn } from './panel';
-import { undoAreaMigration, undoRemeasureMigration, undoDraftReminderMigration, undoReserveMigration } from './rollback';
+import { undoAreaMigration, undoAreaRangeMigration, undoRemeasureMigration, undoDraftReminderMigration, undoReserveMigration } from './rollback';
 
 let db: DB;
 // Monday 2026-11-02, times in Yerevan (UTC+4).
@@ -267,6 +267,7 @@ describe('panel: cleaner profile', () => {
 
   it('adds the reserve columns to an existing database', () => {
     const old = openDb(':memory:');
+    undoAreaRangeMigration(old);
     undoRemeasureMigration(old);
     undoAreaMigration(old);
     undoDraftReminderMigration(old);

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import type { RepeatEvery } from '@shared/policy';
+import type { AreaRange } from '@/components/FlatAreaPicker';
 import type { ApartmentSize } from '@shared/pricing';
 import type { PaymentMethod } from '@shared/types';
 import type { PickedPlace } from '@/store/pickedPlace';
@@ -17,6 +18,8 @@ export type OrderDraft = {
   size: ApartmentSize | null;
   /** The area as typed (m²); older drafts have none. */
   area?: string;
+  /** The picked area range (older drafts have none). */
+  areaRange?: AreaRange | null;
   general: boolean;
   windows: boolean;
   notes: string;

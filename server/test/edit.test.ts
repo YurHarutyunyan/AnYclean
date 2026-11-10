@@ -253,10 +253,22 @@ describe('the apartment area', () => {
     assert.equal(editOrder(db, CLIENT, id, { areaM2: 95 }, NOW), 'searching');
     assert.equal(row(id).total, 25_800);
     assert.equal(row(id).hours, 4);
-    assert.deepEqual(changesOf(id), { areaM2: [null, 95] });
+    assert.deepEqual(changesOf(id), { areaM2: [null, '95'] });
     assert.equal(editOrder(db, CLIENT, id, { areaM2: 95 }, NOW), 'unchanged');
     setStatus(db, id, 'cancelled');
     throwsCode(() => editOrder(db, CLIENT, id, { areaM2: 60 }, NOW), 'invalid_transition');
+  });
+
+  it('takes a picked range as its max, and refuses a range that is not one', async () => {
+    const range = await call('POST', '/orders', { ...booking(100), areaExact: false });
+    assert.equal(range.status, 201);
+    assert.equal(range.json.areaExact, false);
+    assert.equal(range.json.basePrice, 25_800); // the 76–100 range prices as 3 rooms
+    assert.equal((await call('POST', '/orders', { ...booking(90), areaExact: false })).json.error, 'invalid_input');
+    // Editing to an exact figure is a change, shown as text in the history.
+    const id = range.json.id as number;
+    assert.equal(editOrder(db, CLIENT, id, { areaM2: 100 }, NOW), 'searching');
+    assert.deepEqual(changesOf(id), { areaM2: ['76–100', '100'] });
   });
 
   it('makes the slot query ask for the longer job', async () => {

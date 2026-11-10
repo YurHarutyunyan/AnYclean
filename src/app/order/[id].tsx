@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Text } from '@/components/Text';
 import { FREE_CANCEL_HOURS, isLateChange, REPEAT_CREATE_DAYS_AHEAD } from '@shared/policy';
-import { formatAMD } from '@shared/pricing';
+import { areaText, formatAMD } from '@shared/pricing';
 import {
   CANCELLABLE,
   type EditableField,
@@ -193,7 +193,7 @@ export default function OrderStatus() {
           label={t('order.size')}
           value={[
             t(`order.sizesLong.${order.apartmentSize}`),
-            order.areaM2 ? t('order.areaValue', { count: order.areaM2 }) : null,
+            order.areaM2 ? t('order.areaText', { area: areaText(order.areaM2, order.areaExact !== false) }) : null,
             order.deep ? t('order.addons.deep') : null,
             order.windows ? t('order.addons.windows') : null,
           ]
@@ -299,7 +299,7 @@ function PaymentCard({
   const lines = (
     [
       [
-        [t(`order.sizesLong.${order.apartmentSize}`), order.areaM2 ? t('order.areaValue', { count: order.areaM2 }) : null]
+        [t(`order.sizesLong.${order.apartmentSize}`), order.areaM2 ? t('order.areaText', { area: areaText(order.areaM2, order.areaExact !== false) }) : null]
           .filter(Boolean)
           .join(', '),
         order.basePrice,
@@ -472,8 +472,9 @@ function historyText(t: TFunction, order: OrderDetail, e: OrderEvent): string {
     const parts = fields.map((f) => {
       const [, to] = changes[f]!;
       if (f === 'apartmentSize') return `${t('changes.fields.apartmentSize')}: ${t(`order.sizesLong.${String(to)}`)}`;
-      if (f === 'areaM2' && typeof to === 'number') {
-        return `${t('changes.fields.areaM2')}: ${t('order.areaValue', { count: to })}`;
+      // The area's text: "68" or "51–75" (older servers stored the number).
+      if (f === 'areaM2' && to !== null && to !== '') {
+        return `${t('changes.fields.areaM2')}: ${t('order.areaText', { area: String(to) })}`;
       }
       if (f === 'windows') return `${t('order.addons.windows')}: ${t(to ? 'changes.added' : 'changes.removed')}`;
       if (f === 'phone' || f === 'address') return `${t(`changes.fields.${f}`)}: ${String(to ?? '')}`;
@@ -486,11 +487,11 @@ function historyText(t: TFunction, order: OrderDetail, e: OrderEvent): string {
   }
   if (e.kind === 'remeasured') {
     try {
-      const d = JSON.parse(e.detail ?? '{}') as { apartmentSize?: [string, string]; areaM2?: [number, number]; total?: [number, number] };
+      const d = JSON.parse(e.detail ?? '{}') as { apartmentSize?: [string, string]; areaM2?: [string | number | null, string | number]; total?: [number, number] };
       if (d.apartmentSize && d.areaM2 && d.total) {
         return t('changes.remeasured', {
           size: t(`order.sizesLong.${d.apartmentSize[1]}`),
-          area: t('order.areaValue', { count: d.areaM2[1] }),
+          area: t('order.areaText', { area: String(d.areaM2[1]) }),
           from: formatAMD(d.total[0]),
           to: formatAMD(d.total[1]),
         });

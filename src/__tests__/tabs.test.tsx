@@ -100,14 +100,17 @@ describe('services', () => {
   it('lists what the cleaning includes and the add-ons with their info, and Order opens the form', async () => {
     const screen = await render(<Services />);
     expect(screen.text()).toContain('services.cleaning.title');
+    // Every description starts closed; the client opens the one she wants.
+    expect(screen.text()).not.toContain('included.dust');
+    await screen.pressText('order.included', 0);
     expect(screen.text()).toContain('included.dust');
     expect(screen.text()).toContain('included.trash');
     expect(screen.text()).toContain('included.fridge');
-    // The price and the Order button sit above the lists, and the included list can be collapsed.
+    expect(screen.text().split('included.dust').length).toBe(2); // only the Cleaning card lists it
+    // The price and the Order button sit above the lists, and the list closes again.
     expect(screen.text().indexOf('services.order')).toBeLessThan(screen.text().indexOf('included.dust'));
     await screen.pressText('order.included', 0);
-    expect(screen.text().split('included.dust').length).toBe(2); // only the General card still lists it
-    await screen.pressText('order.included', 0);
+    expect(screen.text()).not.toContain('included.dust');
     expect(screen.text()).toContain('order.addons.windows');
     expect(screen.text()).not.toContain('order.addonInfo.windows.1');
     await screen.press('order.addonInfoLabel');
@@ -129,6 +132,8 @@ describe('services', () => {
   it('has a General cleaning card with what it adds, a from price with the surcharge, and its own Order button', async () => {
     const screen = await render(<Services />);
     expect(screen.text()).toContain('services.general.title');
+    expect(screen.text()).not.toContain('services.general.plus');
+    await screen.pressText('order.included', 1);
     expect(screen.text()).toContain('services.general.plus');
     for (let n = 1; n <= 5; n++) expect(screen.text()).toContain(`order.addonInfo.deep.${n}`);
     expect(SERVICES.find((s) => s.id === 'general')?.fromPrice).toBe(16300); // studio 10 200 + 6 200, snapped

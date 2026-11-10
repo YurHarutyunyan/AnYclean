@@ -1,5 +1,5 @@
 // A service as a card. `summary` (Home): a few lines on what we offer. `full` (Services): what is included and the
-// add-ons with what they cover.
+// add-ons with what they cover. Every section starts closed; the client opens the ones she wants.
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
@@ -34,7 +34,7 @@ export function ServiceCard({ service, variant }: { service: Service; variant: '
 
       {full ? (
         <>
-          <Collapsible title={t('order.included')} initiallyOpen>
+          <Collapsible title={t('order.included')}>
             {service.included.map((key) => (
               <View key={key} style={styles.line}>
                 <Icon name="check" size={18} color={colors.primary} />

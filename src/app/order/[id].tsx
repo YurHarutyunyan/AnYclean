@@ -193,6 +193,7 @@ export default function OrderStatus() {
           label={t('order.size')}
           value={[
             t(`order.sizesLong.${order.apartmentSize}`),
+            order.areaM2 ? t('order.areaValue', { count: order.areaM2 }) : null,
             order.deep ? t('order.addons.deep') : null,
             order.windows ? t('order.addons.windows') : null,
           ]
@@ -297,7 +298,12 @@ function PaymentCard({
 
   const lines = (
     [
-      [t(`order.sizesLong.${order.apartmentSize}`), order.basePrice],
+      [
+        [t(`order.sizesLong.${order.apartmentSize}`), order.areaM2 ? t('order.areaValue', { count: order.areaM2 }) : null]
+          .filter(Boolean)
+          .join(', '),
+        order.basePrice,
+      ],
       [t('order.addons.deep'), order.deepPrice],
       [t('order.addons.windows'), order.windowsPrice],
       [t('status.weekend'), order.weekendSurcharge],
@@ -456,6 +462,9 @@ function historyText(t: TFunction, order: OrderDetail, e: OrderEvent): string {
     const parts = fields.map((f) => {
       const [, to] = changes[f]!;
       if (f === 'apartmentSize') return `${t('changes.fields.apartmentSize')}: ${t(`order.sizesLong.${String(to)}`)}`;
+      if (f === 'areaM2' && typeof to === 'number') {
+        return `${t('changes.fields.areaM2')}: ${t('order.areaValue', { count: to })}`;
+      }
       if (f === 'windows') return `${t('order.addons.windows')}: ${t(to ? 'changes.added' : 'changes.removed')}`;
       if (f === 'phone' || f === 'address') return `${t(`changes.fields.${f}`)}: ${String(to ?? '')}`;
       return t(`changes.fields.${f}`);

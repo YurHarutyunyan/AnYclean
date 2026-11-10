@@ -211,3 +211,56 @@ describe('POST /orders/:id/edit', () => {
     assert.equal((await call(`/orders/${id}/edit`, { address: 'x' })).json.error, 'invalid_input');
   });
 });
+
+describe('the apartment area', () => {
+  const app = () => createApp(db, { adminPassword: 'pw' });
+  const call = async (method: string, path: string, body?: unknown) => {
+    const res = await app().request(path, {
+      method,
+      headers: { Authorization: `Bearer ${createSession(db, CLIENT)}`, 'Content-Type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: res.status, json: await res.json() };
+  };
+  const booking = (areaM2?: number) => ({
+    address: 'Abovyan 12, apt 5',
+    scheduledAt: null,
+    apartmentSize: '2',
+    deep: false,
+    windows: false,
+    phone: '091 12 34 56',
+    ...(areaM2 === undefined ? {} : { areaM2 }),
+  });
+
+  it('is saved with the order, and a larger area than the rooms sets the price and hours', async () => {
+    const fits = await call('POST', '/orders', booking(70));
+    assert.equal(fits.status, 201);
+    assert.equal(fits.json.areaM2, 70);
+    assert.equal(fits.json.basePrice, 20_700);
+    const larger = await call('POST', '/orders', booking(92));
+    assert.equal(larger.json.basePrice, 25_800); // priced as 3 rooms
+    assert.equal(larger.json.hours, 4);
+    // Older app builds send no area: priced by the rooms.
+    const older = await call('POST', '/orders', booking());
+    assert.equal(older.json.areaM2, null);
+    assert.equal(older.json.basePrice, 20_700);
+    assert.equal((await call('POST', '/orders', booking(5))).json.error, 'invalid_input');
+    assert.equal((await call('POST', '/orders', { ...booking(), areaM2: 60.5 })).json.error, 'invalid_input');
+  });
+
+  it('can be edited before the job starts, with the new price and the change in the history', () => {
+    const id = order(at(TUE, 10));
+    assert.equal(editOrder(db, CLIENT, id, { areaM2: 95 }, NOW), 'searching');
+    assert.equal(row(id).total, 25_800);
+    assert.equal(row(id).hours, 4);
+    assert.deepEqual(changesOf(id), { areaM2: [null, 95] });
+    assert.equal(editOrder(db, CLIENT, id, { areaM2: 95 }, NOW), 'unchanged');
+    setStatus(db, id, 'cancelled');
+    throwsCode(() => editOrder(db, CLIENT, id, { areaM2: 60 }, NOW), 'invalid_transition');
+  });
+
+  it('makes the slot query ask for the longer job', async () => {
+    const res = await app().request(`/slots?date=${TUE}&size=2&area=92`);
+    assert.equal((await res.json()).hours, 4);
+  });
+});

@@ -29,11 +29,11 @@ export const CANCELLABLE: OrderStatus[] = ['searching', 'assigned'];
 /**
  * What the client can change on an order (`POST /orders/:id/edit`). The address text, notes and contact phone change
  * at any time until the order is done or cancelled. The size and window washing change the price and length of the
- * job, so like the time they change only while the order is still CANCELLABLE.
+ * job, so like the time they change only while the order is still CANCELLABLE. So does the area.
  */
-export const EDITABLE_FIELDS = ['address', 'notes', 'phone', 'apartmentSize', 'windows'] as const;
+export const EDITABLE_FIELDS = ['address', 'notes', 'phone', 'apartmentSize', 'areaM2', 'windows'] as const;
 export type EditableField = (typeof EDITABLE_FIELDS)[number];
-export const JOB_FIELDS: EditableField[] = ['apartmentSize', 'windows'];
+export const JOB_FIELDS: EditableField[] = ['apartmentSize', 'areaM2', 'windows'];
 
 /** What `POST /orders/:id/edit` takes; a field left out stays as it is. */
 export type EditOrderBody = {
@@ -41,6 +41,7 @@ export type EditOrderBody = {
   notes?: string;
   phone?: string;
   apartmentSize?: ApartmentSize;
+  areaM2?: number;
   windows?: boolean;
 };
 
@@ -136,6 +137,8 @@ export type CleanerJob = {
   district: District | null;
   location: Location | null;
   apartmentSize: ApartmentSize;
+  /** The area the client gave (m²); null on orders made before it was asked, absent from older servers. */
+  areaM2?: number | null;
   deep: boolean;
   windows: boolean;
   confirmation: JobConfirmation | null;
@@ -245,7 +248,7 @@ export type EventKind = (typeof EVENT_KINDS)[number];
 export type EventActor = 'client' | 'team' | 'cleaner' | 'system';
 
 /** One change in an edited event's detail: the value before and after. */
-export type EditChanges = Partial<Record<EditableField, [string | boolean | null, string | boolean | null]>>;
+export type EditChanges = Partial<Record<EditableField, [string | number | boolean | null, string | number | boolean | null]>>;
 
 /**
  * `status` is the order's status after the event. `actor`: who made it (sent to the client; older servers leave it
@@ -314,6 +317,8 @@ export type OrderEta = {
 
 export type OrderDetail = OrderSummary & {
   apartmentSize: ApartmentSize;
+  /** The area the client gave (m²); null on orders made before it was asked, absent from older servers. */
+  areaM2?: number | null;
   deep: boolean;
   windows: boolean;
   notes: string;
@@ -384,6 +389,8 @@ export type CreateOrderBody = {
   city?: string | null;
   scheduledAt: string | null;
   apartmentSize: ApartmentSize;
+  /** The apartment's area in m² (MIN_AREA_M2..MAX_AREA_M2). The app always sends it; older builds don't. */
+  areaM2?: number | null;
   deep: boolean;
   windows: boolean;
   notes: string;
@@ -405,7 +412,7 @@ export const FAVOURITES_MAX = 5;
 export type FavouriteCleaner = { id: number; name: string; rating: number };
 
 /** POST /orders/promo: a code checked against the current price. */
-export type PromoCheckBody = Pick<CreateOrderBody, 'apartmentSize' | 'deep' | 'windows' | 'scheduledAt'> & {
+export type PromoCheckBody = Pick<CreateOrderBody, 'apartmentSize' | 'areaM2' | 'deep' | 'windows' | 'scheduledAt'> & {
   promoCode: string;
 };
 

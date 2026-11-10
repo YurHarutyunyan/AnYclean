@@ -8,6 +8,8 @@ import { type Slot } from '@/lib/dates';
 export type SlotQuery = {
   date: string;
   size: ApartmentSize | null;
+  /** The area in m², once a valid one is typed. */
+  areaM2?: number | null;
   deep: boolean;
   windows: boolean;
   district: District | null;

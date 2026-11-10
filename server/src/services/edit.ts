@@ -26,7 +26,7 @@ export type EditResult = 'unchanged' | 'edited' | 'kept_cleaner' | 'searching';
  *
  * - Address text, notes and the contact phone change at any time until the order is done or cancelled. The map pin
  *   stays: it is what the cleaner and the dispatch use, so a move to another place is a new order.
- * - The size and window washing change the price and the length of the job, so they change only while the order is
+ * - The size, area and window washing change the price and the length of the job, so they change only while the order is
  *   still waiting for a cleaner or assigned (else `invalid_transition`), under the same rules as moving it: the booking
  *   capacity check (`slot_unavailable`), no new amount once a card payment is made or started (`card_price_change`),
  *   and no new amount on a promo order (`promo_price_change`: the discount was worked out for the old price). An
@@ -57,6 +57,8 @@ export function editOrder(
   }
   const size = input.apartmentSize ?? r.apartment_size;
   if (size !== r.apartment_size) changes.apartmentSize = [r.apartment_size, size];
+  const areaM2 = input.areaM2 ?? r.area_m2;
+  if (areaM2 !== r.area_m2) changes.areaM2 = [r.area_m2, areaM2];
   const windows = input.windows ?? r.windows === 1;
   if (windows !== (r.windows === 1)) changes.windows = [r.windows === 1, windows];
 
@@ -66,7 +68,7 @@ export function editOrder(
   if (jobChanged && !CANCELLABLE.includes(r.status)) throw new HttpError(409, 'invalid_transition');
 
   const deep = r.deep === 1;
-  const price = calculatePrice({ size, addons: { deep, windows }, scheduledAt: r.scheduled_at, now });
+  const price = calculatePrice({ size, areaM2, addons: { deep, windows }, scheduledAt: r.scheduled_at, now });
   let status = r.status;
   let keepCleaner = r.cleaner_id !== null;
   if (jobChanged) {
@@ -78,7 +80,7 @@ export function editOrder(
       if (r.promo_code) throw new HttpError(409, 'promo_price_change');
     }
     const place = r.latitude !== null && r.longitude !== null ? { lat: r.latitude, lng: r.longitude } : null;
-    const job = { scheduledAt: r.scheduled_at, apartmentSize: size, deep, windows, district: r.district, location: place };
+    const job = { scheduledAt: r.scheduled_at, apartmentSize: size, areaM2, deep, windows, district: r.district, location: place };
     if (!slotAvailable(db, job, { exclude: id })) throw new HttpError(409, 'slot_unavailable');
     const [start, end] = jobWindow({ scheduled_at: r.scheduled_at, created_at: r.created_at, hours: price.hours });
     keepCleaner =
@@ -99,12 +101,13 @@ export function editOrder(
     );
     if (jobChanged) {
       db.prepare(
-        `UPDATE orders SET apartment_size = ?, windows = ?, hours = ?, base_price = ?, deep_price = ?,
+        `UPDATE orders SET apartment_size = ?, area_m2 = ?, windows = ?, hours = ?, base_price = ?, deep_price = ?,
            windows_price = ?, weekend_surcharge = ?, total = ?, status = ?, cleaner_id = ?,
            cleaner_confirmation = CASE WHEN ? THEN cleaner_confirmation ELSE NULL END
          WHERE id = ?`,
       ).run(
         size,
+        areaM2,
         windows ? 1 : 0,
         price.hours,
         price.base,

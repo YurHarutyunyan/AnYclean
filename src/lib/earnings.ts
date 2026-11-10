@@ -35,6 +35,7 @@ export function jobEarnings(job: CleanerJob) {
     : job.total ??
       calculatePrice({
         size: job.apartmentSize,
+        areaM2: job.areaM2,
         addons: { deep: job.deep, windows: job.windows },
         scheduledAt: job.scheduledAt,
       }).total;

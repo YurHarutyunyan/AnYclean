@@ -228,7 +228,8 @@ function JobDetails({ job }: { job: CleanerJob }) {
         <Icon name="chevronRight" size={20} color={colors.textMuted} />
       </Pressable>
       <Text style={styles.line}>
-        {t(`jobs.size.${job.apartmentSize}`)} · {t('order.durationValue', { count: job.hours })}
+        {t(`jobs.size.${job.apartmentSize}`)}
+        {job.areaM2 ? ` · ${t('order.areaValue', { count: job.areaM2 })}` : ''} · {t('order.durationValue', { count: job.hours })}
         {extras.length ? ` · ${extras.join(', ')}` : ''}
       </Text>
       <Text style={styles.line}>

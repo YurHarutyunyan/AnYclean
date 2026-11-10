@@ -13,7 +13,11 @@ import {
   BASE_PRICES,
   calculatePrice,
   formatAMD,
+  MAX_AREA_M2,
+  MIN_AREA_M2,
+  parseAreaM2,
 } from '@shared/pricing';
+import { AreaNote } from '@/components/AreaNote';
 import { Text } from '@/components/Text';
 import { REPEAT_CREATE_DAYS_AHEAD, REPEAT_EVERY_DAYS, type RepeatEvery } from '@shared/policy';
 import type { CreateOrderBody, FavouriteCleaner, PaymentMethod, SavedCard } from '@shared/types';
@@ -40,10 +44,11 @@ import { continuous, font, makeStyles, radius, spacing, TOUCH_TARGET, useColors 
 const newKey = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 
-type FormPart = 'size' | 'address' | 'phone' | 'time';
+type FormPart = 'size' | 'area' | 'address' | 'phone' | 'time';
 /** What the footer says while a part is missing, in the order they are checked. */
 const NEED: Record<FormPart, string> = {
   size: 'order.needSize',
+  area: 'order.needArea',
   address: 'order.needAddress',
   phone: 'order.needPhone',
   time: 'order.needTime',
@@ -75,6 +80,7 @@ export default function NewOrder() {
   // Bumped to ask for free times again after the server said the picked one was just taken.
   const [slotsRefresh, setSlotsRefresh] = useState(0);
   const [size, setSize] = useState<ApartmentSize | null>(saved?.size ?? null);
+  const [area, setArea] = useState(saved?.area ?? '');
   const [general, setGeneral] = useState(saved?.general ?? service === 'general');
   const [windows, setWindows] = useState(saved?.windows ?? false);
   const [notes, setNotes] = useState(saved?.notes ?? '');
@@ -111,6 +117,10 @@ export default function NewOrder() {
     touch('size');
     setSize(v);
   };
+  const changeArea = (v: string) => {
+    touch('area');
+    setArea(v);
+  };
   const changeAsap = (v: boolean) => {
     touch('asap');
     setAsap(v);
@@ -124,7 +134,8 @@ export default function NewOrder() {
 
   const scheduledAt = asap || !time ? null : slotToISO(date, time);
   const addons: Addons = { deep: general, windows };
-  const price = size ? calculatePrice({ size, addons, scheduledAt }) : null;
+  const areaM2 = parseAreaM2(area);
+  const price = size ? calculatePrice({ size, areaM2, addons, scheduledAt }) : null;
   // A card order copied by "Book again" turns into cash when card payments are off.
   const paymentMethod: PaymentMethod = cardAvailable ? payment : 'cash';
   const district = place?.district ?? null;
@@ -148,6 +159,7 @@ export default function NewOrder() {
         }
         if (!addressOwn) setAddress(o.address);
         if (!mine.has('size')) setSize(o.apartmentSize);
+        if (!mine.has('area') && o.areaM2) setArea(String(o.areaM2));
         if (!mine.has('addons')) setWindows(o.windows);
         // The earlier order decides which service it is, unless the link named one.
         if (!service) setGeneral(o.deep);
@@ -214,7 +226,9 @@ export default function NewOrder() {
   // The first thing still missing, and the section it is in.
   const lacking: FormPart | null = !size
     ? 'size'
-    : address.trim().length < MIN_ADDRESS_LENGTH
+    : areaM2 === null
+      ? 'area'
+      : address.trim().length < MIN_ADDRESS_LENGTH
       ? 'address'
       : !isValidPhone(phone)
         ? 'phone'
@@ -232,11 +246,11 @@ export default function NewOrder() {
   };
 
   const submit = async () => {
-    if (missing || !size || submitting) return;
+    if (missing || !size || areaM2 === null || submitting) return;
     // Anyone can fill in the form and see prices; the account is asked for only now. The form is kept for after.
     if (!user) {
       useOrderDraft.getState().save({
-        address, details, payment, asap, date, time, repeat, size, general, windows, notes, phone, preferred, place,
+        address, details, payment, asap, date, time, repeat, size, area, general, windows, notes, phone, preferred, place,
       });
       router.push('/login');
       return;
@@ -251,6 +265,7 @@ export default function NewOrder() {
         city: place?.city ?? null,
         scheduledAt,
         apartmentSize: size,
+        areaM2,
         deep: addons.deep,
         windows: addons.windows,
         notes: notes.trim(),
@@ -310,7 +325,12 @@ export default function NewOrder() {
         ) : undefined
       }
     >
-      <Section title={t('order.size')} hint={t('order.sizeHint')} onLayout={(e) => (tops.current.size = e.nativeEvent.layout.y)}>
+      <Section
+        title={t('order.size')}
+        hint={t('order.sizeHint')}
+        // The area field is in this section too.
+        onLayout={(e) => (tops.current.size = tops.current.area = e.nativeEvent.layout.y)}
+      >
         <View style={styles.sizes}>
           {APARTMENT_SIZES.map((s) => (
             <View key={s} style={[styles.flex, s === 'studio' && styles.sizeWord]}>
@@ -325,6 +345,18 @@ export default function NewOrder() {
             </View>
           ))}
         </View>
+        <Field
+          label={t('order.area')}
+          placeholder={t('order.areaPlaceholder')}
+          value={area}
+          onChangeText={changeArea}
+          keyboardType="number-pad"
+          inputMode="numeric"
+          maxLength={4}
+          error={area.trim() && areaM2 === null ? t('order.areaInvalid', { min: MIN_AREA_M2, max: MAX_AREA_M2 }) : undefined}
+          hint={t('order.areaHint')}
+        />
+        {size && areaM2 ? <AreaNote size={size} areaM2={areaM2} /> : null}
 
         <Card style={styles.extras}>
           {general ? (
@@ -332,7 +364,7 @@ export default function NewOrder() {
               <IconBadge name="deep" tone="solid" />
               <View style={styles.flex}>
                 <Text style={styles.label}>{t('order.addons.deep')}</Text>
-                <Text style={styles.sub}>{size ? `+${formatAMD(addonPrice('deep', size))}` : t('order.generalIncluded')}</Text>
+                <Text style={styles.sub}>{size ? `+${formatAMD(addonPrice('deep', size, areaM2))}` : t('order.generalIncluded')}</Text>
               </View>
             </View>
           ) : null}
@@ -451,7 +483,7 @@ export default function NewOrder() {
               onDateChange={setDate}
               time={time}
               onTimeChange={setTime}
-              job={{ size, deep: addons.deep, windows: addons.windows, district, preferred: preferredCleaner?.id }}
+              job={{ size, areaM2, deep: addons.deep, windows: addons.windows, district, preferred: preferredCleaner?.id }}
               refreshKey={slotsRefresh}
               noSlotsText={t('order.noSlots')}
             />

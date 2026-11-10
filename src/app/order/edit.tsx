@@ -3,9 +3,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { APARTMENT_SIZES, type ApartmentSize, BASE_PRICES, calculatePrice, formatAMD } from '@shared/pricing';
+import {
+  APARTMENT_SIZES,
+  type ApartmentSize,
+  BASE_PRICES,
+  calculatePrice,
+  formatAMD,
+  MAX_AREA_M2,
+  MIN_AREA_M2,
+  parseAreaM2,
+} from '@shared/pricing';
 import { CANCELLABLE, type EditOrderBody, type OrderDetail } from '@shared/types';
 import { isValidPhone, MIN_ADDRESS_LENGTH } from '@shared/validation';
+import { AreaNote } from '@/components/AreaNote';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
@@ -16,8 +26,8 @@ import { successFeedback } from '@/lib/haptics';
 import { continuous, font, makeStyles, radius, spacing, useColors } from '@/theme';
 
 /**
- * "Edit order": the address text, notes and contact phone until the order is done or cancelled; the size and window
- * washing only while it is still waiting for a cleaner or assigned (they change the price and the length of the job).
+ * "Edit order": the address text, notes and contact phone until the order is done or cancelled; the size, area and
+ * window washing only while it is still waiting for a cleaner or assigned (they change the price and the length of the job).
  * Every change shows in the order's history with who made it and when.
  */
 export default function EditOrder() {
@@ -32,6 +42,7 @@ export default function EditOrder() {
   const [notes, setNotes] = useState('');
   const [phone, setPhone] = useState('');
   const [size, setSize] = useState<ApartmentSize>('2');
+  const [area, setArea] = useState('');
   const [windows, setWindows] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -45,6 +56,7 @@ export default function EditOrder() {
         setAddress(o.address);
         setNotes(o.notes);
         setSize(o.apartmentSize);
+        setArea(o.areaM2 ? String(o.areaM2) : '');
         setWindows(o.windows);
       },
       (err) => current && setLoadError(err),
@@ -74,17 +86,21 @@ export default function EditOrder() {
   if (notes.trim() !== order.notes) changes.notes = notes.trim();
   if (phone.trim()) changes.phone = phone.trim();
   if (jobEditable && size !== order.apartmentSize) changes.apartmentSize = size;
+  // Orders made before the area was asked have none: it is optional here, but a typed one must be valid.
+  const areaM2 = parseAreaM2(area);
+  const areaBad = !!area.trim() && areaM2 === null;
+  if (jobEditable && areaM2 !== null && areaM2 !== (order.areaM2 ?? null)) changes.areaM2 = areaM2;
   if (jobEditable && windows !== order.windows) changes.windows = windows;
   const unchanged = Object.keys(changes).length === 0;
   const addressShort = address.trim().length < MIN_ADDRESS_LENGTH;
   const phoneBad = !!phone.trim() && !isValidPhone(phone);
-  const jobChanged = changes.apartmentSize !== undefined || changes.windows !== undefined;
+  const jobChanged = changes.apartmentSize !== undefined || changes.areaM2 !== undefined || changes.windows !== undefined;
   const newPrice = jobChanged
-    ? calculatePrice({ size, addons: { deep: order.deep, windows }, scheduledAt: order.scheduledAt })
+    ? calculatePrice({ size, areaM2: areaM2 ?? order.areaM2, addons: { deep: order.deep, windows }, scheduledAt: order.scheduledAt })
     : null;
 
   const submit = async () => {
-    if (unchanged || addressShort || phoneBad) return;
+    if (unchanged || addressShort || phoneBad || areaBad) return;
     setSaving(true);
     setError(null);
     try {
@@ -103,7 +119,7 @@ export default function EditOrder() {
       title={t('edit.title')}
       submitLabel={t('edit.submit')}
       onSubmit={submit}
-      submitDisabled={unchanged || addressShort || phoneBad}
+      submitDisabled={unchanged || addressShort || phoneBad || areaBad}
       submitLoading={saving}
       error={error}
       hint={unchanged ? t('edit.nothingChanged') : addressShort ? t('edit.addressShort') : undefined}
@@ -131,6 +147,19 @@ export default function EditOrder() {
             </View>
           ))}
         </View>
+        <Field
+          label={t('order.area')}
+          placeholder={t('order.areaPlaceholder')}
+          value={area}
+          onChangeText={setArea}
+          editable={jobEditable}
+          keyboardType="number-pad"
+          inputMode="numeric"
+          maxLength={4}
+          error={areaBad ? t('order.areaInvalid', { min: MIN_AREA_M2, max: MAX_AREA_M2 }) : undefined}
+          hint={jobEditable ? t('order.areaHint') : undefined}
+        />
+        {jobEditable && areaM2 ? <AreaNote size={size} areaM2={areaM2} /> : null}
         <Card style={styles.row}>
           <IconBadge name="windows" tone={windows ? 'solid' : 'soft'} />
           <Text style={[styles.label, styles.flex]}>{t('order.addons.windows')}</Text>

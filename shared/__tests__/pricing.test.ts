@@ -7,6 +7,8 @@ import {
   formatAMD,
   isAllowedPrice,
   isWeekendInYerevan,
+  parseAreaM2,
+  pricedSize,
   snapPrice,
   WINDOWS_PRICE,
 } from '../pricing';
@@ -55,6 +57,36 @@ describe('snapPrice', () => {
   });
 });
 
+describe('area', () => {
+  it('prices by the rooms, or by a larger size when the area does not fit them', () => {
+    expect(pricedSize('2', null)).toBe('2');
+    expect(pricedSize('2', 75)).toBe('2');
+    expect(pricedSize('2', 76)).toBe('3');
+    expect(pricedSize('2', 92)).toBe('3');
+    expect(pricedSize('3', 40)).toBe('3'); // a small area never lowers the price
+    expect(pricedSize('studio', 500)).toBe('4plus');
+    const p = calculatePrice({ size: '2', areaM2: 92, addons: NONE, scheduledAt: WEDNESDAY_10AM });
+    expect(p).toMatchObject({ base: BASE_PRICES['3'], hours: 4, pricedAs: '3' });
+  });
+
+  it('adds every m² over 130 to the 4+ price, and an hour per 30 m² started', () => {
+    const p = calculatePrice({ size: '4plus', areaM2: 160, addons: { deep: true, windows: false }, scheduledAt: WEDNESDAY_10AM });
+    expect(p.base).toBe(snapPrice(BASE_PRICES['4plus'] + 30 * 230));
+    expect(p.deep).toBe(snapPrice(p.base * 0.6));
+    expect(estimatedHours('4plus', NONE, 160)).toBe(6);
+    expect(estimatedHours('4plus', NONE, 161)).toBe(7);
+    expect(isAllowedPrice(p.total)).toBe(true);
+  });
+
+  it('reads only a whole number of m² in range', () => {
+    expect(parseAreaM2(' 65 ')).toBe(65);
+    expect(parseAreaM2('9')).toBeNull();
+    expect(parseAreaM2('1001')).toBeNull();
+    expect(parseAreaM2('65.5')).toBeNull();
+    expect(parseAreaM2('')).toBeNull();
+  });
+});
+
 describe('calculatePrice', () => {
   it('uses the fixed price for the apartment size on weekdays', () => {
     expect(calculatePrice({ size: '2', addons: NONE, scheduledAt: WEDNESDAY_10AM })).toEqual({
@@ -65,6 +97,7 @@ describe('calculatePrice', () => {
       total: 20_700,
       rounding: 0,
       hours: 3,
+      pricedAs: '2',
     });
   });
 

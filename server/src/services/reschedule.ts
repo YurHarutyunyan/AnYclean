@@ -42,7 +42,7 @@ export function rescheduleOrder(
   if (newAt === r.scheduled_at) return 'unchanged';
 
   const addons = { deep: r.deep === 1, windows: r.windows === 1 };
-  const price = calculatePrice({ size: r.apartment_size, addons, scheduledAt: newAt, now });
+  const price = calculatePrice({ size: r.apartment_size, areaM2: r.area_m2, addons, scheduledAt: newAt, now });
   const paymentStarted =
     isPaymentStarting(db, id) ||
     (r.payment_id !== null && (r.payment_status === 'paid' || r.payment_status === 'pending'));
@@ -56,7 +56,7 @@ export function rescheduleOrder(
   // she counts among the free cleaners there, so passing this check means she can take it and the waiting orders
   // still each have someone.
   const place = r.latitude !== null && r.longitude !== null ? { lat: r.latitude, lng: r.longitude } : null;
-  const order = { scheduledAt: newAt, apartmentSize: r.apartment_size, ...addons, district: r.district, location: place };
+  const order = { scheduledAt: newAt, apartmentSize: r.apartment_size, areaM2: r.area_m2, ...addons, district: r.district, location: place };
   if (!slotAvailable(db, order, { exclude: id })) throw new HttpError(409, 'slot_unavailable');
   const keepCleaner =
     r.status === 'assigned' &&

@@ -272,6 +272,7 @@ export const api = {
   slots: (q: {
     date: string;
     size: ApartmentSize | null;
+    areaM2?: number | null;
     deep: boolean;
     windows: boolean;
     district: District | null;
@@ -281,6 +282,7 @@ export const api = {
   }) => {
     const params = new URLSearchParams({ date: q.date, deep: q.deep ? '1' : '0', windows: q.windows ? '1' : '0' });
     if (q.size) params.set('size', q.size);
+    if (q.areaM2) params.set('area', String(q.areaM2));
     if (q.district) params.set('district', q.district);
     if (q.exclude) params.set('exclude', String(q.exclude));
     if (q.preferred) params.set('preferred', String(q.preferred));

@@ -40,6 +40,7 @@ type ReminderRow = {
   scheduled_at: string | null;
   created_at: string;
   apartment_size: string;
+  area_m2?: number | null;
   deep: number;
   windows: number;
   cleaner_phone: string;
@@ -66,7 +67,8 @@ function whenText(scheduledAt: string | null, now: Date): string {
 /** The message a cleaner gets, in Armenian. */
 export function reminderText(o: ReminderRow, now = new Date()): string {
   const when = whenText(o.scheduled_at, now);
-  const job = [SIZE_HY[o.apartment_size] ?? o.apartment_size, o.deep && 'խորը մաքրում', o.windows && 'պատուհաններ']
+  const size = SIZE_HY[o.apartment_size] ?? o.apartment_size;
+  const job = [o.area_m2 ? `${size}, ${o.area_m2} մ²` : size, o.deep && 'խորը մաքրում', o.windows && 'պատուհաններ']
     .filter(Boolean)
     .join(', ');
   const where = o.district ? `${o.address} (${DISTRICT_NAMES[o.district].hy})` : o.address;
@@ -89,7 +91,7 @@ export async function sendReminders(db: DB, notifier: CleanerNotifier, now = new
   const to = new Date(evening ? todayStart + 2 * DAY_MS : Math.min(t + SOON_MS, todayStart + DAY_MS)).toISOString();
   const rows = db
     .prepare(
-      `SELECT orders.id, address, district, latitude, longitude, scheduled_at, orders.created_at, apartment_size,
+      `SELECT orders.id, address, district, latitude, longitude, scheduled_at, orders.created_at, apartment_size, area_m2,
          deep, windows, cleaners.phone AS cleaner_phone
        FROM orders JOIN cleaners ON cleaners.id = orders.cleaner_id
        WHERE orders.status = 'assigned' AND reminder_sent_at IS NULL

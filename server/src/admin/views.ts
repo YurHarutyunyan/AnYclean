@@ -5,7 +5,7 @@ import type { HtmlEscapedString } from 'hono/utils/html';
 import { addDays } from '../../../shared/booking';
 import { DISTRICT_NAMES, DISTRICTS, type District, type Location } from '../../../shared/districts';
 import type { PhotoGuide } from '../../../shared/guided';
-import { formatAMD, MIN_PAYOUT, SERVICE_FEE, serviceFee } from '../../../shared/pricing';
+import { formatAMD, MIN_PAYOUT, pricedSize, SERVICE_FEE, serviceFee } from '../../../shared/pricing';
 import type { PromoOrder, PromoRow } from '../services/promo';
 import { STATS_WINDOWS, type Stats } from '../services/stats';
 import { FREE_CANCEL_HOURS } from '../../../shared/policy';
@@ -167,6 +167,7 @@ const EDIT_FIELD_LABELS: Record<string, string> = {
   notes: 'notes',
   phone: 'phone',
   apartmentSize: 'size',
+  areaM2: 'area',
   windows: 'window washing',
 };
 
@@ -181,7 +182,9 @@ const editedLabel = (detail: string | null) => {
   const show = (field: string, v: unknown) =>
     field === 'apartmentSize'
       ? (SIZE_LABELS[String(v)] ?? String(v))
-      : typeof v === 'boolean'
+      : field === 'areaM2' && typeof v === 'number'
+        ? `${v} m²`
+        : typeof v === 'boolean'
         ? v ? 'yes' : 'no'
         : v === null || v === ''
           ? '(empty)'
@@ -628,7 +631,9 @@ export function orderPage(o: DispatchOrder, options: CleanerOption[], offers: Of
               ${o.location ? html`<a href="${yandexMapsUrl(o.location)}" target="_blank" rel="noopener">Open the pin in Yandex Maps</a>` : html`<span class="muted">no pin</span>`}
             </dd>
             <dt>Home</dt>
-            <dd>${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}, ${o.hours} h${extras ? `, ${extras}` : ''}</dd>
+            <dd>
+              ${SIZE_LABELS[o.apartmentSize] ?? o.apartmentSize}${o.areaM2 ? `, ${o.areaM2} m²` : ''}, ${o.hours} h${extras ? `, ${extras}` : ''}${pricedSize(o.apartmentSize, o.areaM2) !== o.apartmentSize ? html` <span class="muted">(priced as ${SIZE_LABELS[pricedSize(o.apartmentSize, o.areaM2)]} by area)</span>` : ''}
+            </dd>
             <dt>Total</dt>
             <dd>
               ${formatAMD(o.total)}${o.weekendSurcharge ? html` <span class="muted">(incl. weekend ${formatAMD(o.weekendSurcharge)})</span>` : ''}

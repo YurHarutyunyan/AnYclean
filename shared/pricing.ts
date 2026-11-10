@@ -1,5 +1,6 @@
 // Pricing shared by the app (live estimate) and the server (the price the order is saved with).
-// A fixed price per apartment size, like other cleaning services in Yerevan. Amounts are in AMD.
+// A fixed price per apartment size (rooms, or the area when it is larger), like other cleaning services in Yerevan.
+// Amounts are in AMD.
 
 import { YEREVAN_OFFSET_MS } from './booking';
 
@@ -27,6 +28,50 @@ export const serviceFee = (total: number) => Math.round((total * Math.round(SERV
 
 /** The least a cleaner can withdraw in one payout, in dram. */
 export const MIN_PAYOUT = 5_000;
+
+/**
+ * The largest area (m²) each size covers. The client gives both the rooms and the area; the larger of the two sets the
+ * price and hours (a 2-room flat of 92 m² is priced as 3 rooms). Past the last cap every m² adds to the 4+ price.
+ */
+export const AREA_CAPS: Record<ApartmentSize, number> = {
+  studio: 35,
+  '1': 50,
+  '2': 75,
+  '3': 100,
+  '4plus': 130,
+};
+/** Above the 4+ cap: dram per m² on top of the 4+ price, and one more hour per this many m² (or part of it). */
+export const LARGE_AREA_PRICE_PER_M2 = 230;
+export const LARGE_AREA_M2_PER_HOUR = 30;
+export const MIN_AREA_M2 = 10;
+export const MAX_AREA_M2 = 1000;
+/** How far the area given may be off before the price is recalculated on site (shown to the client). */
+export const AREA_TOLERANCE = 0.15;
+
+/** The area typed by the client as a whole number of m², or null when it isn't one in MIN_AREA_M2..MAX_AREA_M2. */
+export function parseAreaM2(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n >= MIN_AREA_M2 && n <= MAX_AREA_M2 ? n : null;
+}
+
+/** The size an order is priced as: the rooms, or a larger size when the area doesn't fit them. */
+export function pricedSize(size: ApartmentSize, areaM2?: number | null): ApartmentSize {
+  if (!areaM2) return size;
+  const byArea = APARTMENT_SIZES.find((s) => areaM2 <= AREA_CAPS[s]) ?? '4plus';
+  return APARTMENT_SIZES.indexOf(byArea) > APARTMENT_SIZES.indexOf(size) ? byArea : size;
+}
+
+/** m² above the 4+ cap. */
+const extraArea = (areaM2?: number | null) => Math.max(0, (areaM2 ?? 0) - AREA_CAPS['4plus']);
+
+/** The base cleaning price for these rooms and area. */
+export function basePrice(size: ApartmentSize, areaM2?: number | null): number {
+  const extra = extraArea(areaM2);
+  const tier = BASE_PRICES[pricedSize(size, areaM2)];
+  return extra > 0 ? snapPrice(tier + extra * LARGE_AREA_PRICE_PER_M2) : tier;
+}
 
 export const ADDON_IDS = ['deep', 'windows'] as const;
 export type AddonId = (typeof ADDON_IDS)[number];
@@ -64,12 +109,13 @@ export function snapPrice(n: number): number {
   return best;
 }
 
-export function estimatedHours(size: ApartmentSize, addons: Addons): number {
-  return ESTIMATED_HOURS[size] + ADDON_IDS.reduce((sum, id) => sum + (addons[id] ? ADDON_HOURS[id] : 0), 0);
+export function estimatedHours(size: ApartmentSize, addons: Addons, areaM2?: number | null): number {
+  const large = Math.ceil(extraArea(areaM2) / LARGE_AREA_M2_PER_HOUR);
+  return ESTIMATED_HOURS[pricedSize(size, areaM2)] + large + ADDON_IDS.reduce((sum, id) => sum + (addons[id] ? ADDON_HOURS[id] : 0), 0);
 }
 
-export function addonPrice(id: AddonId, size: ApartmentSize): number {
-  return id === 'deep' ? snapPrice(BASE_PRICES[size] * DEEP_EXTRA) : WINDOWS_PRICE;
+export function addonPrice(id: AddonId, size: ApartmentSize, areaM2?: number | null): number {
+  return id === 'deep' ? snapPrice(basePrice(size, areaM2) * DEEP_EXTRA) : WINDOWS_PRICE;
 }
 
 /** Weekend in Yerevan, regardless of the device or server time zone. */
@@ -80,6 +126,8 @@ export function isWeekendInYerevan(at: Date): boolean {
 
 export type PriceInput = {
   size: ApartmentSize;
+  /** The area the client gave, in m²; null on orders made before it was asked. */
+  areaM2?: number | null;
   addons: Addons;
   /** ISO timestamp, or null for "as soon as possible" (priced by the current time). */
   scheduledAt: string | null;
@@ -98,19 +146,21 @@ export type Price = {
    */
   rounding: number;
   hours: number;
+  /** The size the price is for (larger than the rooms when the area doesn't fit them). */
+  pricedAs: ApartmentSize;
 };
 
-export function calculatePrice({ size, addons, scheduledAt, now = new Date() }: PriceInput): Price {
-  const base = BASE_PRICES[size];
-  const deep = addons.deep ? addonPrice('deep', size) : 0;
-  const windows = addons.windows ? addonPrice('windows', size) : 0;
+export function calculatePrice({ size, areaM2, addons, scheduledAt, now = new Date() }: PriceInput): Price {
+  const base = basePrice(size, areaM2);
+  const deep = addons.deep ? addonPrice('deep', size, areaM2) : 0;
+  const windows = addons.windows ? addonPrice('windows', size, areaM2) : 0;
   const when = scheduledAt ? new Date(scheduledAt) : now;
   const weekend = isWeekendInYerevan(when);
   const surcharge = weekend ? snapPrice((base + deep + windows) * WEEKEND_SURCHARGE) : 0;
   const lines = { base, deep, windows, weekendSurcharge: surcharge };
   const total = snapPrice(base + deep + windows + surcharge);
   const rounding = foldRounding(lines, total);
-  return { ...lines, total, rounding, hours: estimatedHours(size, addons) };
+  return { ...lines, total, rounding, hours: estimatedHours(size, addons, areaM2), pricedAs: pricedSize(size, areaM2) };
 }
 
 /** Folds the snapping difference into the last non-zero line (in place) if it keeps the line's ending; else returns it. */

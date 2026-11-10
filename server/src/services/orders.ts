@@ -67,6 +67,7 @@ export type OrderRow = {
   address: string;
   scheduled_at: string | null;
   apartment_size: ApartmentSize;
+  area_m2: number | null;
   hours: number;
   deep: number;
   windows: number;
@@ -243,9 +244,9 @@ export function insertOrder(
   const { lastInsertRowid } = db
     .prepare(
       `INSERT INTO orders (client_id, address, latitude, longitude, district, city, scheduled_at, apartment_size,
-         hours, deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status,
+         area_m2, hours, deep, windows, notes, base_price, deep_price, windows_price, weekend_surcharge, total, status,
          payment_method, payment_status, repeat_id, repeat_no_capacity)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching', ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'searching', ?, ?, ?, ?)`,
     )
     .run(
       clientId,
@@ -256,6 +257,7 @@ export function insertOrder(
       input.city || null,
       input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null,
       input.apartmentSize,
+      input.areaM2 ?? null,
       price.hours,
       input.deep ? 1 : 0,
       input.windows ? 1 : 0,
@@ -286,8 +288,8 @@ function insertRepeat(db: DB, clientId: number, input: NewOrder & { scheduledAt:
   const { lastInsertRowid } = db
     .prepare(
       `INSERT INTO repeat_schedules (client_id, every_days, next_at, address, latitude, longitude, district, city,
-         apartment_size, deep, windows, notes, payment_method)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         apartment_size, area_m2, deep, windows, notes, payment_method)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       clientId,
@@ -299,6 +301,7 @@ function insertRepeat(db: DB, clientId: number, input: NewOrder & { scheduledAt:
       input.district,
       input.city || null,
       input.apartmentSize,
+      input.areaM2 ?? null,
       input.deep ? 1 : 0,
       input.windows ? 1 : 0,
       input.notes,
@@ -314,6 +317,7 @@ export function createOrder(db: DB, clientId: number, input: CreateOrderBody, no
   // The price is always computed here; the app's number is only an estimate.
   const price = calculatePrice({
     size: input.apartmentSize,
+    areaM2: input.areaM2,
     addons: { deep: input.deep, windows: input.windows },
     scheduledAt: input.scheduledAt,
     now,
@@ -648,6 +652,7 @@ function toDetail(db: DB, r: OrderRow, photoUrl: PhotoUrl, workUrl: PhotoUrl): O
   return {
     ...toSummary(r),
     apartmentSize: r.apartment_size,
+    areaM2: r.area_m2,
     deep: r.deep === 1,
     windows: r.windows === 1,
     notes: r.notes,

@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { DISTRICTS, isInArmenia } from '../../../shared/districts';
 import { isRepeatEvery, type RepeatEvery } from '../../../shared/policy';
-import { APARTMENT_SIZES, calculatePrice } from '../../../shared/pricing';
+import { APARTMENT_SIZES, calculatePrice, MAX_AREA_M2, MIN_AREA_M2 } from '../../../shared/pricing';
 import { MAX_DISPUTE_PHOTOS, PAYMENT_METHODS } from '../../../shared/types';
 import { MIN_ADDRESS_LENGTH } from '../../../shared/validation';
 import { type AppEnv, clientAddress, requireUser } from '../auth';
@@ -33,6 +33,8 @@ import { readImageUpload } from '../services/uploads';
 import { getCardToken } from '../services/cards';
 import { isAllowedReturnUrl, type PaymentProvider, refreshPayment, startPayment } from '../services/payments';
 
+const areaSchema = z.number().int().min(MIN_AREA_M2).max(MAX_AREA_M2);
+
 const createSchema = z.object({
   address: z.string().trim().min(MIN_ADDRESS_LENGTH).max(300),
   location: z
@@ -44,6 +46,8 @@ const createSchema = z.object({
   city: z.string().trim().max(80).nullable().default(null),
   scheduledAt: z.iso.datetime({ offset: true }).nullable(),
   apartmentSize: z.enum(APARTMENT_SIZES),
+  // Older app builds don't send the area: they are priced by the rooms alone.
+  areaM2: areaSchema.nullable().default(null),
   deep: z.boolean(),
   windows: z.boolean(),
   notes: z.string().trim().max(1000).default(''),
@@ -55,7 +59,7 @@ const createSchema = z.object({
 });
 
 const promoSchema = createSchema
-  .pick({ apartmentSize: true, deep: true, windows: true, scheduledAt: true })
+  .pick({ apartmentSize: true, areaM2: true, deep: true, windows: true, scheduledAt: true })
   .extend({ promoCode: z.string().trim().min(1).max(40) });
 
 /** Promo checks per user and per address in an hour: enough for typos, too few for guessing codes. */
@@ -78,6 +82,7 @@ const editSchema = z
     notes: z.string().trim().max(1000).optional(),
     phone: z.string().max(40).optional(),
     apartmentSize: z.enum(APARTMENT_SIZES).optional(),
+    areaM2: areaSchema.optional(),
     windows: z.boolean().optional(),
   })
   .strict();
@@ -146,6 +151,7 @@ export const orderRoutes = (
       checksByIp.add(ip);
       const price = calculatePrice({
         size: body.apartmentSize,
+        areaM2: body.areaM2,
         addons: { deep: body.deep, windows: body.windows },
         scheduledAt: body.scheduledAt,
         now: new Date(),

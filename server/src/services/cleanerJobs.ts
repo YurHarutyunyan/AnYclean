@@ -34,6 +34,7 @@ export type JobRow = {
   latitude: number | null;
   longitude: number | null;
   apartment_size: ApartmentSize;
+  area_m2: number | null;
   deep: number;
   windows: number;
   cleaner_confirmation: JobConfirmation | null;
@@ -54,7 +55,7 @@ function cleanerId(db: DB, userId: number): number {
 }
 
 export const JOB_COLUMNS = `orders.id, orders.status, orders.scheduled_at, orders.created_at, orders.hours, orders.address,
-  orders.district, orders.latitude, orders.longitude, orders.apartment_size, orders.deep, orders.windows,
+  orders.district, orders.latitude, orders.longitude, orders.apartment_size, orders.area_m2, orders.deep, orders.windows,
   orders.cleaner_confirmation, orders.payment_method, orders.total, orders.client_confirmation,
   (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'in_progress') AS started_at,
   (SELECT MAX(at) FROM order_events e WHERE e.order_id = orders.id AND e.status = 'done') AS finished_at`;
@@ -68,6 +69,7 @@ export const toJob = (r: JobRow): CleanerJob => ({
   district: r.district,
   location: r.latitude !== null && r.longitude !== null ? { lat: r.latitude, lng: r.longitude } : null,
   apartmentSize: r.apartment_size,
+  areaM2: r.area_m2,
   deep: r.deep === 1,
   windows: r.windows === 1,
   confirmation: r.cleaner_confirmation,

@@ -116,7 +116,7 @@
     "asapHint": "We'll send the nearest available cleaner and let you know when they're on the way.",
     "weekendNote": "Saturdays and Sundays cost 10% more",
     "size": "Apartment",
-    "sizeHint": "Number of rooms: the price depends on it",
+    "sizeHint": "Number of rooms and the area: the price depends on them",
     "sizes": {
       "1": "1",
       "2": "2",
@@ -182,7 +182,15 @@
     "generalIncluded": "Included in the price",
     "phoneHint": "The cleaner and our dispatcher call this number.",
     "needPhone": "Enter your phone number",
-    "phoneTitle": "Your phone number"
+    "phoneTitle": "Your phone number",
+    "area": "Area, m²",
+    "areaPlaceholder": "e.g. 65",
+    "areaHint": "An approximate area is enough: it is used only to calculate the price. A difference of up to 15% is fine; if the actual area differs by more, the price will be recalculated on site.",
+    "areaInvalid": "Enter a whole number from {{min}} to {{max}} m²",
+    "areaPricedAs": "For this area, the price is that of {{size}}.",
+    "areaPricedLarge": "For this area, the price is that of 4+ rooms plus {{extra}} m² over {{cap}} m².",
+    "needArea": "Enter the apartment area",
+    "areaValue": "{{count}} m²"
   },
   "time": {
     "today": "Today",
@@ -959,7 +967,7 @@
     "addressShort": "Write the full address: street, building and apartment.",
     "addressHint": "Fix the street, entrance or apartment here. The map pin stays; for another place, book a new order.",
     "phoneKeep": "Leave empty to keep the current number",
-    "jobLocked": "The size and window washing can change only until the cleaner sets off.",
+    "jobLocked": "The size, area and window washing can change only until the cleaner sets off.",
     "historyNote": "Every change is saved in the order history, with who made it and when. Your cleaner is told about it."
   },
   "changes": {
@@ -972,7 +980,8 @@
       "address": "Address",
       "notes": "Comments",
       "phone": "Phone",
-      "apartmentSize": "Size"
+      "apartmentSize": "Size",
+      "areaM2": "Area"
     },
     "by": {
       "client": "You",

@@ -15,6 +15,8 @@ export type OrderDraft = {
   time: string | null;
   repeat: RepeatEvery | null;
   size: ApartmentSize | null;
+  /** The area as typed (m²); older drafts have none. */
+  area?: string;
   general: boolean;
   windows: boolean;
   notes: string;

@@ -142,6 +142,7 @@ export function startingPoint(
 export type SlotQuery = {
   date: string;
   size: ApartmentSize;
+  areaM2?: number | null;
   addons: Addons;
   district: District | null;
   /** An order being moved: it doesn't hold a cleaner against itself. */
@@ -153,7 +154,7 @@ export type SlotQuery = {
 /** The day's start times; a slot is available when it isn't too soon and a cleaner is free for the whole job. */
 export function freeSlots(db: DB, q: SlotQuery, now = new Date()): { time: string; available: boolean }[] {
   const hasCleaner = capacityChecker(db, { exclude: q.exclude });
-  const ms = estimatedHours(q.size, q.addons) * 3_600_000;
+  const ms = estimatedHours(q.size, q.addons, q.areaM2) * 3_600_000;
   const preferredFree = (start: number) =>
     cleanerIsFree(db, q.preferred!, { start, end: start + ms, district: q.district, exclude: q.exclude });
   return TIME_SLOTS.map((time) => {
@@ -167,6 +168,7 @@ export function freeSlots(db: DB, q: SlotQuery, now = new Date()): { time: strin
 type SlotOrder = {
   scheduledAt: string | null;
   apartmentSize: ApartmentSize;
+  areaM2?: number | null;
   deep: boolean;
   windows: boolean;
   district: District | null;
@@ -181,7 +183,7 @@ export function slotAvailable(db: DB, o: SlotOrder, { exclude }: { exclude?: num
   if (!hasCleaner) return true;
   const start = new Date(o.scheduledAt).getTime();
   if (Number.isNaN(start)) return true; // createOrder answers invalid_time.
-  const end = start + estimatedHours(o.apartmentSize, { deep: o.deep, windows: o.windows }) * 3_600_000;
+  const end = start + estimatedHours(o.apartmentSize, { deep: o.deep, windows: o.windows }, o.areaM2) * 3_600_000;
   return hasCleaner(start, end, o.district, o.location);
 }
 

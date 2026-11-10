@@ -24,6 +24,7 @@ type ScheduleRow = {
   district: District | null;
   city: string | null;
   apartment_size: ApartmentSize;
+  area_m2: number | null;
   deep: number;
   windows: number;
   notes: string;
@@ -69,6 +70,7 @@ export function createRepeatOrders(
           city: s.city,
           scheduledAt: new Date(next).toISOString(),
           apartmentSize: s.apartment_size,
+          areaM2: s.area_m2,
           deep: s.deep === 1,
           windows: s.windows === 1,
           notes: s.notes,
@@ -77,6 +79,7 @@ export function createRepeatOrders(
         const note = input.paymentMethod !== s.payment_method ? CASH_NOTE : null;
         const price = calculatePrice({
           size: input.apartmentSize,
+          areaM2: input.areaM2,
           addons: { deep: input.deep, windows: input.windows },
           scheduledAt: input.scheduledAt,
           now,

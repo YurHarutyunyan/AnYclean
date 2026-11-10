@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { isDateKey } from '../../../shared/booking';
 import { DISTRICTS } from '../../../shared/districts';
-import { APARTMENT_SIZES, estimatedHours } from '../../../shared/pricing';
+import { APARTMENT_SIZES, estimatedHours, MAX_AREA_M2 } from '../../../shared/pricing';
 import type { SlotsResponse } from '../../../shared/types';
 import { type AppEnv, clientAddress, sessionUser } from '../auth';
 import { HttpError } from '../errors';
@@ -24,6 +24,8 @@ const querySchema = z.object({
   date: z.string().refine(isDateKey, { message: 'invalid_input' }),
   // Before a size is chosen the app asks with the shortest job.
   size: z.enum(APARTMENT_SIZES).default('studio'),
+  // The area in m², when given: a larger flat than the rooms suggest takes longer.
+  area: z.coerce.number().int().min(1).max(MAX_AREA_M2).optional(),
   deep: flag,
   windows: flag,
   // No (or an empty) district: any cleaner.
@@ -38,7 +40,7 @@ const querySchema = z.object({
 });
 
 /**
- * GET /slots?date=YYYY-MM-DD&size=2&deep=1&windows=0&district=kentron[&exclude=<orderId>][&preferred=<favouriteCleanerId>]: the day's start times
+ * GET /slots?date=YYYY-MM-DD&size=2[&area=80]&deep=1&windows=0&district=kentron[&exclude=<orderId>][&preferred=<favouriteCleanerId>]: the day's start times
  * and which are free.
  */
 export const slotRoutes = ({ trustProxy = false } = {}) => {
@@ -60,8 +62,8 @@ export const slotRoutes = ({ trustProxy = false } = {}) => {
     if (q.preferred && user) assertFavourite(c.var.db, user.id, q.preferred);
     return c.json({
       date: q.date,
-      hours: estimatedHours(q.size, addons),
-      slots: freeSlots(c.var.db, { date: q.date, size: q.size, addons, district: q.district, exclude: q.exclude, preferred: q.preferred }),
+      hours: estimatedHours(q.size, addons, q.area),
+      slots: freeSlots(c.var.db, { date: q.date, size: q.size, areaM2: q.area, addons, district: q.district, exclude: q.exclude, preferred: q.preferred }),
     } satisfies SlotsResponse);
   });
 };

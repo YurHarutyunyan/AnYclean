@@ -514,6 +514,11 @@ ALTER TABLE orders ADD COLUMN reserve_round INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE cleaners ADD COLUMN draft_reminders INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE cleaners ADD COLUMN draft_reminded_at TEXT;
 `,
+  // The apartment's area in m², asked with the rooms; the larger of the two sets the price. NULL on older orders.
+  `
+ALTER TABLE orders ADD COLUMN area_m2 INTEGER;
+ALTER TABLE repeat_schedules ADD COLUMN area_m2 INTEGER;
+`,
 ];
 
 /** Rebuilds `users` with a nullable phone and the username columns (see the migration list). */

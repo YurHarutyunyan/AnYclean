@@ -54,14 +54,21 @@ export function undoReserveMigration(db: DB) {
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
 }
 
-/** Takes the draft reminder counters migration off a database (one version back); it is the newest. */
+/** Takes the apartment area migration off a database (one version back); it is the newest. */
+export function undoAreaMigration(db: DB) {
+  db.exec('ALTER TABLE orders DROP COLUMN area_m2; ALTER TABLE repeat_schedules DROP COLUMN area_m2');
+  db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
+}
+
+/** Takes the draft reminder counters migration off a database (one version back); it comes after the reserve one. */
 export function undoDraftReminderMigration(db: DB) {
   db.exec('ALTER TABLE cleaners DROP COLUMN draft_reminders; ALTER TABLE cleaners DROP COLUMN draft_reminded_at');
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
 }
 
-/** Takes every migration newer than the older tests' own off a database: draft reminders, reserve, saved card, settlement, contact phone, usernames, favourites, then promo codes. */
+/** Takes every migration newer than the older tests' own off a database: area, draft reminders, reserve, saved card, settlement, contact phone, usernames, favourites, then promo codes. */
 export function undoLaterMigrations(db: DB) {
+  undoAreaMigration(db);
   undoDraftReminderMigration(db);
   undoReserveMigration(db);
   undoSavedCardMigration(db);

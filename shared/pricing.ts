@@ -21,7 +21,7 @@ export const WINDOWS_PRICE = 4_700;
 export const WEEKEND_SURCHARGE = 0.1;
 
 /** Our service fee, the share of an order's price we keep; the cleaner gets the rest. */
-export const SERVICE_FEE = 0.15;
+export const SERVICE_FEE = 0.2;
 
 /** The fee on a price in whole dram (rounded, not snapped); the cleaner's amount is `total - serviceFee(total)`. */
 export const serviceFee = (total: number) => Math.round((total * Math.round(SERVICE_FEE * 100)) / 100);

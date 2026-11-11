@@ -183,7 +183,7 @@ describe('ordering with a promo code', () => {
     const today = yerevanDateKey(new Date()); // not the UTC date: after 20:00 UTC Yerevan is already tomorrow
     const [anna] = earnings(db, today, today);
     assert.equal(anna.total, created.json.total);
-    assert.equal(anna.fee, Math.round(created.json.total * 0.15));
+    assert.equal(anna.fee, Math.round(created.json.total * 0.2));
   });
 
   it('does not use a second use for a repeated request with the same Idempotency-Key', async () => {

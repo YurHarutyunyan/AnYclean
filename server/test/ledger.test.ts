@@ -128,11 +128,11 @@ beforeEach(async () => {
 });
 
 describe('the fee maths', () => {
-  it('is 15% of the price in whole dram, rounded, never snapped', () => {
-    assert.equal(SERVICE_FEE, 0.15);
-    assert.equal(serviceFee(20_000), 3_000);
-    assert.equal(serviceFee(16_300), 2_445);
-    assert.equal(serviceFee(10_010), 1_502); // 1501.5 rounds up
+  it('is 20% of the price in whole dram, rounded, never snapped', () => {
+    assert.equal(SERVICE_FEE, 0.2);
+    assert.equal(serviceFee(20_000), 4_000);
+    assert.equal(serviceFee(16_300), 3_260);
+    assert.equal(serviceFee(10_008), 2_002); // 2001.6 rounds up
     assert.equal(serviceFee(7), 1);
     assert.equal(serviceFee(0), 0);
     for (const total of [1, 99, 12_345, 18_333, 29_999]) {
@@ -144,7 +144,7 @@ describe('the fee maths', () => {
     const { client, anna } = await setup();
     const id = await finished(anna, client, 'card', 13_370); // e.g. 15 730 minus a promo
     await call('POST', `/orders/${id}/confirm`, client, {});
-    assert.deepEqual(row(id), { total: 13_370, fee: 2_006, share: 11_364, settledAt: row(id).settledAt });
+    assert.deepEqual(row(id), { total: 13_370, fee: 2_674, share: 10_696, settledAt: row(id).settledAt });
     assert.ok(row(id).settledAt);
   });
 });
@@ -158,10 +158,10 @@ describe('settling on confirmation', () => {
     await call('POST', `/orders/${card}/confirm`, client, {});
     await call('POST', `/orders/${cash}/confirm`, client, {});
     assert.deepEqual(entries(anna.id), [
-      { kind: 'card_credit', amount: 17_000, orderId: card },
-      { kind: 'cash_fee', amount: -3_000, orderId: cash },
+      { kind: 'card_credit', amount: 16_000, orderId: card },
+      { kind: 'cash_fee', amount: -4_000, orderId: cash },
     ]);
-    assert.equal(balanceOf(db, anna.id), 14_000);
+    assert.equal(balanceOf(db, anna.id), 12_000);
   });
 
   it('posts once on each path: client, timeout and the dispatcher deciding for the cleaner', async () => {
@@ -185,7 +185,7 @@ describe('settling on confirmation', () => {
     // Settling again changes nothing.
     settleOrder(db, byClient);
     assert.equal(entries(anna.id).length, 3);
-    assert.equal(balanceOf(db, anna.id), 3 * 17_000);
+    assert.equal(balanceOf(db, anna.id), 3 * 16_000);
   });
 
   it('posts nothing when the client wins, and takes a posting back once if it was already made', async () => {
@@ -202,12 +202,12 @@ describe('settling on confirmation', () => {
     // A card order refunded after it was settled comes off her balance, once.
     const refunded = await finished(anna, client, 'card', 20_000);
     await call('POST', `/orders/${refunded}/confirm`, client, {});
-    assert.equal(balanceOf(db, anna.id), 17_000);
+    assert.equal(balanceOf(db, anna.id), 16_000);
     db.prepare("UPDATE orders SET payment_status = 'refund_due' WHERE id = ?").run(refunded);
     markRefunded(db, refunded, 1);
     assert.equal(balanceOf(db, anna.id), 0);
     reverseSettlement(db, refunded);
-    assert.deepEqual(entries(anna.id).map((e) => [e.kind, e.amount]), [['card_credit', 17_000], ['adjustment', -17_000]]);
+    assert.deepEqual(entries(anna.id).map((e) => [e.kind, e.amount]), [['card_credit', 16_000], ['adjustment', -16_000]]);
   });
 
   it('shows done-but-unconfirmed orders as pending, apart from the balance', async () => {
@@ -215,19 +215,19 @@ describe('settling on confirmation', () => {
     await finished(anna, client, 'card', 20_000);
     await finished(anna, client, 'cash', 20_000);
     assert.equal(balanceOf(db, anna.id), 0);
-    assert.equal(pendingOf(db, anna.id), 17_000 - 3_000);
+    assert.equal(pendingOf(db, anna.id), 16_000 - 4_000);
     const res = await call('GET', '/cleaner/balance', anna.token);
-    assert.deepEqual([res.json.balance, res.json.pending, res.json.minPayout, res.json.canWithdraw], [0, 14_000, MIN_PAYOUT, false]);
+    assert.deepEqual([res.json.balance, res.json.pending, res.json.minPayout, res.json.canWithdraw], [0, 12_000, MIN_PAYOUT, false]);
   });
 
   it('keeps a cash-only cleaner negative until she pays in, and handles a cleaner without an app account', async () => {
     const { client, anna } = await setup();
     const id = await finished(anna, client, 'cash', 20_000);
     await call('POST', `/orders/${id}/confirm`, client, {});
-    assert.deepEqual(cashOwed(db).map((c) => [c.id, c.owed]), [[anna.id, 3_000]]);
+    assert.deepEqual(cashOwed(db).map((c) => [c.id, c.owed]), [[anna.id, 4_000]]);
     const res = await call('GET', '/cleaner/balance', anna.token);
-    assert.equal(res.json.balance, -3_000);
-    recordCashHandover(db, anna.id, 3_000, 1, 'cash');
+    assert.equal(res.json.balance, -4_000);
+    recordCashHandover(db, anna.id, 4_000, 1, 'cash');
     assert.equal(balanceOf(db, anna.id), 0);
 
     const manual = addCleaner(db, 'Lusine', '+37491000009');
@@ -363,18 +363,18 @@ describe('the cleaner page', () => {
     await call('POST', `/orders/${id}/confirm`, client, {});
     const panel = await signedIn(app);
     const page = await (await panel.get(`/admin/cleaners/${anna.id}`)).text();
-    assert.match(page, /<b class="busy">-3 000 ֏<\/b>/);
+    assert.match(page, /<b class="busy">-4 000 ֏<\/b>/);
     assert.match(page, /Cash order fee/);
-    assert.match(page, /price 20 000 ֏, fee 3 000 ֏, her share 17 000 ֏/);
+    assert.match(page, /price 20 000 ֏, fee 4 000 ֏, her share 16 000 ֏/);
 
     // The note is required, zero is refused.
     const noNote = await panel.post(`/admin/cleaners/${anna.id}/adjustment`, { amount: '500', note: '' });
     assert.equal(noNote.headers.get('Location'), `/admin/cleaners/${anna.id}?error=invalid_input`);
     await panel.post(`/admin/cleaners/${anna.id}/adjustment`, { amount: '-500', note: 'Broke a vase' });
-    await panel.post(`/admin/cleaners/${anna.id}/handover`, { amount: '3500', note: 'In the office' });
+    await panel.post(`/admin/cleaners/${anna.id}/handover`, { amount: '4500', note: 'In the office' });
     assert.equal(balanceOf(db, anna.id), 0);
     const rows = db.prepare('SELECT kind, amount, note, created_by AS by FROM cleaner_ledger WHERE order_id IS NULL ORDER BY id').all() as any[];
-    assert.deepEqual(rows.map((r) => [r.kind, r.amount, r.note]), [['adjustment', -500, 'Broke a vase'], ['cash_handover', 3_500, 'In the office']]);
+    assert.deepEqual(rows.map((r) => [r.kind, r.amount, r.note]), [['adjustment', -500, 'Broke a vase'], ['cash_handover', 4_500, 'In the office']]);
     assert.ok(rows.every((r) => r.by));
     assert.match(await (await panel.get(`/admin/cleaners/${anna.id}`)).text(), /Broke a vase/);
   });
@@ -387,8 +387,8 @@ describe('earnings and stats', () => {
     await call('POST', `/orders/${id}/confirm`, client, {});
     const panel = await signedIn(app);
     const page = await (await panel.get('/admin/stats')).text();
-    assert.match(page, /of which platform fees<\/td><td>3 000 ֏/);
-    assert.match(page, /of which cleaner shares<\/td><td>17 000 ֏/);
+    assert.match(page, /of which platform fees<\/td><td>4 000 ֏/);
+    assert.match(page, /of which cleaner shares<\/td><td>16 000 ֏/);
   });
 });
 
@@ -420,6 +420,6 @@ describe('the migration on an existing database', () => {
     old.prepare("UPDATE orders SET client_confirmation = 'confirmed'").run();
     settleOrder(old, 1);
     settleOrder(old, 2);
-    assert.deepEqual(old.prepare('SELECT order_id AS o, kind, amount FROM cleaner_ledger').all(), [{ o: 2, kind: 'cash_fee', amount: -1_502 }]);
+    assert.deepEqual(old.prepare('SELECT order_id AS o, kind, amount FROM cleaner_ledger').all(), [{ o: 2, kind: 'cash_fee', amount: -2_002 }]);
   });
 });

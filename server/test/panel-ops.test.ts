@@ -365,7 +365,7 @@ describe('panel: earnings', () => {
     db.prepare("UPDATE orders SET scheduled_at = '2026-10-10T06:00:00.000Z' WHERE id = ?").run(assigned);
 
     const total = (db.prepare('SELECT total FROM orders WHERE id = ?').get(m1) as { total: number }).total;
-    const fee = (t: number) => Math.round(t * 0.15);
+    const fee = (t: number) => Math.round(t * 0.2);
     const rows = earnings(db, '2026-10-01', '2026-10-31');
     const none = { jobs: 0, total: 0, fee: 0, share: 0 };
     assert.deepEqual(rows, [
@@ -375,7 +375,7 @@ describe('panel: earnings', () => {
 
     const client = await signedIn(app);
     const page = await (await client.get('/admin/earnings?from=2026-10-01&to=2026-10-31')).text();
-    assert.match(page, /Our fee \(15%\)/);
+    assert.match(page, /Our fee \(20%\)/);
     assert.match(page, /Mariam/);
     assert.match(await (await client.get('/admin/earnings?from=2026-10-31&to=2026-10-01')).text(), /start date/);
   });
@@ -389,11 +389,11 @@ describe('panel: cash', () => {
     const m1 = doneOrder(clientId, mariam);
     settleOrder(db, m1);
     const total = (db.prepare('SELECT total FROM orders WHERE id = ?').get(m1) as { total: number }).total;
-    assert.deepEqual(cashOwed(db).map((c) => [c.name, c.owed]), [['Mariam', Math.round(total * 0.15)]]);
+    assert.deepEqual(cashOwed(db).map((c) => [c.name, c.owed]), [['Mariam', Math.round(total * 0.2)]]);
 
     const client = await signedIn(app);
     assert.match(await (await client.get('/admin/cash')).text(), /Mariam/);
-    const res = await client.post(`/admin/cleaners/${mariam}/handover`, { amount: String(Math.round(total * 0.15)), from: 'cash' });
+    const res = await client.post(`/admin/cleaners/${mariam}/handover`, { amount: String(Math.round(total * 0.2)), from: 'cash' });
     assert.equal(res.headers.get('Location'), '/admin/cash');
     assert.deepEqual(cashOwed(db), []);
     assert.equal(balanceOf(db, mariam), 0);

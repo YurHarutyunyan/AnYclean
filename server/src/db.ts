@@ -446,7 +446,7 @@ ALTER TABLE orders ADD COLUMN preferred_cleaner_id INTEGER REFERENCES cleaners(i
   // The phone given with an order. Kept on the order because a Telegram-verified account keeps its own phone (that
   // is how it signs in) and may leave a different number for a cleaner to call.
   `ALTER TABLE orders ADD COLUMN contact_phone TEXT;`,
-  // Service fee and the cleaner ledger. A confirmed order is settled once: fee_amount (15% of total, whole dram) and
+  // Service fee and the cleaner ledger. A confirmed order is settled once: fee_amount (15% of total then, whole dram) and
   // cleaner_amount are stored and ledger entries posted. Orders confirmed before this step are marked settled with
   // their amounts but get no entries (history is not rewritten, no cleaner starts with a surprise balance).
   // payouts: a cleaner's withdrawal request; payout_iban is where it goes (kept on cleaners: panel-added cleaners have

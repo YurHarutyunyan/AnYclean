@@ -55,9 +55,9 @@ describe('CleanerBalance card', () => {
     const text = screen.text();
     expect(text).toContain('12 000 ֏');
     expect(text).toContain('earnings.pending −1 500 ֏');
-    expect(text).toContain('earnings.fee 3 000 ֏ 15');
+    expect(text).toContain('earnings.fee 3 000 ֏ 20');
     expect(text).toContain('earnings.share 17 000 ֏');
-    expect(text).toContain('earnings.cashFee 1 500 ֏ 15');
+    expect(text).toContain('earnings.cashFee 1 500 ֏ 20');
     expect(text).toContain('earnings.kind.payout');
     expect(text).toContain('+17 000 ֏');
   });
@@ -145,12 +145,12 @@ describe('earnings helpers', () => {
 
   const job = { apartmentSize: '1', deep: false, windows: false, scheduledAt: '2026-10-06T08:00:00Z' } as CleanerJob;
   it('works out the fee for a cash job from what she collects', () => {
-    expect(jobEarnings({ ...job, cashToCollect: 20_000 })).toEqual({ cash: true, price: 20_000, fee: 3_000, share: 17_000, extraCash: 0 });
+    expect(jobEarnings({ ...job, cashToCollect: 20_000 })).toEqual({ cash: true, price: 20_000, fee: 4_000, share: 16_000, extraCash: 0 });
   });
   it('works out the share for a card job from its price', () => {
     const e = jobEarnings({ ...job, cashToCollect: 0 });
     expect(e.cash).toBe(false);
     expect(e.fee + e.share).toBe(e.price);
-    expect(e.fee).toBe(Math.round(e.price * 0.15));
+    expect(e.fee).toBe(Math.round(e.price * 0.2));
   });
 });

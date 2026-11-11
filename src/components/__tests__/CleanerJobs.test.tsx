@@ -49,7 +49,7 @@ describe('job cards', () => {
     mocked.cleanerJobs.mockResolvedValue({ jobs: [job] });
     const screen = await render(<CleanerJobs />);
     await flush();
-    expect(screen.text()).toContain('jobs.collectCashFee 20 000 ֏ 3 000 ֏ 15');
+    expect(screen.text()).toContain('jobs.collectCashFee 20 000 ֏ 4 000 ֏ 20');
   });
 
   it('tells a card job what she earns, on an offer too', async () => {
@@ -58,6 +58,6 @@ describe('job cards', () => {
     mocked.cleanerJobs.mockResolvedValue({ jobs: [] });
     const screen = await render(<CleanerJobs />);
     await flush();
-    expect(screen.text()).toMatch(/jobs\.cardEarn \d[\d ]* ֏ 85/);
+    expect(screen.text()).toMatch(/jobs\.cardEarn \d[\d ]* ֏ 80/);
   });
 });

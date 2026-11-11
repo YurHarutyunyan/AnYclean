@@ -284,7 +284,7 @@ describe('earnings count confirmed jobs only', () => {
     db.prepare('UPDATE orders SET scheduled_at = ?').run(when);
     const total = (db.prepare('SELECT total FROM orders WHERE id = ?').get(waiting.orderId) as { total: number }).total;
     const sum = () => earnings(db, '2026-10-01', '2026-10-31')[0]!;
-    assert.deepEqual([sum().jobs, sum().waiting.jobs, sum().waiting.share], [0, 1, total - Math.round(total * 0.15)]);
+    assert.deepEqual([sum().jobs, sum().waiting.jobs, sum().waiting.share], [0, 1, total - Math.round(total * 0.2)]);
     await call('POST', `/orders/${waiting.orderId}/dispute`, waiting.client, form({ text: 'Not clean enough at all' }));
     assert.deepEqual([sum().jobs, sum().waiting.jobs, sum().disputed.jobs], [0, 0, 1]);
     const panel = await signedIn(app);

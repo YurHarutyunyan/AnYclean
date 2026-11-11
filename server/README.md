@@ -132,7 +132,7 @@ moves orders through the statuses, and manages cleaners. It is on only when `ADM
   cleaner handed over each order's cash; `orders.cash_received_*` stay readable, nothing writes them any more).
 - **Payouts.** The nav link shows how many requests wait. Each shows the cleaner, the amount and the account (masked
   and in full: dispatchers only); "Mark paid" needs the bank reference, "Reject" a reason.
-- **Earnings.** Per cleaner for a period (by the job's date): done jobs, gross (order totals), our fee (15%) and the
+- **Earnings.** Per cleaner for a period (by the job's date): done jobs, gross (order totals), our fee (20%) and the
   cleaner's net. Only jobs the client confirmed count (see "Quality loop");
   jobs waiting for the client and disputed ones have their own columns.
 - **Disputes.** The nav link shows how many reports wait. The order page has a "Result" card: the client's text and photos
@@ -374,7 +374,7 @@ The numbers live in `shared/policy.ts` (`FREE_CANCEL_HOURS`, `REPEAT_EVERY_DAYS`
 
 ## Earnings, fee and payouts
 
-Decisions taken (the owner asked for a 15% fee, card money landing in our account and cleaners withdrawing it; the
+Decisions taken (the owner asked for a 15% fee, raised to 20% of the final price in 2026-11, card money landing in our account and cleaners withdrawing it; the
 real bank split needs the payment provider, A3, so for now the dispatcher sends payouts from the bank by hand):
 
 - **Fee.** `SERVICE_FEE = 0.15` in `shared/pricing.ts` (with `serviceFee(total)` and `MIN_PAYOUT = 5000`). When an

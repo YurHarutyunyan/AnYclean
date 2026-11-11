@@ -60,7 +60,9 @@ describe('tab layout', () => {
     expect(mockScreens.map((s) => s.name)).toEqual(['index', 'services', 'history', 'profile']);
     expect(TABS).toHaveLength(4);
     for (const { name, options } of mockScreens) {
-      expect(options.tabBarLabel).toBe(`tabs.${name}`);
+      // The label shrinks to fit (Armenian "Services" is wider than a tab on a small phone) rather than being cut.
+      const label = (options.tabBarLabel as (p: object) => { props: object })({ color: 'red', focused: false, position: 'below-icon', children: '' });
+      expect(label.props).toMatchObject({ children: `tabs.${name}`, numberOfLines: 1, adjustsFontSizeToFit: true });
       expect(options.tabBarAccessibilityLabel).toBe(`tabs.${name}`);
     }
   });

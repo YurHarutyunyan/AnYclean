@@ -2,6 +2,7 @@
 // above these tabs (see the root layout), so the bar is hidden there.
 import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
@@ -25,6 +26,7 @@ export default function TabLayout() {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const ru = i18n.language === 'ru';
+  const labelStyle = { fontFamily: ru ? cyrillicFonts[fonts.medium] : fonts.medium, fontSize: TAB_LABEL_SIZE, lineHeight: 18 };
   return (
     <Tabs
       screenOptions={{
@@ -37,7 +39,7 @@ export default function TabLayout() {
           paddingTop: 6,
           paddingBottom: insets.bottom + 4,
         },
-        tabBarLabelStyle: { fontFamily: ru ? cyrillicFonts[fonts.medium] : fonts.medium, fontSize: TAB_LABEL_SIZE, lineHeight: 18 },
+        tabBarLabelStyle: labelStyle,
         headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,
         headerTintColor: colors.text,
@@ -52,7 +54,12 @@ export default function TabLayout() {
           name={name}
           options={{
             title: t(`tabs.${name}`),
-            tabBarLabel: t(`tabs.${name}`),
+            // Shrinks rather than cut: the Armenian "Services" is wider than a tab on a 360 dp phone.
+            tabBarLabel: ({ color }) => (
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[labelStyle, { color }]}>
+                {t(`tabs.${name}`)}
+              </Text>
+            ),
             tabBarAccessibilityLabel: t(`tabs.${name}`),
             // Home draws its own top bar (greeting and language).
             headerShown: name !== 'index',

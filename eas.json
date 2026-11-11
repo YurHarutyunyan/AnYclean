@@ -20,6 +20,7 @@
     "production": {
       "autoIncrement": true,
       "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.maven-corp.site",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     }

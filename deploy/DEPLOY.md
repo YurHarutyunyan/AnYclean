@@ -85,9 +85,20 @@ If the API keeps restarting, `docker compose logs api` says why (for example "No
 
 ## 5. Update to a new version
 
+If the server has a git checkout:
+
 ```bash
 cd ~/havaqarar && git pull
 cd deploy && docker compose up -d --build
+```
+
+The pilot server (`/opt/havaqarar`, no git there) is updated from a computer with the repository: back up the
+folder, send the committed code (the server's `deploy/.env` and `deploy/.env.example` are left alone) and rebuild:
+
+```bash
+ssh root@<server-ip> 'tar -czf /root/havaqarar-before-$(date +%Y%m%d-%H%M).tgz -C /opt havaqarar'
+git archive --format=tar HEAD -- . ':!deploy/.env.example' | ssh root@<server-ip> 'tar -x --no-same-owner -C /opt/havaqarar'
+ssh root@<server-ip> 'cd /opt/havaqarar/deploy && docker compose up -d --build'
 ```
 
 The database is kept; new database changes are applied when the server starts. Requests in the few

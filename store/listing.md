@@ -32,7 +32,7 @@ Store fields that are the same in every language:
 
 | Field | Value |
 |---|---|
-| Bundle id / package | `am.havaqarar.app` |
+| Bundle id / package | `am.anyclean.app` |
 | Version | 1.0.0 |
 | Primary category | App Store: **Lifestyle**; Google Play: **House & Home** |
 | Secondary category (App Store) | Utilities (or leave empty) |

@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "scheme": "havaqarar",
     "ios": {
-      "bundleIdentifier": "am.havaqarar.app",
+      "bundleIdentifier": "am.anyclean.app",
       "buildNumber": "1",
       "supportsTablet": false,
       "config": {
@@ -17,7 +17,7 @@
       "infoPlist": {}
     },
     "android": {
-      "package": "am.havaqarar.app",
+      "package": "am.anyclean.app",
       "versionCode": 1,
       "permissions": [
         "android.permission.CAMERA",

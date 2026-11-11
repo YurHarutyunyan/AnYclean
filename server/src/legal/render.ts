@@ -58,7 +58,7 @@ function page(name: DocName, lang: Lang) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
-        <title>${doc.title} · Maven</title>
+        <title>${doc.title} · AnYclean</title>
         ${STYLE}
       </head>
       <body>

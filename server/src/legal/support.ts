@@ -29,7 +29,7 @@ export const SUPPORT_TITLES: Record<Lang, string> = {
 const COPY: Record<Lang, SupportText> = {
   en: {
     title: SUPPORT_TITLES.en,
-    intro: 'Maven is a home-cleaning service in Yerevan. Here is how to get help.',
+    intro: 'AnYclean is a home-cleaning service in Yerevan. Here is how to get help.',
     help: [
       [
         'A problem with an order',
@@ -64,7 +64,7 @@ const COPY: Record<Lang, SupportText> = {
   },
   ru: {
     title: SUPPORT_TITLES.ru,
-    intro: 'Maven: уборка квартир в Ереване. Вот как получить помощь.',
+    intro: 'AnYclean: уборка квартир в Ереване. Вот как получить помощь.',
     help: [
       [
         'Проблема с заказом',
@@ -153,7 +153,7 @@ export function renderSupport(lang: Lang) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>${c.title} · Maven</title>
+        <title>${c.title} · AnYclean</title>
         ${STYLE}
       </head>
       <body>

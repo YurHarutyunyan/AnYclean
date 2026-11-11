@@ -1,4 +1,4 @@
-# Maven on one server: the API (with the dispatcher panel), Caddy in front of it (HTTPS) and
+# AnYclean on one server: the API (with the dispatcher panel), Caddy in front of it (HTTPS) and
 # Litestream copying the database to S3-compatible storage all the time. See DEPLOY.md.
 #   cd deploy && cp .env.example .env && nano .env && docker compose up -d
 

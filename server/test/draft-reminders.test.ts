@@ -76,7 +76,7 @@ describe('draft applicant reminders', () => {
     db.prepare('DELETE FROM users').run();
     draft('en', { selfie: true });
     await run(START + 2 * HOUR);
-    assert.equal(sent[0].body, 'You are 2 steps from starting to earn with Maven. Finish your application.');
+    assert.equal(sent[0].body, 'You are 2 steps from starting to earn with AnYclean. Finish your application.');
   });
 
   it('skips the night, and a catch-up run does not send two at once', async () => {

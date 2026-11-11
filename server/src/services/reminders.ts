@@ -76,7 +76,7 @@ export function reminderText(o: ReminderRow, now = new Date()): string {
   const where = o.district ? `${o.address} (${DISTRICT_NAMES[o.district].hy})` : o.address;
   const map =
     o.latitude !== null && o.longitude !== null ? ` Քարտեզ՝ https://yandex.com/maps/?pt=${o.longitude},${o.latitude}&z=17` : '';
-  return `Maven #${o.id}: ${when}, ${where}. ${job}.${map} Պատասխանեք 1՝ հաստատելու համար, 2՝ եթե չեք կարող։`;
+  return `AnYclean #${o.id}: ${when}, ${where}. ${job}.${map} Պատասխանեք 1՝ հաստատելու համար, 2՝ եթե չեք կարող։`;
 }
 
 /**

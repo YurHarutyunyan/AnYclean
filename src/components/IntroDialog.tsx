@@ -1,4 +1,4 @@
-// The welcome dialog: a few pages to swipe through. The first says what Maven is, each next one shows a step of
+// The welcome dialog: a few pages to swipe through. The first says what AnYclean is, each next one shows a step of
 // ordering (size and price, when and where, a verified cleaner comes, pay after). The last page offers to order.
 // Shown once per device (when closed it is remembered), on top of the Home tab.
 import { router } from 'expo-router';

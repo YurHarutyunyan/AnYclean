@@ -186,7 +186,7 @@ export async function startPayment(
     const { paymentId, url } = await provider.create({
       orderId,
       amount: r.total,
-      description: `Maven cleaning #${orderId}`,
+      description: `AnYclean cleaning #${orderId}`,
       returnBase,
       idempotencyKey,
     });

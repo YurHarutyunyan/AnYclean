@@ -373,12 +373,12 @@ export function layout(title: string, body: Html, flash?: string, { nav = true }
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>${title} · Maven dispatch</title>
+        <title>${title} · AnYclean dispatch</title>
         ${STYLE}
       </head>
       <body>
         <header>
-          <b>Maven dispatch</b>
+          <b>AnYclean dispatch</b>
           ${
             nav
               ? html`<a href="/admin">Orders</a>

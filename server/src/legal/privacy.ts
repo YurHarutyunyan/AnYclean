@@ -11,7 +11,7 @@ export const privacy: Record<'en' | 'hy' | 'ru', LegalDoc> = {
       ['h', 'Who we are'],
       [
         'p',
-        'Maven is a home-cleaning service in Yerevan, Armenia, run by [legal name, tax ID, address]. "We" in this policy means Maven. This policy explains what we learn about you when you use the app, why, and what you can do about it.',
+        'AnYclean is a home-cleaning service in Yerevan, Armenia, run by [legal name, tax ID, address]. "We" in this policy means AnYclean. This policy explains what we learn about you when you use the app, why, and what you can do about it.',
       ],
       ['h', 'What we collect'],
       [
@@ -235,7 +235,7 @@ export const privacy: Record<'en' | 'hy' | 'ru', LegalDoc> = {
       ['h', 'Кто мы'],
       [
         'p',
-        'Maven — сервис уборки квартир в Ереване, Армения. Оператор: [юридическое название, ИНН, адрес]. «Мы» в этой политике означает Maven. Здесь объясняется, что мы узнаём о вас, когда вы пользуетесь приложением, зачем и что вы можете с этим сделать.',
+        'AnYclean — сервис уборки квартир в Ереване, Армения. Оператор: [юридическое название, ИНН, адрес]. «Мы» в этой политике означает AnYclean. Здесь объясняется, что мы узнаём о вас, когда вы пользуетесь приложением, зачем и что вы можете с этим сделать.',
       ],
       ['h', 'Что мы собираем'],
       [

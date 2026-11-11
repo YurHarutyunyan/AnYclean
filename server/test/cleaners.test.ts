@@ -140,7 +140,7 @@ describe('reminders and replies', () => {
     assignCleaner(db, tomorrow, cleaner);
 
     assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 9)), [today]);
-    assert.match(sent[0].text, /Maven #\d+: այսօր 15:00, Abovyan 12/);
+    assert.match(sent[0].text, /AnYclean #\d+: այսօր 15:00, Abovyan 12/);
     assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 10)), []); // once
     // Tomorrow's job still waits for the evening.
     assert.deepEqual(await sendReminders(db, notifier, yerevan(2, 19)), [tomorrow]);

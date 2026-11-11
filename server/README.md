@@ -1,4 +1,4 @@
-# Maven API
+# AnYclean API
 
 Node + Hono + SQLite. The app talks to it via `EXPO_PUBLIC_API_URL` (see the root `.env`).
 
@@ -79,7 +79,7 @@ refresh the first page for pull-to-refresh and merge by id.
 | Variable | Meaning |
 | --- | --- |
 | `TELEGRAM_GATEWAY_TOKEN` | Token from gateway.telegram.org. Without it codes are only printed in the server log. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Resend API key and a verified sender address, e.g. `Maven <no-reply@havaqarar.am>`. Without them password reset codes are only printed in the server log. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Resend API key and a verified sender address, e.g. `AnYclean <no-reply@havaqarar.am>`. Without them password reset codes are only printed in the server log. |
 | `YANDEX_ROUTING_API_KEY` | Yandex Distance Matrix key for the arrival time (see below, `docs/yandex-routing.md`). Optional: without it the client sees the straight-line estimate. |
 | `SHOW_CODES=1` | Test mode: also return the code to the app (ignored when a Telegram token is set). |
 | `TRUST_PROXY=1` | Behind a reverse proxy or tunnel: take the client address from `X-Forwarded-For` (for the per-address limit). |
@@ -200,7 +200,7 @@ the account deletes them.
 **Draft reminders.** The scheduler (each run, daytime only: 9:00 to 21:00 in Yerevan) pushes a draft applicant who hasn't
 submitted: 2 hours, 2 days and 7 days after she applied, three at most (`cleaners.draft_reminders`,
 `draft_reminded_at`; two are never closer than 12 h, and applying again starts the count over), in her app language:
-"You are N steps from starting to earn with Maven. Finish your application." N counts the five steps of
+"You are N steps from starting to earn with AnYclean. Finish your application." N counts the five steps of
 `shared/applicationSteps.ts` she has left (areas, home pin, selfie, ID, submit). Nothing after she submits or after the
 draft is 14 days old (it is deleted then).
 

@@ -68,7 +68,7 @@ order).
 1. Sign in at https://developer.tech.yandex.com (the Developer's Dashboard) or the console used for the other keys
    (https://yandex.ru/maps-api/console/keys), with the same Yandex ID.
 2. Connect the product **Distance Matrix API** (Routing API family) and create a key for it. Name it e.g.
-   "Maven routing".
+   "AnYclean routing".
 3. Leave the key unrestricted by HTTP Referer: it is used by the server, not by a browser. If the console offers an
    IP restriction, restrict it to the server's IP.
 4. Put the key in `deploy/.env` on the server as `YANDEX_ROUTING_API_KEY=<key>` and restart the API
@@ -80,7 +80,7 @@ order).
 
 Like the other keys (see `yandex-maps.md`), a key on the **Free** plan is for testing only: Yandex's terms
 (https://yandex.ru/legal/maps_api/en/) allow free use only in projects that are free and open to everyone, and forbid
-using the service to dispatch people. Maven is a paid service that sends cleaners to customers, so before
+using the service to dispatch people. AnYclean is a paid service that sends cleaners to customers, so before
 launch buy a commercial plan for the Distance Matrix API (or switch provider; the transport is one small function in
 `routing.ts`). Check the current terms and price in the console.
 

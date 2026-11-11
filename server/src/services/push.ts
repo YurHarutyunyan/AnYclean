@@ -391,13 +391,13 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: (a) => `Պատվեր #${a.id}՝ հաճախորդը փոխել է մանրամասները։ Բացեք՝ տեսնելու համար։`,
     },
     application_approved: {
-      title: 'Բարի գալուստ Maven',
+      title: 'Բարի գալուստ AnYclean',
       body: () => 'Ձեր հայտը հաստատված է։ Ավելացրեք ձեր ազատ ժամերը, և մենք աշխատանք կուղարկենք։',
     },
     application_rejected: { title: 'Ձեր հայտի մասին', body: () => 'Այս անգամ չենք կարող ընդունել ձեր հայտը։' },
     application_reminder: {
       title: 'Ավարտեք ձեր հայտը',
-      body: (a) => `Maven-ով վաստակելը սկսելուն ձեզ մնացել է ${a.steps} քայլ։ Ավարտեք հայտը։`,
+      body: (a) => `AnYclean-ով վաստակելը սկսելուն ձեզ մնացել է ${a.steps} քայլ։ Ավարտեք հայտը։`,
     },
     payout_paid: { title: 'Վճարումը կատարված է', body: (a) => `${dram(a.amount)} գումարը փոխանցվել է ձեր հաշվեհամարին։` },
     job_remeasured: {
@@ -435,13 +435,13 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: (a) => `Заказ №${a.id}: клиент изменил детали. Откройте, чтобы посмотреть.`,
     },
     application_approved: {
-      title: 'Добро пожаловать в Maven',
+      title: 'Добро пожаловать в AnYclean',
       body: () => 'Ваша заявка одобрена. Добавьте своё свободное время, и мы будем присылать вам работу.',
     },
     application_rejected: { title: 'О вашей заявке', body: () => 'К сожалению, сейчас мы не можем принять вашу заявку.' },
     application_reminder: {
       title: 'Завершите заявку',
-      body: (a) => `До начала заработка с Maven вам осталось ${a.steps} ${ruSteps(a.steps ?? 0)}. Завершите заявку.`,
+      body: (a) => `До начала заработка с AnYclean вам осталось ${a.steps} ${ruSteps(a.steps ?? 0)}. Завершите заявку.`,
     },
     payout_paid: { title: 'Выплата отправлена', body: (a) => `${dram(a.amount)} переведено на ваш счёт.` },
     job_remeasured: {
@@ -479,13 +479,13 @@ const STAFF_TEXTS: Record<PushLanguage, Record<StaffEvent, Text>> = {
       body: (a) => `Order #${a.id}: the client changed the details. Open it to see them.`,
     },
     application_approved: {
-      title: 'Welcome to Maven',
+      title: 'Welcome to AnYclean',
       body: () => 'Your application is approved. Add your free time and we will send you jobs.',
     },
     application_rejected: { title: 'About your application', body: () => "We can't take your application this time." },
     application_reminder: {
       title: 'Finish your application',
-      body: (a) => `You are ${a.steps} ${a.steps === 1 ? 'step' : 'steps'} from starting to earn with Maven. Finish your application.`,
+      body: (a) => `You are ${a.steps} ${a.steps === 1 ? 'step' : 'steps'} from starting to earn with AnYclean. Finish your application.`,
     },
     payout_paid: { title: 'Payout sent', body: (a) => `${dram(a.amount)} was transferred to your account.` },
     job_remeasured: {

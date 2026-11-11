@@ -288,7 +288,7 @@ describe('reminders', () => {
   });
 
   it('writes today, tomorrow and later dates, by the Yerevan calendar', () => {
-    assert.match(reminderText(row(), y('2026-11-02T08:00:00')), /^Maven #5: այսօր 10:00, /);
+    assert.match(reminderText(row(), y('2026-11-02T08:00:00')), /^AnYclean #5: այսօր 10:00, /);
     assert.match(reminderText(row(), y('2026-11-01T23:59:00')), /: վաղը 10:00, /);
     assert.match(reminderText(row(), y('2026-10-30T12:00:00')), /: 02\.11 10:00, /);
     // 00:30 Yerevan on the 2nd is still the 1st in UTC: the day is Yerevan's, so this is "today".

@@ -12,8 +12,8 @@ Country: Armenia (cannot be changed). Both products are on the **Free** plan:
 
 | Key name | Product | Free daily limit | Env variable |
 | --- | --- | --- | --- |
-| Maven app | JavaScript API | 100 map loads | `EXPO_PUBLIC_YANDEX_MAPS_KEY` |
-| Maven geocoder | Geocoder API | 1 000 lookups | `EXPO_PUBLIC_YANDEX_GEOCODER_KEY` |
+| AnYclean app | JavaScript API | 100 map loads | `EXPO_PUBLIC_YANDEX_MAPS_KEY` |
+| AnYclean geocoder | Geocoder API | 1 000 lookups | `EXPO_PUBLIC_YANDEX_GEOCODER_KEY` |
 
 Both keys are restricted by HTTP Referer to `havaqarar.am` and `localhost` (Key → Actions → Configure). JS API v3
 only accepts keys with a referer restriction. Yandex says changes apply within 15 minutes; the new keys took
@@ -30,8 +30,8 @@ visible, and a "Terms of Use of the Yandex.Maps service" link in the app's About
 
 1. The project `.env` (git ignores it) has:
    ```
-   EXPO_PUBLIC_YANDEX_MAPS_KEY=<Maven app key>
-   EXPO_PUBLIC_YANDEX_GEOCODER_KEY=<Maven geocoder key>
+   EXPO_PUBLIC_YANDEX_MAPS_KEY=<AnYclean app key>
+   EXPO_PUBLIC_YANDEX_GEOCODER_KEY=<AnYclean geocoder key>
    ```
 2. Restart `npx expo start` (or `npm run remote`) so the variables are picked up, open a new order and then the map.
 3. Check a few spots (Kentron, Nor Nork, a Kotayk village, Gyumri): the address and the district or province must

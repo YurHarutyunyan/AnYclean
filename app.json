@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Maven",
+    "name": "AnYclean",
     "slug": "havaqarar",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -56,8 +56,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Maven needs access to your photos so you can show us your rooms.",
-          "cameraPermission": "Maven needs the camera so you can photograph your rooms, or take your verification photos if you apply to work with us."
+          "photosPermission": "AnYclean needs access to your photos so you can show us your rooms.",
+          "cameraPermission": "AnYclean needs the camera so you can photograph your rooms, or take your verification photos if you apply to work with us."
         }
       ],
       "expo-image",
@@ -66,8 +66,8 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Maven uses your location to put the map pin where the cleaner should come.",
-          "locationAlwaysAndWhenInUsePermission": "If you work as a cleaner, Maven shares your location with the client only while you are on your way to them, so they know when you will arrive.",
+          "locationWhenInUsePermission": "AnYclean uses your location to put the map pin where the cleaner should come.",
+          "locationAlwaysAndWhenInUsePermission": "If you work as a cleaner, AnYclean shares your location with the client only while you are on your way to them, so they know when you will arrive.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true
         }

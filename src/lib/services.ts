@@ -7,7 +7,7 @@ import { type AddonId, addonPrice, APARTMENT_SIZES, BASE_PRICES, snapPrice } fro
 
 /** Numbered lines under `order.addonInfo.<add-on>` that say what the add-on includes (for `deep`: what a general
  * cleaning adds to a regular one). */
-export const ADDON_INFO: Record<AddonId, number[]> = { deep: [1, 2, 3, 4, 5], windows: [1, 2, 3, 4] };
+export const ADDON_INFO: Record<AddonId, number[]> = { deep: [1, 2, 3, 4, 5, 6, 7, 8], windows: [1, 2, 3, 4, 5] };
 
 /** Numbered lines under `notIncluded.<service>`: what the booking does not cover. */
 export const NOT_INCLUDED: Record<'cleaning' | 'general', number[]> = {

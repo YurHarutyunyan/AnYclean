@@ -63,7 +63,8 @@
     "test": "jest",
     "lint": "expo lint",
     "remote": "bash scripts/remote-dev.sh",
-    "testflight": "bash scripts/testflight.sh"
+    "testflight": "bash scripts/testflight.sh",
+    "deploy:server": "bash scripts/deploy-server.sh"
   },
   "private": true,
   "jest": {

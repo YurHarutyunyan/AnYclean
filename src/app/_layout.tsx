@@ -25,6 +25,7 @@ import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { ScreenBackdrop } from '@/components/CleanerBackdrop';
 import { CrashScreen } from '@/components/CrashScreen';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -144,6 +145,7 @@ export default function RootLayout() {
         {offline && user ? <OfflineBanner /> : null}
         <View style={styles.inner}>
           <Stack
+            screenLayout={({ children }) => <ScreenBackdrop>{children}</ScreenBackdrop>}
             screenOptions={{
               title: t('appName'),
               headerStyle: { backgroundColor: colors.bg },

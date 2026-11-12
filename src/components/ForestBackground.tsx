@@ -1,8 +1,9 @@
 // Home's background: one green with two large shapes in a slightly different green (very light in light mode, deep in dark).
-// Used on Home. The shapes stretch to cover the screen (slice), so they look the same on phones and wide windows.
+// Used on Home, with the faint cartoon cleaner on top of the shapes. The shapes stretch to cover the screen (slice), so they look the same on phones and wide windows.
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { CleanerBackdrop } from '@/components/CleanerBackdrop';
 import { useColors } from '@/theme';
 
 export function ForestBackground() {
@@ -19,6 +20,7 @@ export function ForestBackground() {
           fill={colors.homeShape}
         />
       </Svg>
+      <CleanerBackdrop />
     </View>
   );
 }

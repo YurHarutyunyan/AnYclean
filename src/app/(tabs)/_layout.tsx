@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenBackdrop } from '@/components/CleanerBackdrop';
 import { Icon, type IconName } from '@/components/Icon';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { cyrillicFonts, fonts, useColors } from '@/theme';
@@ -29,6 +30,7 @@ export default function TabLayout() {
   const labelStyle = { fontFamily: ru ? cyrillicFonts[fonts.medium] : fonts.medium, fontSize: TAB_LABEL_SIZE, lineHeight: 18 };
   return (
     <Tabs
+      screenLayout={({ children }) => <ScreenBackdrop>{children}</ScreenBackdrop>}
       screenOptions={{
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,

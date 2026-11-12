@@ -92,7 +92,15 @@ cd ~/havaqarar && git pull
 cd deploy && docker compose up -d --build
 ```
 
-The pilot server (`/opt/havaqarar`, no git there) is updated from a computer with the repository: back up the
+The pilot server (`/opt/havaqarar`, no git there) is updated from a computer with the repository with one command:
+
+```bash
+npm run deploy:server                 # the current commit (server tests first)
+npm run deploy:server -- <commit>     # another version, e.g. to go back
+npm run deploy:server -- --status     # which commit is live
+```
+
+It does the steps below and then checks `/health`. By hand: back up the
 folder, send the committed code (the server's `deploy/.env` and `deploy/.env.example` are left alone) and rebuild:
 
 ```bash

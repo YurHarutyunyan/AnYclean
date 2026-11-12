@@ -27,7 +27,9 @@ COPY --from=build /app/server/package.json ./
 COPY --from=build /app/server/node_modules ./node_modules
 COPY --from=build /app/server/dist ./dist
 # The database and photos live on a volume, owned by the unprivileged "node" user (uid 1000).
-RUN mkdir -p /data && chown node:node /data
+# npm isn't needed to run the server; removing it drops its bundled packages and their security holes (Trivy).
+RUN mkdir -p /data && chown node:node /data \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 VOLUME /data
 USER node
 EXPOSE 3000

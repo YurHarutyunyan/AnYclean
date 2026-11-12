@@ -104,9 +104,9 @@ It does the steps below and then checks `/health`. By hand: back up the
 folder, send the committed code (the server's `deploy/.env` and `deploy/.env.example` are left alone) and rebuild:
 
 ```bash
-ssh root@<server-ip> 'tar -czf /root/havaqarar-before-$(date +%Y%m%d-%H%M).tgz -C /opt havaqarar'
-git archive --format=tar HEAD -- . ':!deploy/.env.example' | ssh root@<server-ip> 'tar -x --no-same-owner -C /opt/havaqarar'
-ssh root@<server-ip> 'cd /opt/havaqarar/deploy && docker compose up -d --build'
+ssh anyclean@<server-ip> 'sudo tar -czf /root/havaqarar-before-$(date +%Y%m%d-%H%M).tgz -C /opt havaqarar'
+git archive --format=tar HEAD -- . ':!deploy/.env.example' | ssh anyclean@<server-ip> 'sudo tar -x --no-same-owner -C /opt/havaqarar'
+ssh anyclean@<server-ip> 'cd /opt/havaqarar/deploy && sudo docker compose up -d --build'
 ```
 
 The database is kept; new database changes are applied when the server starts. Requests in the few
@@ -246,3 +246,15 @@ docker compose down               # stop everything (data is kept)
 ```
 
 Never run `docker compose down -v`: `-v` deletes the database and photos on the server.
+
+## Server security (pilot server, 2026-11-12)
+
+- Log in as `anyclean` (SSH key, passwordless sudo, in the docker group). **Root login is off**, and so are passwords
+  (`/etc/ssh/sshd_config.d/00-hardening.conf`: also MaxAuthTries 3, no X11/agent/TCP forwarding).
+- Firewall (ufw): only 22, 80, 443 open. The API port isn't published; Caddy is the only way in.
+- **fail2ban** bans an address for 1 h (growing for repeat offenders) after 5 failed SSH logins in 10 min
+  (`/etc/fail2ban/jail.local`; on Ubuntu 24.04 the unit is `ssh.service`, hence the `journalmatch` line).
+  Check: `sudo fail2ban-client status sshd`.
+- Security updates install by themselves (unattended-upgrades). When `/var/run/reboot-required` exists, reboot at a
+  quiet time (`sudo systemctl reboot`, ~1 min down; the containers come back by themselves).
+- Audit: `sudo lynis audit system` (hardening index 64 on 2026-11-12, before the SSH changes).

@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-HOST=root@167.71.60.36
+HOST=anyclean@167.71.60.36   # root login is off; anyclean has sudo
 DIR=/opt/havaqarar
 HEALTH=https://api.maven-corp.site/health
 KEEP_BACKUPS=5
@@ -47,24 +47,24 @@ if ! $skip_checks; then
 fi
 
 step "Backup of $DIR on the server"
-ssh "$HOST" "set -e; f=/root/havaqarar-before-\$(date +%Y%m%d-%H%M%S).tgz; tar -czf \$f -C /opt havaqarar; echo \$f;
-  ls -1t /root/havaqarar-before-*.tgz | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm --"
+ssh "$HOST" "set -e; f=/root/havaqarar-before-\$(date +%Y%m%d-%H%M%S).tgz; sudo tar -czf \$f -C /opt havaqarar; echo \$f;
+  sudo sh -c 'ls -1t /root/havaqarar-before-*.tgz | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm --'"
 
 step "Send code"
-git archive --format=tar "$commit" -- . ':!deploy/.env.example' | ssh "$HOST" "tar -x --no-same-owner -C $DIR"
+git archive --format=tar "$commit" -- . ':!deploy/.env.example' | ssh "$HOST" "sudo tar -x --no-same-owner -C $DIR"
 
 step "Rebuild and restart"
-ssh "$HOST" "cd $DIR/deploy && docker compose up -d --build"
+ssh "$HOST" "cd $DIR/deploy && sudo docker compose up -d --build"
 
 step "Health check"
 for i in $(seq 1 30); do
   if curl -fsS --max-time 5 "$HEALTH" >/dev/null 2>&1; then
-    printf '%s (deployed %s)\n' "$label" "$(date '+%Y-%m-%d %H:%M')" | ssh "$HOST" "cat > $DIR/DEPLOYED"
+    printf '%s (deployed %s)\n' "$label" "$(date '+%Y-%m-%d %H:%M')" | ssh "$HOST" "sudo tee $DIR/DEPLOYED >/dev/null"
     echo "Live: $label"
     exit 0
   fi
   sleep 2
 done
-echo "Server didn't answer $HEALTH within 60 s. Logs: ssh $HOST 'cd $DIR/deploy && docker compose logs --tail 50 api'" >&2
+echo "Server didn't answer $HEALTH within 60 s. Logs: ssh $HOST 'cd $DIR/deploy && sudo docker compose logs --tail 50 api'" >&2
 echo "To go back: npm run deploy:server -- <previous commit>, or restore the newest /root/havaqarar-before-*.tgz" >&2
 exit 1

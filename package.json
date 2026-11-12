@@ -62,7 +62,8 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "lint": "expo lint",
-    "remote": "bash scripts/remote-dev.sh"
+    "remote": "bash scripts/remote-dev.sh",
+    "testflight": "bash scripts/testflight.sh"
   },
   "private": true,
   "jest": {

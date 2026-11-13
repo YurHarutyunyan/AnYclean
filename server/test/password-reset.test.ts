@@ -4,7 +4,13 @@ import { beforeEach, describe, it } from 'node:test';
 import { createApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
 import type { EmailSender } from '../src/services/email';
-import { checkReset, requestReset, RESET_RESEND_AFTER_S } from '../src/services/passwordReset';
+import {
+  checkReset,
+  MAX_RESET_ATTEMPTS_PER_DAY,
+  MAX_RESET_SENDS_PER_DAY,
+  requestReset,
+  RESET_RESEND_AFTER_S,
+} from '../src/services/passwordReset';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
 
 let db: DB;
@@ -76,33 +82,56 @@ describe('forgot password', () => {
     assert.equal(mails.length, 0);
   });
 
-  it('refuses a wrong code, locks after 5 tries, and an expired one', async () => {
+  it('refuses a wrong code, locks after 10 tries, and an expired one', async () => {
     await signUp();
     await forgot();
     const right = lastCode();
     const wrong = right === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 5; i++) assert.equal((await reset(wrong)).json.error, 'invalid_code');
+    for (let i = 0; i < MAX_RESET_ATTEMPTS_PER_DAY; i++) assert.equal((await reset(wrong)).json.error, 'invalid_code');
     assert.equal((await reset(right)).json.error, 'too_many_attempts');
 
-    // An hour after the codes above, which were made with the real clock.
+    // A day after the codes above, which were made with the real clock.
     const t0 = new Date();
-    await requestReset(db, sender, anna.email, 'en', new Date(t0.getTime() + 3_600_000));
+    await requestReset(db, sender, anna.email, 'en', new Date(t0.getTime() + 86_400_000));
     const code = lastCode();
-    assert.throws(() => checkReset(db, anna.email, code, new Date(t0.getTime() + 3_600_000 + 16 * 60_000)), {
+    assert.throws(() => checkReset(db, anna.email, code, new Date(t0.getTime() + 86_400_000 + 16 * 60_000)), {
       code: 'code_expired',
     });
   });
 
-  it('limits sends: one a minute and five an hour, quietly', async () => {
+  it('limits sends: one a minute and ten a day, quietly', async () => {
     await signUp();
     const t0 = new Date('2026-10-27T10:00:00Z');
     const at = (s: number) => new Date(t0.getTime() + s * 1000);
-    for (let i = 0; i < 6; i++) await requestReset(db, sender, anna.email, 'en', at(i * RESET_RESEND_AFTER_S));
-    assert.equal(mails.length, 5);
-    await requestReset(db, sender, anna.email, 'en', at(6 * RESET_RESEND_AFTER_S + 30));
-    assert.equal(mails.length, 5);
-    await requestReset(db, sender, anna.email, 'en', at(3600 + 5));
-    assert.equal(mails.length, 6);
+    for (let i = 0; i < 11; i++) await requestReset(db, sender, anna.email, 'en', at(i * 3600));
+    assert.equal(mails.length, MAX_RESET_SENDS_PER_DAY);
+    await requestReset(db, sender, anna.email, 'en', at(11 * 3600 + 30));
+    assert.equal(mails.length, MAX_RESET_SENDS_PER_DAY);
+    await requestReset(db, sender, anna.email, 'en', at(86_400 + 5));
+    assert.equal(mails.length, MAX_RESET_SENDS_PER_DAY + 1);
+    // Too soon after the last one.
+    await requestReset(db, sender, anna.email, 'en', at(86_400 + 5 + RESET_RESEND_AFTER_S - 1));
+    assert.equal(mails.length, MAX_RESET_SENDS_PER_DAY + 1);
+  });
+
+  it('a new code does not give new tries: wrong codes count over 24 hours', async () => {
+    await signUp();
+    const t0 = new Date('2026-10-27T10:00:00Z');
+    const at = (s: number) => new Date(t0.getTime() + s * 1000);
+    const wrongFor = (right: string) => (right === '000000' ? '111111' : '000000');
+    let tries = 0;
+    for (let send = 0; tries < MAX_RESET_ATTEMPTS_PER_DAY; send++) {
+      await requestReset(db, sender, anna.email, 'en', at(send * 120));
+      const right = lastCode();
+      for (let i = 0; i < 3 && tries < MAX_RESET_ATTEMPTS_PER_DAY; i++, tries++) {
+        assert.throws(() => checkReset(db, anna.email, wrongFor(right), at(send * 120 + 1)), { code: 'invalid_code' });
+      }
+    }
+    await requestReset(db, sender, anna.email, 'en', at(3600));
+    assert.throws(() => checkReset(db, anna.email, lastCode(), at(3601)), { code: 'too_many_attempts' });
+    // The next day's first code gets fresh tries.
+    await requestReset(db, sender, anna.email, 'en', at(86_400 + 1));
+    assert.doesNotThrow(() => checkReset(db, anna.email, lastCode(), at(86_400 + 2)));
   });
 
   it('needs a valid email and a long enough new password', async () => {

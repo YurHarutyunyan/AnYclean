@@ -161,6 +161,25 @@ describe('panel logins', () => {
     assert.equal((await login('admin', 'pw')).status, 429);
   });
 
+  it('limits wrong passwords per username too, from any address, for the window only', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-01T10:00:00Z') });
+    app = createApp(db, { adminPassword: 'pw', trustProxy: true });
+    const from = (i: number, username = 'admin', password = 'nope') =>
+      login(username, password, { 'X-Forwarded-For': `10.0.${i}.1` });
+    for (let i = 0; i < MAX_LOGIN_FAILURES; i++) assert.equal((await from(i)).status, 401);
+    // A new address, the right password, another letter case: refused the same way as the address limit.
+    const byUser = await from(50, ' Admin ', 'pw');
+    for (let i = 0; i < MAX_LOGIN_FAILURES; i++) await from(60);
+    const byIp = await from(60, 'someone');
+    assert.deepEqual([byUser.status, await byUser.text()], [byIp.status, await byIp.text()]);
+    assert.equal(byUser.status, 429);
+    // Other usernames from fresh addresses still get their answer.
+    assert.equal((await from(70, 'lilit')).status, 401);
+    // Not locked for good: after the window the right password works.
+    t.mock.timers.tick(15 * 60_000);
+    assert.equal((await from(80, 'admin', 'pw')).status, 303);
+  });
+
   it('counts wrong passwords sent at the same moment, not only one after another', async () => {
     const answers = await Promise.all(Array.from({ length: 40 }, () => login('admin', 'nope')));
     assert.equal(answers.filter((r) => r.status === 401).length, MAX_LOGIN_FAILURES);

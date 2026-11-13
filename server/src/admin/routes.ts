@@ -122,7 +122,10 @@ const ERRORS: Record<string, string> = {
 
 const DISPATCH_STATUSES = ['assigned', 'on_the_way', 'in_progress', 'done', 'cancelled'] as const;
 const COOKIE = 'havaqarar_admin';
-/** Wrong passwords allowed per client address in LOGIN_WINDOW_MS before the login form refuses. */
+/**
+ * Wrong passwords allowed per client address, and separately per username (so guesses spread over many addresses
+ * still stop), in LOGIN_WINDOW_MS before the login form refuses. Nothing locks for longer than the window.
+ */
 export const MAX_LOGIN_FAILURES = 10;
 const LOGIN_WINDOW_MS = 15 * 60_000;
 /** The order list shows at most this many rows; filters narrow it down. */
@@ -225,19 +228,32 @@ export function adminRoutes(
         if (failures.size > 10_000) {
           for (const [key, v] of failures) if (now - v.start >= LOGIN_WINDOW_MS) failures.delete(key);
         }
-        const prev = failures.get(ip);
-        const used = prev && now - prev.start < LOGIN_WINDOW_MS ? prev : { start: now, count: 0 };
-        if (used.count >= MAX_LOGIN_FAILURES) return c.html(loginPage(ERRORS.too_many_attempts), 429);
+        /** The failure count for a key (`ip:…` or `user:…`) in the current window. */
+        const counter = (key: string) => {
+          const prev = failures.get(key);
+          const used = prev && now - prev.start < LOGIN_WINDOW_MS ? prev : { start: now, count: 0 };
+          failures.set(key, used);
+          return used;
+        };
+        const tooMany = () => c.html(loginPage(ERRORS.too_many_attempts), 429);
+        const byIp = counter(`ip:${ip}`);
+        if (byIp.count >= MAX_LOGIN_FAILURES) return tooMany();
         // Counted before anything slow (reading the form, the password check), so a burst of guesses sent at once
         // can't all slip past the limit. A right password clears the count below.
-        used.count++;
-        failures.set(ip, used);
+        byIp.count++;
         const body = await c.req.parseBody();
-        const dispatcher = await authenticate(db, String(body.username ?? ''), String(body.password ?? ''));
+        const username = String(body.username ?? '');
+        const userKey = `user:${username.trim().toLowerCase()}`;
+        const byUser = counter(userKey);
+        // The same answer as the address limit, whether or not the username exists.
+        if (byUser.count >= MAX_LOGIN_FAILURES) return tooMany();
+        byUser.count++;
+        const dispatcher = await authenticate(db, username, String(body.password ?? ''));
         if (!dispatcher) {
-          return c.html(loginPage(ERRORS.login_failed, String(body.username ?? '')), 401);
+          return c.html(loginPage(ERRORS.login_failed, username), 401);
         }
-        failures.delete(ip);
+        failures.delete(`ip:${ip}`);
+        failures.delete(userKey);
         setCookie(c, COOKIE, createDispatcherSession(db, dispatcher.id), {
           path: '/admin',
           httpOnly: true,

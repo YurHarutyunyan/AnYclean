@@ -321,6 +321,7 @@
     "too_many_card_tries": "Too many tries. Try again in an hour.",
     "no_saved_card": "No card is saved. Add one in Profile.",
     "nothing_to_pay": "This order is already paid.",
+    "payment_still_open": "The earlier payment page is still open. Finish or close it, then try again.",
     "invalid_location": "The pin is outside Armenia. Move it to your address.",
     "invalid_photo": "This photo format isn't supported. Choose another photo.",
     "photo_too_large": "This photo is too large. Choose a smaller one.",

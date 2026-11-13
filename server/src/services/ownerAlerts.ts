@@ -132,3 +132,8 @@ export function alertPayoutRequested(db: DB, cleanerId: number, amount: number) 
     return `Payout requested: ${sum} AMD by ${firstName(c.name)}, phone ends ${phoneEnd(c.phone)}.\n${panel}/payouts`;
   });
 }
+
+/** An earlier payment of an order went through after a newer one paid it: the client paid twice, one is to be refunded. */
+export function alertExtraPayment(db: DB, orderId: number, paymentId: string) {
+  safely(db, (panel) => `Order #${orderId} was paid twice: refund the earlier payment ${paymentId}.\n${panel}/orders/${orderId}`);
+}

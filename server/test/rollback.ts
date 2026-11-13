@@ -78,8 +78,15 @@ export function undoDraftReminderMigration(db: DB) {
   db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
 }
 
-/** Takes every migration newer than the older tests' own off a database: area range, remeasure, area, draft reminders, reserve, saved card, settlement, contact phone, usernames, favourites, then promo codes. */
+/** Takes the order payments migration off a database (one version back); it is the newest. */
+export function undoOrderPaymentsMigration(db: DB) {
+  db.exec('DROP TABLE order_payments');
+  db.pragma(`user_version = ${(db.pragma('user_version', { simple: true }) as number) - 1}`);
+}
+
+/** Takes every migration newer than the older tests' own off a database: order payments, area range, remeasure, area, draft reminders, reserve, saved card, settlement, contact phone, usernames, favourites, then promo codes. */
 export function undoLaterMigrations(db: DB) {
+  undoOrderPaymentsMigration(db);
   undoAreaRangeMigration(db);
   undoRemeasureMigration(db);
   undoAreaMigration(db);

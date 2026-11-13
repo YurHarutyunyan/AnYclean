@@ -532,6 +532,21 @@ ALTER TABLE orders ADD COLUMN partial_refunded_by INTEGER REFERENCES dispatchers
 ALTER TABLE orders ADD COLUMN area_exact INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE repeat_schedules ADD COLUMN area_exact INTEGER NOT NULL DEFAULT 1;
 `,
+  // Every payment ever created for an order (services/payments.ts). One replaced by a retry or a saved-card charge
+  // can still be paid at the bank (a page left open, a late settlement), so it must still be found by its id.
+  // replaced_at: when a newer payment took its place; extra_paid_at: it turned out paid while the order was paid
+  // another way, so the client paid twice and is owed a refund.
+  `
+CREATE TABLE order_payments (
+  payment_id TEXT PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  replaced_at TEXT,
+  extra_paid_at TEXT
+);
+CREATE INDEX order_payments_order ON order_payments(order_id);
+INSERT OR IGNORE INTO order_payments (payment_id, order_id) SELECT payment_id, id FROM orders WHERE payment_id IS NOT NULL;
+`,
 ];
 
 /** Rebuilds `users` with a nullable phone and the username columns (see the migration list). */

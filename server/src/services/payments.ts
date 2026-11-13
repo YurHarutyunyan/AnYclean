@@ -8,6 +8,7 @@ import type { DB } from '../db';
 import { HttpError } from '../errors';
 import { checkCard, type CardInput, TEST_CARD_NUMBERS, type TokenizedCard } from './cards';
 import { startDispatch } from './dispatch';
+import { alertExtraPayment } from './ownerAlerts';
 import { notifyOrder } from './push';
 
 export type ProviderStatus = 'pending' | 'paid' | 'failed';
@@ -146,17 +147,27 @@ export async function startPayment(
   returnBase: string,
   savedCardToken?: string,
 ): Promise<string | null> {
-  // An open payment may already be paid (notice missed): check before starting a second one and charging twice.
+  // A cancelled order is never charged.
+  const payable = (o: PaymentRow) =>
+    o.payment_method === 'card' && (o.payment_status === 'pending' || o.payment_status === 'failed') && o.status !== 'cancelled';
+  // The open payment's page can be reopened (unless the saved card is to be charged instead).
+  const reusable = (o: PaymentRow) => o.payment_status === 'pending' && !!o.payment_id && !!o.payment_url && !savedCardToken;
   const first = row(db, orderId, clientId);
-  if (first.payment_status === 'pending' && first.payment_id) await refreshPayment(db, provider, orderId);
+  if (first.payment_id && payable(first) && !reusable(first)) {
+    // A new payment will replace this one: close it at the provider first, so the client can't pay both.
+    await closeBeforeReplacing(db, provider, orderId, first.payment_id);
+  } else if (first.payment_status === 'pending' && first.payment_id) {
+    // An open payment may already be paid (notice missed): check before starting a second one and charging twice.
+    await refreshPayment(db, provider, orderId);
+  }
   // Read again: the order may have changed during the check, or another Pay request may have finished meanwhile.
   const r = row(db, orderId, clientId);
-  // A cancelled order is never charged.
-  const payable = r.payment_method === 'card' && (r.payment_status === 'pending' || r.payment_status === 'failed');
-  if (!payable || r.status === 'cancelled') {
+  if (!payable(r)) {
     throw new HttpError(409, 'nothing_to_pay');
   }
-  if (r.payment_status === 'pending' && r.payment_id && r.payment_url && !savedCardToken) {
+  // Still open but not reusable: another request opened it while this one was closing the old one.
+  if (r.payment_status === 'pending' && r.payment_id && !reusable(r)) throw new HttpError(409, 'payment_in_progress');
+  if (reusable(r)) {
     // Still open: reopen the same page, and return to wherever the app asked this time.
     db.prepare('UPDATE orders SET payment_return_url = ?, payment_started_at = ? WHERE id = ?').run(
       returnUrl,
@@ -180,6 +191,7 @@ export async function startPayment(
         `UPDATE orders SET payment_id = ?, payment_url = NULL, payment_status = 'pending', payment_return_url = NULL,
            payment_started_at = ?, payment_attempts = payment_attempts + 1 WHERE id = ?`,
       ).run(paymentId, new Date().toISOString(), orderId);
+      rememberPayment(db, orderId, paymentId);
       await refreshPayment(db, provider, orderId);
       return null;
     }
@@ -194,10 +206,35 @@ export async function startPayment(
       `UPDATE orders SET payment_id = ?, payment_url = ?, payment_status = 'pending', payment_return_url = ?,
          payment_started_at = ?, payment_attempts = payment_attempts + 1 WHERE id = ?`,
     ).run(paymentId, url, returnUrl, new Date().toISOString(), orderId);
+    rememberPayment(db, orderId, paymentId);
     return url;
   } finally {
     reserved.delete(orderId);
   }
+}
+
+/** Keeps the order's new payment id for good, and marks the ones before it as replaced (see the sweep). */
+function rememberPayment(db: DB, orderId: number, paymentId: string) {
+  db.prepare('INSERT OR IGNORE INTO order_payments (payment_id, order_id) VALUES (?, ?)').run(paymentId, orderId);
+  db.prepare(
+    'UPDATE order_payments SET replaced_at = ? WHERE order_id = ? AND payment_id != ? AND replaced_at IS NULL',
+  ).run(new Date().toISOString(), orderId, paymentId);
+}
+
+/**
+ * Before a new payment replaces the order's earlier one, the earlier one is closed at the provider and checked
+ * again: a page left open could otherwise be paid as well, and the client charged twice. If it turns out paid, the
+ * order is paid by it and nothing new is charged. One that can't be closed refuses the new payment.
+ */
+async function closeBeforeReplacing(db: DB, provider: PaymentProvider, orderId: number, paymentId: string) {
+  if ((await provider.status(paymentId)) === 'pending') {
+    if (!provider.cancel) throw new HttpError(409, 'payment_still_open');
+    await provider.cancel(paymentId).catch((err) => {
+      console.error(`Closing payment ${paymentId} of order ${orderId} failed`, err);
+      throw new HttpError(409, 'payment_still_open');
+    });
+  }
+  if ((await refreshPayment(db, provider, orderId)) === 'pending') throw new HttpError(409, 'payment_still_open');
 }
 
 // Orders whose payment is being created at the provider, per database (this server is a single process).
@@ -216,9 +253,16 @@ export function isPaymentStarting(db: DB, orderId: number): boolean {
 /**
  * Asks the provider about the order's payment and saves the answer. Safe to call any number of times.
  * Money that arrives for a cancelled order is recorded as `refund_due`, never as a plain payment.
+ * With `paymentId` (a return or notice for it), an earlier payment that a newer one replaced is checked instead.
  */
-export async function refreshPayment(db: DB, provider: PaymentProvider, orderId: number): Promise<PaymentStatus> {
+export async function refreshPayment(
+  db: DB,
+  provider: PaymentProvider,
+  orderId: number,
+  paymentId?: string,
+): Promise<PaymentStatus> {
   const r = row(db, orderId);
+  if (paymentId && paymentId !== r.payment_id) return refreshReplaced(db, provider, orderId, paymentId);
   if (!r.payment_id || (r.payment_status !== 'pending' && r.payment_status !== 'failed')) return r.payment_status;
   const status = await provider.status(r.payment_id);
   if (status === 'pending') return 'pending';
@@ -240,6 +284,49 @@ export async function refreshPayment(db: DB, provider: PaymentProvider, orderId:
     if (now === 'failed') notifyOrder(db, orderId, 'payment_failed');
   }
   return now;
+}
+
+/**
+ * An earlier payment that a newer one replaced may still be paid (its page left open, a late settlement). If the
+ * order's own payment failed (or is still open and can be closed), the order is paid by this one instead; otherwise
+ * the client paid twice: it is kept as `extra_paid_at` and the owner is alerted, so a dispatcher refunds it.
+ */
+async function refreshReplaced(db: DB, provider: PaymentProvider, orderId: number, paymentId: string) {
+  const known = db
+    .prepare('SELECT 1 FROM order_payments WHERE payment_id = ? AND order_id = ? AND extra_paid_at IS NULL')
+    .get(paymentId, orderId);
+  if (!known || (await provider.status(paymentId)) !== 'paid') return row(db, orderId).payment_status;
+  let r = row(db, orderId);
+  if (r.payment_status === 'pending' && r.payment_id && r.payment_id !== paymentId && provider.cancel) {
+    // The newer payment is still open: close it, so the client doesn't pay a third time.
+    await provider.cancel(r.payment_id);
+    await refreshPayment(db, provider, orderId);
+    r = row(db, orderId);
+  }
+  if (r.payment_id === paymentId) return r.payment_status; // another check took it on meanwhile
+  if (r.payment_status === 'failed') {
+    const { changes } = db
+      .prepare(
+        `UPDATE orders SET payment_id = ?, payment_url = NULL,
+           payment_status = CASE WHEN status = 'cancelled' THEN 'refund_due' ELSE 'paid' END
+         WHERE id = ? AND payment_id = ? AND payment_status = 'failed'`,
+      )
+      .run(paymentId, orderId, r.payment_id);
+    const now = row(db, orderId).payment_status;
+    if (changes && now === 'paid') {
+      notifyOrder(db, orderId, 'paid');
+      startDispatch(db, orderId);
+    }
+    if (changes) return now;
+  }
+  const { changes } = db
+    .prepare('UPDATE order_payments SET extra_paid_at = ? WHERE payment_id = ? AND extra_paid_at IS NULL')
+    .run(new Date().toISOString(), paymentId);
+  if (changes) {
+    console.error(`Order ${orderId} was paid twice: payment ${paymentId} is to be refunded`);
+    alertExtraPayment(db, orderId, paymentId);
+  }
+  return row(db, orderId).payment_status;
 }
 
 /** One provider call in a sweep gives up after this long, so a hanging bank can't hold up the other orders for good. */
@@ -269,7 +356,8 @@ const FAILED_RECHECK_HOURS = 48;
  * Checks every payment still open at the provider, cancelled orders included: the client may have paid at the bank
  * and never come back to the app (closed it, lost the notice, cancelled or deleted the account). A cancelled order
  * whose payment turns out paid becomes `refund_due`; one still unpaid is closed at the provider, if it can, so the
- * page can't be paid later. Failed payments of recently cancelled orders are rechecked too (a bank can settle late).
+ * page can't be paid later. Failed payments of recently cancelled orders are rechecked too (a bank can settle late),
+ * and so are payments replaced by a newer one in that time (see refreshReplaced).
  * One order failing doesn't stop the rest; the first error is thrown at the end.
  */
 export async function sweepPayments(
@@ -294,6 +382,21 @@ export async function sweepPayments(
       await closeIfCancelled(db, provider, o.id, o.status === 'cancelled');
     } catch (err) {
       console.error(`Payment check failed for order ${o.id}`, err);
+      failure ??= err;
+    }
+  }
+  // Payments replaced by a newer one in the same window: one may still be paid, and must not be lost.
+  const replaced = db
+    .prepare(
+      `SELECT p.order_id, p.payment_id FROM order_payments p JOIN orders o ON o.id = p.order_id
+       WHERE p.replaced_at >= ? AND p.extra_paid_at IS NULL AND p.payment_id != o.payment_id`,
+    )
+    .all(recent) as { order_id: number; payment_id: string }[];
+  for (const p of replaced) {
+    try {
+      await refreshPayment(db, provider, p.order_id, p.payment_id);
+    } catch (err) {
+      console.error(`Payment check failed for order ${p.order_id}`, err);
       failure ??= err;
     }
   }
@@ -326,10 +429,20 @@ export async function closePayments(db: DB, rawProvider: PaymentProvider, orderI
   }
 }
 
-export function findPayment(db: DB, paymentId: string): { orderId: number; returnUrl: string | null } | null {
-  const r = db.prepare('SELECT id, payment_return_url FROM orders WHERE payment_id = ?').get(paymentId) as
-    { id: number; payment_return_url: string | null } | undefined;
-  return r ? { orderId: r.id, returnUrl: r.payment_return_url } : null;
+/** The order a payment belongs to: its current one, or an earlier one it replaced (pass `paymentId` on to refreshPayment). */
+export function findPayment(
+  db: DB,
+  paymentId: string,
+): { orderId: number; returnUrl: string | null; paymentId: string } | null {
+  const r = db
+    .prepare(
+      `SELECT id, payment_return_url FROM orders WHERE payment_id = ?
+       UNION ALL
+       SELECT o.id, o.payment_return_url FROM order_payments p JOIN orders o ON o.id = p.order_id WHERE p.payment_id = ?
+       LIMIT 1`,
+    )
+    .get(paymentId, paymentId) as { id: number; payment_return_url: string | null } | undefined;
+  return r ? { orderId: r.id, returnUrl: r.payment_return_url, paymentId } : null;
 }
 
 /**

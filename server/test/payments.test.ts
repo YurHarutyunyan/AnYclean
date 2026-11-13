@@ -5,6 +5,7 @@ import { createApp } from '../src/app';
 import { hashToken, openDb, type DB } from '../src/db';
 import { scheduler } from '../src/scheduler';
 import { setStatus } from '../src/services/orders';
+import { ownerAlertsIdle } from '../src/services/ownerAlerts';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
 import { isAllowedReturnUrl, startPayment, sweepPayments, testProvider, type TestProvider } from '../src/services/payments';
 
@@ -330,6 +331,93 @@ describe('sweeping open payments', () => {
     await scheduler({ db, notifier: silent, photos: memoryPhotoStorage(), payments: flaky, reportError: (e) => reported.push(e) })();
     assert.equal(reported.length, 1);
     assert.equal(state(second.json.id).payment_status, 'paid');
+  });
+});
+
+describe('replacing a payment', () => {
+  const card = { number: '4242 4242 4242 4242', expMonth: 8, expYear: new Date().getFullYear() + 3, cvc: '123' };
+  const pay = (id: number, body: object = { returnUrl: 'havaqarar://order/1' }) => call('POST', `/orders/${id}/pay`, body);
+  const pageId = async (id: number) => (await pay(id)).json.url.split('/').pop() as string;
+  const saved = (id: number) =>
+    db.prepare('SELECT payment_id, payment_status FROM orders WHERE id = ?').get(id) as {
+      payment_id: string;
+      payment_status: string;
+    };
+  let charges: number;
+  let alerts: string[];
+  beforeEach(() => {
+    charges = 0;
+    alerts = [];
+    app = createApp(db, {
+      payments: { ...provider, chargeToken: async (p) => (charges++, provider.chargeToken!(p)) },
+      ownerAlerts: { send: async (text) => void alerts.push(text) },
+    });
+  });
+
+  it('closes the open page before charging the saved card, so the client pays once', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const oldId = await pageId(json.id);
+    await call('PUT', '/me/card', card);
+    const res = await pay(json.id, { useSavedCard: true });
+    assert.deepEqual([res.status, res.json.paymentStatus, charges], [200, 'paid', 1]);
+    // The old page can no longer be paid.
+    provider.complete(oldId, true);
+    assert.equal(provider.get(oldId)?.status, 'failed');
+  });
+
+  it('does not charge the saved card when the open page was paid meanwhile', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const oldId = await pageId(json.id);
+    await call('PUT', '/me/card', card);
+    provider.complete(oldId, true); // paid at the bank, the notice not here yet
+    const res = await pay(json.id, { useSavedCard: true });
+    assert.equal(res.json.error, 'nothing_to_pay');
+    assert.deepEqual([charges, saved(json.id)], [0, { payment_id: oldId, payment_status: 'paid' }]);
+  });
+
+  it('refuses a new payment while the open page cannot be closed', async () => {
+    app = createApp(db, { payments: { ...provider, cancel: async () => Promise.reject(new Error('bank down')) } });
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const oldId = await pageId(json.id);
+    await call('PUT', '/me/card', card);
+    const res = await pay(json.id, { useSavedCard: true });
+    assert.deepEqual([res.status, res.json.error], [409, 'payment_still_open']);
+    assert.deepEqual(saved(json.id), { payment_id: oldId, payment_status: 'pending' });
+  });
+
+  it('records an earlier payment that went through after a newer one paid the order, and flags the refund', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const oldId = await pageId(json.id);
+    provider.complete(oldId, false);
+    const newId = await pageId(json.id);
+    provider.complete(newId, true);
+    await call('GET', `/payments/return/${newId}`, undefined, false);
+    (provider.get(oldId) as { status: string }).status = 'paid'; // the bank settles the first one after all
+    const back = await call('GET', `/payments/return/${oldId}`, undefined, false);
+    assert.equal(back.headers.get('Location'), 'havaqarar://order/1');
+    await call('POST', '/payments/notify', { paymentId: oldId }, false); // a second notice flags it only once
+    await ownerAlertsIdle(db);
+    assert.deepEqual(saved(json.id), { payment_id: newId, payment_status: 'paid' });
+    const flagged = db.prepare('SELECT extra_paid_at FROM order_payments WHERE payment_id = ?').get(oldId) as {
+      extra_paid_at: string | null;
+    };
+    assert.ok(flagged.extra_paid_at);
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], new RegExp(`Order #${json.id} was paid twice: refund the earlier payment ${oldId}`));
+  });
+
+  it('notices a failed payment that settles late, and closes the newer page instead of losing the money', async () => {
+    const { json } = await call('POST', '/orders', { ...order, paymentMethod: 'card' });
+    const oldId = await pageId(json.id);
+    provider.complete(oldId, false);
+    assert.equal((await call('GET', `/orders/${json.id}`)).json.paymentStatus, 'failed');
+    const newId = await pageId(json.id);
+    (provider.get(oldId) as { status: string }).status = 'paid';
+    await sweepPayments(db, provider);
+    assert.deepEqual(saved(json.id), { payment_id: oldId, payment_status: 'paid' });
+    assert.equal(provider.get(newId)?.status, 'failed');
+    await ownerAlertsIdle(db);
+    assert.equal(alerts.length, 0);
   });
 });
 

@@ -12,14 +12,14 @@ export function paymentRoutes(provider: PaymentProvider) {
     .get('/return/:paymentId', async (c) => {
       const payment = findPayment(c.var.db, c.req.param('paymentId'));
       if (!payment) return c.text('Unknown payment', 404);
-      await refreshPayment(c.var.db, provider, payment.orderId).catch((err) => console.error(err));
+      await refreshPayment(c.var.db, provider, payment.orderId, payment.paymentId).catch((err) => console.error(err));
       return payment.returnUrl ? c.redirect(payment.returnUrl) : c.text('You can return to the app.');
     })
     // Server-to-server notice from the provider. Only a hint: the status is re-checked with the provider.
     .post('/notify', async (c) => {
       const body = (await c.req.json().catch(() => ({}))) as { paymentId?: string };
       const payment = body.paymentId ? findPayment(c.var.db, body.paymentId) : null;
-      if (payment) await refreshPayment(c.var.db, provider, payment.orderId);
+      if (payment) await refreshPayment(c.var.db, provider, payment.orderId, payment.paymentId);
       return c.json({ ok: true });
     });
 

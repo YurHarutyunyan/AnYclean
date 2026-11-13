@@ -222,3 +222,16 @@ function foldRounding(lines: Record<'base' | 'deep' | 'windows' | 'weekendSurcha
 export function formatAMD(n: number): string {
   return `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ֏`;
 }
+
+/** A discount never takes the order below this (a card payment needs something to charge) (an allowed price). */
+export const MIN_PAYABLE = 1200;
+
+/**
+ * A promo order's total when its undiscounted price changes (moved to a day that costs differently): the same
+ * discount off the new price, snapped to an allowed price and never below MIN_PAYABLE, like a fresh quote.
+ */
+export function reapplyDiscount(total: number, discount: number): { total: number; discount: number } {
+  if (discount <= 0) return { total, discount: 0 };
+  const discounted = Math.max(snapPrice(total - discount), Math.min(MIN_PAYABLE, total));
+  return { total: discounted, discount: total - discounted };
+}

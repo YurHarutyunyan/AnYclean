@@ -1,12 +1,11 @@
-import { snapPrice } from '../../../shared/pricing';
+import { MIN_PAYABLE, snapPrice } from '../../../shared/pricing';
 import { isDateKey, yerevanDateKey } from '../../../shared/booking';
 import type { DB } from '../db';
 import { HttpError } from '../errors';
 
 export const PROMO_CODE_PATTERN = /^[A-Z0-9]{3,20}$/;
 export const MAX_PERCENT = 50;
-/** A discount never takes the order below this (a card payment needs something to charge) (an allowed price). */
-export const MIN_PAYABLE = 1200;
+export { MIN_PAYABLE };
 
 export type PromoKind = 'percent' | 'fixed';
 

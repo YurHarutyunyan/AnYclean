@@ -22,6 +22,7 @@ import {
 import { createRepeatOrders, stopRepeat } from '../src/services/repeats';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
 import { startPayment } from '../src/services/payments';
+import { createPromo } from '../src/services/promo';
 import { rescheduleOrder } from '../src/services/reschedule';
 import { signedIn } from './panel';
 
@@ -145,6 +146,54 @@ describe('rescheduling', () => {
     assert.equal(row(id).weekend_surcharge, price(at(SAT, 10)).weekendSurcharge);
     assert.equal(row(id).total, price(at(SAT, 10)).total);
     assert.ok(row(id).weekend_surcharge > 0);
+  });
+
+  it('keeps a promo discount: the same total on a day that costs the same, the discount off a new price', () => {
+    createPromo(db, { code: 'MINUS', kind: 'fixed', value: 3000, maxPerClient: 2 });
+    const promoOrder = (paymentMethod: 'cash' | 'card') =>
+      createOrder(
+        db,
+        CLIENT,
+        {
+          address: 'Abovyan 12, apt 5',
+          location: null,
+          district: 'kentron',
+          scheduledAt: at(TUE, 10),
+          apartmentSize: '2',
+          deep: false,
+          windows: false,
+          notes: '',
+          paymentMethod,
+          repeatEvery: null,
+          promoCode: 'MINUS',
+        },
+        NOW,
+      );
+    const prices = (id: number) =>
+      db.prepare('SELECT total, original_total AS original, discount FROM orders WHERE id = ?').get(id) as {
+        total: number;
+        original: number;
+        discount: number;
+      };
+    const full = (scheduledAt: string) =>
+      calculatePrice({ size: '2', addons: { deep: false, windows: false }, scheduledAt, now: NOW }).total;
+
+    const cash = promoOrder('cash');
+    const booked = prices(cash);
+    assert.equal(booked.discount, 3000);
+    rescheduleOrder(db, CLIENT, cash, at(TUE, 14), NOW);
+    assert.deepEqual(prices(cash), booked);
+    rescheduleOrder(db, CLIENT, cash, at(SAT, 10), NOW);
+    assert.deepEqual(prices(cash), { total: full(at(SAT, 10)) - 3000, original: full(at(SAT, 10)), discount: 3000 });
+    rescheduleOrder(db, CLIENT, cash, at(TUE, 11), NOW);
+    assert.deepEqual(prices(cash), booked);
+
+    // A paid card order with a promo can move to a time that costs the same.
+    const card = promoOrder('card');
+    db.prepare("UPDATE orders SET payment_id = 'p2', payment_status = 'paid' WHERE id = ?").run(card);
+    rescheduleOrder(db, CLIENT, card, at(TUE, 15), NOW);
+    assert.deepEqual(prices(card), booked);
+    throwsCode(() => rescheduleOrder(db, CLIENT, card, at(SAT, 12), NOW), 'card_price_change');
   });
 
   it('uses the booking capacity rules, without the order competing with itself', () => {

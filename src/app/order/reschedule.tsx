@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { FREE_CANCEL_HOURS, isLateChange } from '@shared/policy';
-import { calculatePrice, formatAMD } from '@shared/pricing';
+import { calculatePrice, formatAMD, reapplyDiscount } from '@shared/pricing';
 import { CANCELLABLE, type OrderDetail } from '@shared/types';
 import { FormScreen } from '@/components/FormScreen';
 import { Icon, type IconName } from '@/components/Icon';
@@ -73,6 +73,14 @@ export default function Reschedule() {
   const newPrice = scheduledAt
     ? calculatePrice({ size: order.apartmentSize, addons: { deep: order.deep, windows: order.windows }, scheduledAt })
     : null;
+  // A promo order keeps its discount (the server works it out the same way).
+  const newTotal = !newPrice
+    ? null
+    : !order.promo
+      ? newPrice.total
+      : newPrice.total === order.promo.originalTotal
+        ? order.total
+        : reapplyDiscount(newPrice.total, order.promo.discount).total;
   const late = isLateChange(order);
 
   const submit = async () => {
@@ -113,10 +121,10 @@ export default function Reschedule() {
               : undefined
       }
       footerExtra={
-        newPrice && newPrice.total !== order.total ? (
+        newTotal !== null && newTotal !== order.total ? (
           <View style={styles.priceRow}>
             <Text style={styles.note}>{t('reschedule.newPrice')}</Text>
-            <Text style={styles.price}>{formatAMD(newPrice.total)}</Text>
+            <Text style={styles.price}>{formatAMD(newTotal)}</Text>
           </View>
         ) : undefined
       }

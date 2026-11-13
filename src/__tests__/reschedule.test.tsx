@@ -117,6 +117,19 @@ describe('reschedule', () => {
     expect(screen.text()).toContain('order.weekendNote');
   });
 
+  it('a promo order keeps its discount in the new price', async () => {
+    mocked.getOrder.mockResolvedValue(order({ total: 17_700, promo: { code: 'MINUS', discount: 3000, originalTotal: 20_700 } }));
+    const screen = await render(<Reschedule />);
+    await act(async () => picker.onTimeChange('12:00'));
+    expect(screen.text()).not.toContain('reschedule.newPrice'); // same day kind: the discounted total stays
+
+    await act(async () => picker.onDateChange('2026-10-31'));
+    await act(async () => picker.onTimeChange('12:00'));
+    const weekend = calculatePrice({ size: '2', addons: { deep: false, windows: false }, scheduledAt: '2026-10-31T12:00:00+04:00' });
+    expect(screen.text()).toContain(formatAMD(weekend.total - 3000));
+    expect(screen.text()).not.toContain(formatAMD(weekend.total));
+  });
+
   it('a taken time: shows the error, clears the pick and asks for free times again', async () => {
     mocked.rescheduleOrder.mockRejectedValueOnce(new ApiError('slot_unavailable', 409));
     const screen = await render(<Reschedule />);

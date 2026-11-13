@@ -99,7 +99,7 @@ describe('email + password sign-in', () => {
 
   it('says when an email has no account, or is taken', async () => {
     const none = await login({ email: 'anna@example.com', password: 'secret-pass' });
-    assert.deepEqual([none.status, none.json.error], [404, 'no_account']);
+    assert.deepEqual([none.status, none.json.error], [401, 'wrong_password']);
     await signUp(anna);
     const twice = await signUp({ ...anna, phone: '091654321' });
     assert.deepEqual([twice.status, twice.json.error], [409, 'email_taken']);
@@ -153,7 +153,7 @@ describe('email + password sign-in', () => {
     await register('091123456', 'Anna');
     assert.equal((await call('GET', '/auth/me', undefined, squatter)).status, 401);
     const res = await login({ email: 'anna@example.com', password: 'secret-pass' });
-    assert.deepEqual([res.status, res.json.error], [404, 'no_account']);
+    assert.deepEqual([res.status, res.json.error], [401, 'wrong_password']);
     assert.deepEqual(db.prepare('SELECT email FROM users').get(), { email: null });
   });
 
@@ -178,7 +178,7 @@ describe('email + password sign-in', () => {
   it('counts attempts for an email with no account toward the per-email limit', async () => {
     for (let i = 0; i < PASSWORD_TRIES_PER_EMAIL_PER_HOUR; i++) {
       const res = await login({ email: 'nobody@example.com', password: `wrong-${i}-pass` });
-      assert.deepEqual([res.status, res.json.error], [404, 'no_account']);
+      assert.deepEqual([res.status, res.json.error], [401, 'wrong_password']);
     }
     const res = await login({ email: 'nobody@example.com', password: 'secret-pass' });
     assert.deepEqual([res.status, res.json.error], [429, 'too_many_password_tries']);
@@ -186,7 +186,7 @@ describe('email + password sign-in', () => {
 
   it('counts attempts for emails with no account toward the per-IP limit', async () => {
     for (let i = 0; i < PASSWORD_TRIES_PER_IP_PER_HOUR; i++) {
-      assert.equal((await login({ email: `nobody${i}@example.com`, password: 'secret-pass' })).status, 404);
+      assert.equal((await login({ email: `nobody${i}@example.com`, password: 'secret-pass' })).status, 401);
     }
     const res = await login({ email: 'someone-else@example.com', password: 'secret-pass' });
     assert.deepEqual([res.status, res.json.error], [429, 'too_many_password_tries']);

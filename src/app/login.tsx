@@ -183,8 +183,6 @@ export default function Login() {
     )
       .filter((l) => l.mode !== current)
       .map((l) => ({ label: l.label, onPress: () => switchMode(l.mode) }));
-  // An unknown name or email on the password screen: offer to create the account right there.
-  const noAccount = error instanceof ApiError && error.code === 'no_account';
 
   const changeNumber = () => {
     setStep('phone');
@@ -278,10 +276,8 @@ export default function Login() {
         error={error}
         footnote={<Consent />}
         links={[
-          noAccount
-            ? { label: t('auth.createThisAccount'), onPress: () => switchMode('register') }
-            : { label: t('auth.forgotPassword'), onPress: () => router.push('/forgot-password') },
-          ...modeLinks('password').slice(noAccount ? 1 : 0),
+          { label: t('auth.forgotPassword'), onPress: () => router.push('/forgot-password') },
+          ...modeLinks('password'),
         ]}
       >
         {loginField}

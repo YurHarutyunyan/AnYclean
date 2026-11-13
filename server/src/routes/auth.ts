@@ -23,7 +23,7 @@ import { hourlyCounter } from '../rateLimit';
 import { HttpError } from '../errors';
 import { deleteAccount } from '../services/account';
 import type { EmailSender } from '../services/email';
-import { hashPassword, verifyPassword } from '../services/passwords';
+import { dummyHash, hashPassword, verifyPassword } from '../services/passwords';
 import { checkReset, consumeReset, requestReset, RESET_CODE_LENGTH, RESET_RESEND_AFTER_S } from '../services/passwordReset';
 import { CODE_LENGTH, checkCode, type CodeSender, consumeCode, requestCode } from '../services/verification';
 
@@ -199,18 +199,16 @@ export function authRoutes(
             | UserRow
             | undefined)
         : undefined;
-      if (!user) {
-        // Guessing logins counts too, so it can't be used to look for accounts without limit.
-        passwordTriesByIp.add(ip);
-        passwordTriesByEmail.add(who);
-        throw new HttpError(404, 'no_account');
-      }
-      if (!user.password_hash) throw new HttpError(409, 'password_not_set');
       // Counted before the (slow) check, so a burst of guesses sent at once can't all pass the limit; a right
-      // password gives the try back.
+      // password gives the try back. Guessing logins counts too, so it can't be used to look for accounts.
       passwordTriesByIp.add(ip);
       passwordTriesByEmail.add(who);
-      if (!(await verifyPassword(body.password, user.password_hash))) throw new HttpError(401, 'wrong_password');
+      // One answer for an unknown login, an account without a password (it signs in with a Telegram code) and a
+      // wrong password, and the same scrypt work for each, so neither the answer nor its timing tells which
+      // logins exist.
+      const stored = user?.password_hash || (await dummyHash());
+      const ok = await verifyPassword(body.password, stored);
+      if (!user?.password_hash || !ok) throw new HttpError(401, 'wrong_password');
       passwordTriesByIp.remove(ip);
       passwordTriesByEmail.remove(who);
       const res: AuthResponse = { token: createSession(db, user.id), user: toUser(user) };

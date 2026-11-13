@@ -188,16 +188,6 @@ describe('login: password mode', () => {
     await screen.pressText('auth.forgotPassword');
     expect(router.push).toHaveBeenCalledWith('/forgot-password');
   });
-
-  it('offers to create the account when the email is unknown', async () => {
-    mockStore.signInWithPassword.mockRejectedValue(new ApiError('no_account', 404));
-    const screen = await open();
-    await screen.type('auth.login', 'new@example.com');
-    await screen.type('auth.password', 'secret-pass');
-    await screen.press('auth.signIn');
-    await screen.pressText('auth.createThisAccount');
-    expect(screen.has('auth.createAccount')).toBe(true);
-  });
 });
 
 describe('login: register mode', () => {

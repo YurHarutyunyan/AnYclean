@@ -183,8 +183,8 @@ export const api = {
   verifyCode: (body: { phone: string; code: string; name?: string }) =>
     request<AuthResponse>('POST', '/auth/verify', body),
   /**
-   * Signs in with a name or an email (`login`) and a password. Fails with `no_account` for an unknown login,
-   * `password_not_set` for an account that signs in with Telegram codes, `wrong_password`.
+   * Signs in with a name or an email (`login`) and a password. Fails with `wrong_password` alike for an unknown
+   * login, an account that signs in with Telegram codes and a wrong password, so it doesn't tell which logins exist.
    */
   passwordLogin: (body: { login: string; password: string }) =>
     request<AuthResponse>('POST', '/auth/password/login', body),

@@ -70,6 +70,11 @@ const promoSchema = createSchema
 
 /** Promo checks per user and per address in an hour: enough for typos, too few for guessing codes. */
 export const PROMO_CHECKS_PER_USER_PER_HOUR = 20;
+/**
+ * `phone_taken` answers (another account has the number) per user: past this, orders and edits that send a phone
+ * are refused for the hour, so trying numbers can't be used to find which phones have accounts.
+ */
+export const PHONE_TAKEN_PER_USER_PER_HOUR = 10;
 export const PROMO_CHECKS_PER_IP_PER_HOUR = 60;
 
 export const MAX_ORDERS_PAGE = 100;
@@ -136,6 +141,18 @@ export const orderRoutes = (
 ) => {
   const checksByUser = hourlyCounter(PROMO_CHECKS_PER_USER_PER_HOUR);
   const checksByIp = hourlyCounter(PROMO_CHECKS_PER_IP_PER_HOUR);
+  const phoneTakenByUser = hourlyCounter(PHONE_TAKEN_PER_USER_PER_HOUR);
+  /** Runs a booking or an edit that may claim a phone, counting `phone_taken` answers for the user. */
+  const claimingPhone = <T>(c: Context<AppEnv>, phone: string | null | undefined, run: () => T): T => {
+    const user = String(c.var.user.id);
+    if (phone && phoneTakenByUser.full(user)) throw new HttpError(429, 'too_many_requests');
+    try {
+      return run();
+    } catch (err) {
+      if (err instanceof HttpError && err.code === 'phone_taken') phoneTakenByUser.add(user);
+      throw err;
+    }
+  };
   // When each order's payment was last checked on a poll (memory only: a restart just checks once more).
   const lastCheck = new Map<number, number>();
   const shouldCheck = (id: number) => {
@@ -177,7 +194,7 @@ export const orderRoutes = (
       const body = createSchema.refine(rangeOk, { message: 'invalid_input' }).parse(raw);
       if (body.paymentMethod === 'card' && !payments) throw new HttpError(400, 'card_unavailable');
       assertSlotAvailable(c.var.db, body);
-      const id = createOrder(c.var.db, c.var.user.id, body);
+      const id = claimingPhone(c, body.phone, () => createOrder(c.var.db, c.var.user.id, body));
       if (key) rememberKey(c.var.db, c.var.user.id, key, id);
       // Offer it to the nearest free cleaner (card orders: once paid).
       startDispatch(c.var.db, id);
@@ -247,7 +264,8 @@ export const orderRoutes = (
     })
     .post('/:id/edit', async (c) => {
       const id = positiveId(c.req.param('id'));
-      editOrder(c.var.db, c.var.user.id, id, editSchema.refine(rangeOk, { message: 'invalid_input' }).parse(await c.req.json()));
+      const body = editSchema.refine(rangeOk, { message: 'invalid_input' }).parse(await c.req.json());
+      claimingPhone(c, body.phone, () => editOrder(c.var.db, c.var.user.id, id, body));
       return c.json(clientOrder(c, id));
     })
     .post('/:id/repeat/stop', (c) => {

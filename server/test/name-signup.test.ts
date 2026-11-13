@@ -5,6 +5,7 @@ import Database from 'better-sqlite3';
 
 import { createApp } from '../src/app';
 import { PASSWORD_TRIES_PER_EMAIL_PER_HOUR } from '../src/routes/auth';
+import { PHONE_TAKEN_PER_USER_PER_HOUR } from '../src/routes/orders';
 import { migrate, openDb, type DB } from '../src/db';
 import { findClient } from '../src/services/clients';
 import { memoryPhotoStorage } from '../src/services/photoStorage';
@@ -79,7 +80,15 @@ describe('signing up with a name and a password', () => {
     assert.equal((await call('GET', '/auth/me', undefined, again.json.token)).json.user.username, 'Anna Petrosyan');
     const wrong = await login('Anna Petrosyan', 'not-the-one');
     assert.deepEqual([wrong.status, wrong.json.error], [401, 'wrong_password']);
-    assert.deepEqual([(await login('nobody')).status, (await login('nobody')).json.error], [404, 'no_account']);
+    assert.deepEqual([(await login('nobody')).status, (await login('nobody')).json.error], [401, 'wrong_password']);
+  });
+
+  it('answers an unknown login, a code-only account and a wrong password alike', async () => {
+    await signUp('Anna');
+    await viaCode('+37491123456');
+    db.prepare("UPDATE users SET email = 'code@example.com' WHERE phone = '+37491123456'").run();
+    const answers = [await login('Anna', 'not-the-one'), await login('nobody'), await login('code@example.com')];
+    for (const res of answers) assert.deepEqual([res.status, res.json], [401, { error: 'wrong_password' }]);
   });
 
   it('refuses a taken name in any case and any Unicode form', async () => {
@@ -142,7 +151,7 @@ describe('signing up with a name and a password', () => {
     const token = (await signUp('Squatter')).json.token;
     assert.equal((await book(token, { phone: '091999999' })).status, 201);
     await viaCode('+37491999999', 'Owner');
-    assert.equal((await login('Squatter')).json.error, 'no_account');
+    assert.equal((await login('Squatter')).json.error, 'wrong_password');
   });
 });
 
@@ -159,6 +168,24 @@ describe('the phone when ordering', () => {
     // Saved: the next order needs no phone.
     assert.equal((await book(token)).status, 201);
     assert.equal(findClient(db, 'anna')!.phone, '+37491123456');
+  });
+
+  it('refuses orders and edits sending a phone after too many phone_taken answers in an hour', async () => {
+    await viaCode('+37491123456');
+    const token = (await signUp('Anna')).json.token;
+    const first = await book(token, { phone: '091555555' });
+    assert.equal(first.status, 201);
+    for (let i = 0; i < PHONE_TAKEN_PER_USER_PER_HOUR; i++) {
+      assert.equal((await book(token, { phone: '091123456' })).json.error, 'phone_taken');
+    }
+    const tooMany = await book(token, { phone: '091123456' });
+    assert.deepEqual([tooMany.status, tooMany.json.error], [429, 'too_many_requests']);
+    assert.equal((await book(token, { phone: '091777777' })).status, 429);
+    const edit = await call('POST', `/orders/${first.json.id}/edit`, { phone: '091777777' }, token);
+    assert.deepEqual([edit.status, edit.json.error], [429, 'too_many_requests']);
+    // Without a phone the account still books and edits.
+    assert.equal((await book(token)).status, 201);
+    assert.equal((await call('POST', `/orders/${first.json.id}/edit`, { notes: 'Gate code 12' }, token)).status, 200);
   });
 
   it('refuses a number of another account and creates nothing', async () => {

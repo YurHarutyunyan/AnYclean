@@ -227,6 +227,20 @@ describe('ordering with a promo code', () => {
     assert.deepEqual([uses(), row(late.json.id).used], [1, 1]);
   });
 
+  it('books a first order with a first-order-only code, and refuses it on the next one', async () => {
+    promo({ code: 'NEWBIE', firstOrderOnly: true, maxPerClient: 5 });
+    assert.equal((await check('NEWBIE')).status, 200);
+    const first = await book('NEWBIE');
+    assert.equal(first.status, 201);
+    assert.ok(row(first.json.id).discount > 0);
+    assert.equal(uses('NEWBIE'), 1);
+    const second = await book('NEWBIE');
+    assert.deepEqual([second.status, second.json.error], [409, 'promo_not_applicable']);
+    // A cancelled first order doesn't count: the code works again.
+    await call('POST', `/orders/${first.json.id}/cancel`);
+    assert.equal((await book('NEWBIE')).status, 201);
+  });
+
   it('leaves orders without a code at their full price', async () => {
     const { json } = await book(null);
     assert.deepEqual([row(json.id).discount, row(json.id).originalTotal, json.promo ?? null], [0, null, null]);

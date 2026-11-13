@@ -111,10 +111,18 @@ export function promoOrders(db: DB, promoId: number): PromoOrder[] {
 export type PromoQuote = { promo: PromoRow; discount: number; total: number; originalTotal: number };
 
 /**
- * Checks the code for this client and price, without using it. Errors: promo_unknown, promo_expired (inactive,
+ * Checks the code for this client and price, without using it. `orderId`: the order being booked with it (already
+ * inserted, in the same transaction), which doesn't count as an earlier order for a first-order-only code. Errors: promo_unknown, promo_expired (inactive,
  * not started or ended), promo_used_up, promo_already_used (this client's limit), promo_not_applicable.
  */
-export function quotePromo(db: DB, clientId: number, rawCode: string, total: number, now = new Date()): PromoQuote {
+export function quotePromo(
+  db: DB,
+  clientId: number,
+  rawCode: string,
+  total: number,
+  now = new Date(),
+  orderId: number | null = null,
+): PromoQuote {
   const promo = db.prepare('SELECT * FROM promo_codes WHERE code = ?').get(normalizeCode(rawCode)) as
     | PromoRow
     | undefined;
@@ -130,8 +138,8 @@ export function quotePromo(db: DB, clientId: number, rawCode: string, total: num
   if (mine >= promo.max_per_client) throw new HttpError(409, 'promo_already_used');
   if (promo.first_order_only) {
     const { earlier } = db
-      .prepare("SELECT COUNT(*) AS earlier FROM orders WHERE client_id = ? AND status != 'cancelled'")
-      .get(clientId) as { earlier: number };
+      .prepare("SELECT COUNT(*) AS earlier FROM orders WHERE client_id = ? AND status != 'cancelled' AND id IS NOT ?")
+      .get(clientId, orderId) as { earlier: number };
     if (earlier > 0) throw new HttpError(409, 'promo_not_applicable');
   }
   const wanted = promo.kind === 'percent' ? Math.round((total * promo.value) / 100) : promo.value;
@@ -154,7 +162,7 @@ export function redeemPromo(
   total: number,
   now = new Date(),
 ) {
-  const q = quotePromo(db, clientId, rawCode, total, now);
+  const q = quotePromo(db, clientId, rawCode, total, now, orderId);
   const taken = db
     .prepare('UPDATE promo_codes SET uses = uses + 1 WHERE id = ? AND (max_uses IS NULL OR uses < max_uses)')
     .run(q.promo.id);

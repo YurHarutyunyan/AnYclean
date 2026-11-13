@@ -4,7 +4,8 @@
 #        npm run deploy:server -- <commit>     deploy that commit or tag (e.g. to go back to an older version)
 #        npm run deploy:server -- --status     show which commit is live
 #        add --skip-checks to skip the server tests
-# The server's deploy/.env and the database are left alone; a backup of /opt/havaqarar is made first.
+# The server's deploy/.env and the database are left alone; a backup of /opt/havaqarar and a database snapshot
+# (/data/before-deploy-*.db in the data volume, last 5 kept) are made first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,6 +50,12 @@ fi
 step "Backup of $DIR on the server"
 ssh "$HOST" "set -e; f=/root/havaqarar-before-\$(date +%Y%m%d-%H%M%S).tgz; sudo tar -czf \$f -C /opt havaqarar; echo \$f;
   sudo sh -c 'ls -1t /root/havaqarar-before-*.tgz | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm --'"
+
+step "Database snapshot (before new migrations run)"
+# The database lives in a Docker volume, not in /opt/havaqarar; VACUUM INTO makes a consistent copy while the server runs.
+ssh "$HOST" "set -e; cd $DIR/deploy; f=/data/before-deploy-\$(date +%Y%m%d-%H%M%S).db;
+  sudo docker compose exec -T api node -e \"require('better-sqlite3')(process.env.DB_FILE).exec(\\\"VACUUM INTO '\$f'\\\")\";
+  echo \$f; sudo docker compose exec -T api sh -c 'ls -1t /data/before-deploy-*.db | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm --'"
 
 step "Send code"
 git archive --format=tar "$commit" -- . ':!deploy/.env.example' | ssh "$HOST" "sudo tar -x --no-same-owner -C $DIR"
